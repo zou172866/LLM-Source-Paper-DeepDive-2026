@@ -11,7 +11,7 @@
 
 ### 1.1 2025–2026 离散扩散语言模型（dLLM）的崛起与“任意顺序红利”直觉
 
-过去十年，大语言模型的规模化红利几乎完全建立在**左到右自回归（Autoregressive, AR）**范式之上：序列联合概率按严格时间顺序做链式分解 $p_\theta(\mathbf{x}) = \prod_{t=1}^L p_\theta(x_t \mid \mathbf{x}_{<t})$。AR 架构在训练并行度（Teacher Forcing + 因果 FlashAttention）与 KV Cache 增量推理上拥有得天独厚的硬件友好性，但也伴随三项结构性短板：
+过去十年，大语言模型的规模化红利几乎完全建立在**左到右自回归（Autoregressive, AR）**范式之上：序列联合概率按严格时间顺序做链式分解 $`p_\theta(\mathbf{x}) = \prod_{t=1}^L p_\theta(x_t \mid \mathbf{x}_{<t})`$。AR 架构在训练并行度（Teacher Forcing + 因果 FlashAttention）与 KV Cache 增量推理上拥有得天独厚的硬件友好性，但也伴随三项结构性短板：
 1. **单 Token 串行解码内存墙**：在解码期每步仅生成一个 token，批大小较小时算术强度极低，被 HBM 显存带宽死死卡住；
 2. **严格因果拓扑诱发的逆转诅咒（Reversal Curse）与规划近视**：模型只能看见已生成的上文，无法在生成前段时显式锚定未来终点或双向上下文约束；
 3. **固定单一分解顺序**：强制以左到右词序生成，直觉上似乎限制了“先搭骨架、后填细节”的全局规划自由度。
@@ -19,7 +19,7 @@
 2025 年初，**LLaDA**（*Large Language Diffusion Models*, **arXiv:2502.09992**）率先打破了“大模型通用智能必须依赖自回归”的教条：团队使用 2.3 万亿 token 从零预训练了一个 8B 参数的**离散吸收态掩码扩散语言模型（Masked Diffusion Language Model, MDLM）**，采用全双向 Transformer 编码器与连续时间加权掩码去噪目标，在多项通用基准上追平 LLaMA-3-8B 且天然克服逆转诅咒。随后 **Dream 7B**（**arXiv:2508.15487**）通过从预训练 AR 权重（如 Qwen2.5）初始化并引入上下文自适应 token 级噪声重调度，进一步缩小了 dLLM 与顶尖 AR 模型的性能差距；**Block Diffusion / BD3-LMs**（**arXiv:2503.09573**）与 **Fast-dLLM**（**arXiv:2505.22618** / **arXiv:2509.26328**）则通过分块因果扩散、分层 KV Cache 近似和置信度阈值并行解掩码，把 dLLM 的推理吞吐大幅拉近甚至在特定吞吐档反超传统 AR。
 
 随着 2025 年 DeepSeek-R1（**arXiv:2501.12948**）点燃以可验证奖励强化学习（RLVR）为核心的推理浪潮，学术界与工业界自然把目光投向了“**dLLM + 推理 RL**”。当时流行着一个极具诱惑力的直觉猜想：
-> “AR 只能沿唯一的左到右顺序 $\sigma_{\text{AR}} = (1, 2, \dots, L)$ 展开推理，而 dLLM 允许在 $L!$ 种任意排列 $\sigma \in S_L$ 中动态选择生成顺序——既然 $\sigma_{\text{AR}} \in S_L$ 是任意顺序集合的微小特例，赋予模型任意顺序生成自由度，理论上理应扩张探索空间、解放比 AR 更强的数学与代码推理潜力。”
+> “AR 只能沿唯一的左到右顺序 $`\sigma_{\text{AR}} = (1, 2, \dots, L)`$ 展开推理，而 dLLM 允许在 $L!$ 种任意排列 $`\sigma \in S_L`$ 中动态选择生成顺序——既然 $`\sigma_{\text{AR}} \in S_L`$ 是任意顺序集合的微小特例，赋予模型任意顺序生成自由度，理论上理应扩张探索空间、解放比 AR 更强的数学与代码推理潜力。”
 
 然而，当研究者们在 LLaDA-8B-Instruct 与 Dream-7B-Instruct 上投入大量精力设计各类“保留任意顺序能力”的复杂扩散强化学习框架（如 `d1 / diffu-GRPO`、`SPG`、`ESPO`）时，却观测到一个令人困惑的僵局：在 GSM8K、MATH-500、HumanEval、MBPP 等通用推理基准上，这些复杂扩散 RL 算法即便耗费成倍的蒙特卡洛前向采样算力，其推理天花板依然明显受限。**arXiv:2601.15165** 首次把手术刀精准刺向了这一被整个领域视为公理的隐含前提：**任意顺序究竟是在扩张推理潜力，还是在系统性地扼杀推理潜力？**
 
@@ -28,33 +28,33 @@
 论文通过严密的 Pass@k 诊断实验与信息熵轨迹解剖，揭开了反直觉真相：**对于数学推导与代码编写这类开放式多步推理任务，任意顺序非但没有扩大有效探索空间，反而触发了致命的“灵活性陷阱”**。这一陷阱由推理解码侧的三大连锁失效机制构成：
 
 1. **高熵逻辑分叉点（Logical Fork Tokens）与低熵脚手架词的熵鸿沟**：
-   在多步数学与代码推理中，并非所有 token 对解题方向具有同等影响力。真正决定解题路线分叉的往往是极少数**高熵逻辑枢纽词**——例如决定解题策略的转折词与假设引导词（`Therefore`, `Since`, `Thus`, `Let`, `Suppose`, `Alternatively`）、辅助变量定义以及算法分支结构头。这些位置在推理尚未落子前，对应多条互斥但均语法通顺的推理分支，其条件预测熵 $H(X_{i^*} \mid \mathbf{x}_t)$ 极高、单点最大置信度 $\max_v p_\theta(v \mid \mathbf{x}_t)$ 极低。相反，夹杂在推导中的大量语法模板词、固定公式骨架、标点与重复引用变量则呈现出极低的边缘熵和极高的局部置信度。
+   在多步数学与代码推理中，并非所有 token 对解题方向具有同等影响力。真正决定解题路线分叉的往往是极少数**高熵逻辑枢纽词**——例如决定解题策略的转折词与假设引导词（`Therefore`, `Since`, `Thus`, `Let`, `Suppose`, `Alternatively`）、辅助变量定义以及算法分支结构头。这些位置在推理尚未落子前，对应多条互斥但均语法通顺的推理分支，其条件预测熵 $`H(X_{i^*} \mid \mathbf{x}_t)`$ 极高、单点最大置信度 $`\max_v p_\theta(v \mid \mathbf{x}_t)`$ 极低。相反，夹杂在推导中的大量语法模板词、固定公式骨架、标点与重复引用变量则呈现出极低的边缘熵和极高的局部置信度。
 
 2. **Confidence-First / Low-Confidence Remasking 的顺序统计量选择偏差（Order-Statistic Selection Bias）**：
-   主流 dLLM（如 LLaDA、Dream）在推理期并不按均匀随机顺序解掩码——因为随机顺序会在上下文极度匮乏时盲猜高难词导致语义崩坏——而是普遍采用**信心优先解码（Confidence-First Decoding，代码实现即 `remasking='low_confidence'`）**：每一步对全部剩余 `[MASK]` 位置预测并采样候选词 $\tilde{x}_j \sim p_\theta(\cdot \mid \mathbf{x}_t)$，计算其置信度得分 $c_j = p_\theta(\tilde{x}_j \mid \mathbf{x}_t)$（或负熵），仅保留置信度最高的 Top-$k$ 个位置提交（Commit），其余低置信度位置全部重新置回 `[MASK]` 丢弃。
+   主流 dLLM（如 LLaDA、Dream）在推理期并不按均匀随机顺序解掩码——因为随机顺序会在上下文极度匮乏时盲猜高难词导致语义崩坏——而是普遍采用**信心优先解码（Confidence-First Decoding，代码实现即 `remasking='low_confidence'`）**：每一步对全部剩余 `[MASK]` 位置预测并采样候选词 $`\tilde{x}_j \sim p_\theta(\cdot \mid \mathbf{x}_t)`$，计算其置信度得分 $`c_j = p_\theta(\tilde{x}_j \mid \mathbf{x}_t)`$（或负熵），仅保留置信度最高的 Top-$`k`$ 个位置提交（Commit），其余低置信度位置全部重新置回 `[MASK]` 丢弃。
    这里隐藏着一个极其深刻却长期被忽视的统计学陷阱：
-   - **空间回避**：高熵逻辑分叉位 $i^*$ 的置信度天然垫底，调度器在每一步都会刻意跳过 $i^*$，优先把后文中高频套路对应的低熵模板词填满；
-   - **候选过滤偏置（Winner's Curse）**：即便在某一步某个位置幸运抽中了指向非平凡正确解法的“低概率洞察词”，由于该词的瞬时概率 $p_\theta(\tilde{x}_j \mid \mathbf{x}_t)$ 远低于另一个位置抽中的“高频平庸模板词”，这个珍贵的探索样本会在 Top-$k$ 重掩码筛选中被直接踢掉重来！只有契合主流高频套路的词才能凭借高概率赢得“率先提交权”。
+   - **空间回避**：高熵逻辑分叉位 $`i^*`$ 的置信度天然垫底，调度器在每一步都会刻意跳过 $`i^*`$，优先把后文中高频套路对应的低熵模板词填满；
+   - **候选过滤偏置（Winner's Curse）**：即便在某一步某个位置幸运抽中了指向非平凡正确解法的“低概率洞察词”，由于该词的瞬时概率 $`p_\theta(\tilde{x}_j \mid \mathbf{x}_t)`$ 远低于另一个位置抽中的“高频平庸模板词”，这个珍贵的探索样本会在 Top-$`k`$ 重掩码筛选中被直接踢掉重来！只有契合主流高频套路的词才能凭借高概率赢得“率先提交权”。
 
 3. **双向条件闭合诱导的熵退化（Entropy Degradation）与解空间过早坍塌（Premature Collapse）**：
-   一旦后文与周边的低熵套路骨架词被率先提交，双向注意力网络会立即利用这些右侧锚点对尚未填充的逻辑分叉位 $i^*$ 施加极强的逆向贝叶斯约束。等到解码末期调度器终于轮到填充 $i^*$ 时，留给 $i^*$ 的条件分布早已从最初的多峰探索态坍塌为迎合周边模板的单峰窄分布——即**熵退化（Entropy Degradation）**。
-   其宏观结果是灾难性的：在单次采样（Pass@1）下，信心优先解码因为不断向高频众数坍缩，看似给出较流畅、偶尔略占优的贪心答复；可一旦放大采样预算检验真实推理潜能（Pass@16 / Pass@64 / Pass@256 / Pass@1024），由于不同采样轮次都在前半程被相同的低熵模板锁死了主路径，多样本探索高度同质化，**Pass@k 曲线迅速触顶躺平**。论文在 HumanEval 等基准的大预算覆盖分析（$k=1024$）中发现，任意顺序解出的题目几乎是严格 AR 顺序解出题目的**真子集**——AR 能探索到大量任意顺序死活撞不出的正确解，而反过来几乎为零。
+   一旦后文与周边的低熵套路骨架词被率先提交，双向注意力网络会立即利用这些右侧锚点对尚未填充的逻辑分叉位 $`i^*`$ 施加极强的逆向贝叶斯约束。等到解码末期调度器终于轮到填充 $`i^*`$ 时，留给 $`i^*`$ 的条件分布早已从最初的多峰探索态坍塌为迎合周边模板的单峰窄分布——即**熵退化（Entropy Degradation）**。
+   其宏观结果是灾难性的：在单次采样（Pass@1）下，信心优先解码因为不断向高频众数坍缩，看似给出较流畅、偶尔略占优的贪心答复；可一旦放大采样预算检验真实推理潜能（Pass@16 / Pass@64 / Pass@256 / Pass@1024），由于不同采样轮次都在前半程被相同的低熵模板锁死了主路径，多样本探索高度同质化，**Pass@k 曲线迅速触顶躺平**。论文在 HumanEval 等基准的大预算覆盖分析（$`k=1024`$）中发现，任意顺序解出的题目几乎是严格 AR 顺序解出题目的**真子集**——AR 能探索到大量任意顺序死活撞不出的正确解，而反过来几乎为零。
 
 ### 1.3 扩散 RL 后训练的“灵活性税（The Flexibility Tax）”与三重系统瓶颈
 
 如果说推理期的任意顺序诱发了“探索坍塌”，那么在强化学习（RLVR）后训练阶段强行维护任意顺序轨迹，则让算法和系统团队额外背负了极其沉重的**灵活性税**：
 
 1. **序列对数似然不可计算（Intractable Sequence Log-Likelihood）**：
-   GRPO / PPO 等策略梯度算法的核心数学原语是精确计算新旧策略的对数似然比 $r(\theta) = \frac{\pi_\theta(\mathbf{y} \mid q)}{\pi_{\theta_{\text{old}}}(\mathbf{y} \mid q)}$ 与参考策略 KL 散度。在 AR 模型中，单次前向即可精确拿到链式似然 $\log \pi_\theta(\mathbf{y} \mid q) = \sum_{t=1}^L \log p_\theta(y_t \mid q, \mathbf{y}_{<t})$。而在任意顺序 dLLM 中，同一终态序列 $\mathbf{y}$ 可经由 $L!$ 种不同排列路径与离散步调度生成，精确边缘似然 $\log \sum_{\sigma \in S_L} p_\theta(\mathbf{y}, \sigma \mid q)$ 组合爆炸、严格不可计算（Intractable）。
+   GRPO / PPO 等策略梯度算法的核心数学原语是精确计算新旧策略的对数似然比 $`r(\theta) = \frac{\pi_\theta(\mathbf{y} \mid q)}{\pi_{\theta_{\text{old}}}(\mathbf{y} \mid q)}`$ 与参考策略 KL 散度。在 AR 模型中，单次前向即可精确拿到链式似然 $`\log \pi_\theta(\mathbf{y} \mid q) = \sum_{t=1}^L \log p_\theta(y_t \mid q, \mathbf{y}_{<t})`$。而在任意顺序 dLLM 中，同一终态序列 $`\mathbf{y}`$ 可经由 $L!$ 种不同排列路径与离散步调度生成，精确边缘似然 $`\log \sum_{\sigma \in S_L} p_\theta(\mathbf{y}, \sigma \mid q)`$ 组合爆炸、严格不可计算（Intractable）。
 2. **单边 ELBO 代理的负奖励失效与高方差**：
-   前代扩散 RL 方法如 `d1 / diffu-GRPO`（**arXiv:2504.12216**）与 `ESPO`（**arXiv:2512.03759**）被迫改用随机掩码的证据下界（ELBO）作为对数似然代理。然而 ELBO 仅满足 $\mathcal{L}_{\text{ELBO}}(\theta; \mathbf{y}) \le \log p_\theta(\mathbf{y})$：
-   - 对正确样本（优势 $\hat{A}_i > 0$），最大化下界能推动真实似然上升；
-   - 对错误样本（优势 $\hat{A}_i < 0$），**最小化一个下界并不保证压低真实似然**——策略网络可以通过拉大变分松弛间隙（Variational Gap）把下界压成负无穷，同时真实采样概率却纹丝不动甚至不降反升！为了修补这一数学漏洞，`SPG`（**arXiv:2510.09541**）不得不引入复杂的双向三明治上下界（正奖励推下界、负奖励压上界），大幅抬升了多份掩码采样的前向算力与实现复杂度。
+   前代扩散 RL 方法如 `d1 / diffu-GRPO`（**arXiv:2504.12216**）与 `ESPO`（**arXiv:2512.03759**）被迫改用随机掩码的证据下界（ELBO）作为对数似然代理。然而 ELBO 仅满足 $`\mathcal{L}_{\text{ELBO}}(\theta; \mathbf{y}) \le \log p_\theta(\mathbf{y})`$：
+   - 对正确样本（优势 $`\hat{A}_i > 0`$），最大化下界能推动真实似然上升；
+   - 对错误样本（优势 $`\hat{A}_i < 0`$），**最小化一个下界并不保证压低真实似然**——策略网络可以通过拉大变分松弛间隙（Variational Gap）把下界压成负无穷，同时真实采样概率却纹丝不动甚至不降反升！为了修补这一数学漏洞，`SPG`（**arXiv:2510.09541**）不得不引入复杂的双向三明治上下界（正奖励推下界、负奖励压上界），大幅抬升了多份掩码采样的前向算力与实现复杂度。
 3. **采样器-学习器顺序失配（Sampler-Learner Mismatch）与硬件算力账本恶化**：
-   在 Rollout 阶段，dLLM 按半自回归块解码（如 `block_length = 32`）配合低置信度重掩码生成轨迹 $\mathbf{y}$；而在 Learner 梯度更新阶段，基于 ELBO 的训练器却用连续时间均匀随机掩码 $t \sim \mathcal{U}(0,1)$ 重新构造掩码位来估计策略比率！Rollout 实际走过的条件分布轨迹与 Learner 优化的随机掩码条件分布严重错位，实质上引入了难以纠正的隐藏 Off-Policy 偏差。
-   从硬件计算账本来看，以 `LLaDA-8B`（32 层双向 Transformer，$d_{\text{model}} = 4096$，BF16，单张 H100 80GB 有效 FP16/BF16 Tensor Core 算力按 300 TFLOPS、HBM 带宽 3.35 TB/s 估算）为例：
-   - 若 `diffu-GRPO` / `SPG` 为压低单次随机掩码的估计方差而对每条轨迹执行 $M = 8 \sim 16$ 次蒙特卡洛掩码前向，仅 Learner 侧的前反向 FLOPs 就比标准 AR 策略优化直接膨胀 **$8\times \sim 16\times$**；
-   - 同时由于原生双向注意力不支持跨步精确 KV Cache 复用，一次 $L=256$、步数 $N=256$ 的纯双向 Rollout 需重复执行 256 次全序列 $O((P+L)^2)$ 前向，其总计算量相比带 KV Cache 的因果自回归 Rollout（1 次 Prefill + 256 次单 token Decode）在中等前缀下暴增数十倍。
+   在 Rollout 阶段，dLLM 按半自回归块解码（如 `block_length = 32`）配合低置信度重掩码生成轨迹 $`\mathbf{y}`$；而在 Learner 梯度更新阶段，基于 ELBO 的训练器却用连续时间均匀随机掩码 $`t \sim \mathcal{U}(0,1)`$ 重新构造掩码位来估计策略比率！Rollout 实际走过的条件分布轨迹与 Learner 优化的随机掩码条件分布严重错位，实质上引入了难以纠正的隐藏 Off-Policy 偏差。
+   从硬件计算账本来看，以 `LLaDA-8B`（32 层双向 Transformer，$`d_{\text{model}} = 4096`$，BF16，单张 H100 80GB 有效 FP16/BF16 Tensor Core 算力按 300 TFLOPS、HBM 带宽 3.35 TB/s 估算）为例：
+   - 若 `diffu-GRPO` / `SPG` 为压低单次随机掩码的估计方差而对每条轨迹执行 $`M = 8 \sim 16`$ 次蒙特卡洛掩码前向，仅 Learner 侧的前反向 FLOPs 就比标准 AR 策略优化直接膨胀 **$`8\times \sim 16\times`$**；
+   - 同时由于原生双向注意力不支持跨步精确 KV Cache 复用，一次 $`L=256`$、步数 $`N=256`$ 的纯双向 Rollout 需重复执行 256 次全序列 $`O((P+L)^2)`$ 前向，其总计算量相比带 KV Cache 的因果自回归 Rollout（1 次 Prefill + 256 次单 token Decode）在中等前缀下暴增数十倍。
 
 ```mermaid
 flowchart TD
@@ -105,121 +105,170 @@ flowchart TD
 
 | 符号 | 数学含义 | 张量形状 / 定义域 | 物理 / 信息论量纲 |
 | :--- | :--- | :--- | :--- |
-| $V, [\mathrm{M}]$ | 词表大小与吸收态掩码特殊符 | $V \in \mathbb{N}^+,\; [\mathrm{M}] \notin \{1,\dots,V\}$ | 离散基数（如 LLaDA $V \approx 126{,}349$） |
-| $q, \mathbf{x}_0 = \mathbf{y}$ | 提示词前缀（长 $P$）与干净响应序列（长 $L$） | $q \in V^P,\; \mathbf{y} \in V^L$ | Token 索引序列 |
-| $t, s$ | 连续扩散时间步（掩码率 $\gamma(t)=t$，保留率 $\alpha_t=1-t$） | $0 \le s < t \le 1$ | 无量纲比例 |
-| $\mathbf{x}_t$ | 时刻 $t$ 经吸收态前向加噪后的部分掩码序列 | $\mathbf{x}_t \in (V \cup \{[\mathrm{M}]\})^L$ | 含掩码 Token 序列 |
-| $p_\theta(x_0^i \mid \mathbf{x}_t, q)$ | 双向 dLLM 在位置 $i$ 的原位去噪条件分布 | $[B, L, V]$ 概率单纯形 $\Delta^{V-1}$ | 概率密度（无量纲） |
-| $\sigma \in S_L$ | 长度 $L$ 的生成排列顺序，$\sigma(<j) = \{\sigma(1),\dots,\sigma(j-1)\}$ | 双射 $\{1,\dots,L\} \to \{1,\dots,L\}$ | 排列群元素（$|S_L|=L!$） |
-| $i^*, S_{\text{low}}$ | 高熵逻辑分叉位点与下游低熵脚手架位点集合 | $i^* \in \{1,\dots,L\},\; S_{\text{low}} \subset \{1,\dots,L\}$ | 序列位置索引 |
-| $H(X \mid C), I(X;Y \mid C)$ | 条件香农熵与条件互信息 | $\mathbb{R}_{\ge 0}$ | $\mathrm{nat}$（自然对数）或 $\mathrm{bit}$ |
-| $c_j(\mathbf{x}_t)$ | 低置信度重掩码中的候选置信度得分 | $c_j = p_\theta(\tilde{x}_j \mid \mathbf{x}_t) \in (0, 1]$ | 概率值 |
-| $B_{\text{blk}}, N_{\text{step}}, \tau$ | 半自回归块长度、总去噪步数、并行解掩码置信度阈值 | $B_{\text{blk}} \in \mathbb{N}^+,\; \tau \in (0,1)$ | Token 数 / 步数 / 概率阈值 |
-| $G, R_i, \hat{A}_i$ | GRPO 组采样大小、规则验证器奖励与组相对优势 | $G \in \mathbb{N}^+,\; R_i \in \{0,1\},\; \hat{A}_i \in \mathbb{R}$ | 无量纲标量 |
-| $r_{i,t}(\theta), \varepsilon, \beta$ | Token 级重要性采样比率、PPO 裁剪阈值与 KL 正则系数 | $r_{i,t} > 0,\; \varepsilon \approx 0.2,\; \beta \ge 0$ | 无量纲超参 |
+| $`V, [\mathrm{M}]`$ | 词表大小与吸收态掩码特殊符 | $`V \in \mathbb{N}^+,\; [\mathrm{M}] \notin \{1,\dots,V\}`$ | 离散基数（如 LLaDA $`V \approx 126{,}349`$） |
+| $`q, \mathbf{x}_0 = \mathbf{y}`$ | 提示词前缀（长 $`P`$）与干净响应序列（长 $`L`$） | $`q \in V^P,\; \mathbf{y} \in V^L`$ | Token 索引序列 |
+| $`t, s`$ | 连续扩散时间步（掩码率 $`\gamma(t)=t`$，保留率 $`\alpha_t=1-t`$） | $`0 \le s < t \le 1`$ | 无量纲比例 |
+| $`\mathbf{x}_t`$ | 时刻 $`t`$ 经吸收态前向加噪后的部分掩码序列 | $`\mathbf{x}_t \in (V \cup \{[\mathrm{M}]\})^L`$ | 含掩码 Token 序列 |
+| $`p_\theta(x_0^i \mid \mathbf{x}_t, q)`$ | 双向 dLLM 在位置 $`i`$ 的原位去噪条件分布 | $`[B, L, V]`$ 概率单纯形 $`\Delta^{V-1}`$ | 概率密度（无量纲） |
+| $`\sigma \in S_L`$ | 长度 $`L`$ 的生成排列顺序，$`\sigma(<j) = \{\sigma(1),\dots,\sigma(j-1)\}`$ | 双射 $`\{1,\dots,L\} \to \{1,\dots,L\}`$ | 排列群元素（$`\vert S_L\vert =L!`$） |
+| $`i^*, S_{\text{low}}`$ | 高熵逻辑分叉位点与下游低熵脚手架位点集合 | $`i^* \in \{1,\dots,L\},\; S_{\text{low}} \subset \{1,\dots,L\}`$ | 序列位置索引 |
+| $`H(X \mid C), I(X;Y \mid C)`$ | 条件香农熵与条件互信息 | $`\mathbb{R}_{\ge 0}`$ | $`\mathrm{nat}`$（自然对数）或 $`\mathrm{bit}`$ |
+| $`c_j(\mathbf{x}_t)`$ | 低置信度重掩码中的候选置信度得分 | $`c_j = p_\theta(\tilde{x}_j \mid \mathbf{x}_t) \in (0, 1]`$ | 概率值 |
+| $`B_{\text{blk}}, N_{\text{step}}, \tau`$ | 半自回归块长度、总去噪步数、并行解掩码置信度阈值 | $`B_{\text{blk}} \in \mathbb{N}^+,\; \tau \in (0,1)`$ | Token 数 / 步数 / 概率阈值 |
+| $`G, R_i, \hat{A}_i`$ | GRPO 组采样大小、规则验证器奖励与组相对优势 | $`G \in \mathbb{N}^+,\; R_i \in \{0,1\},\; \hat{A}_i \in \mathbb{R}`$ | 无量纲标量 |
+| $`r_{i,t}(\theta), \varepsilon, \beta`$ | Token 级重要性采样比率、PPO 裁剪阈值与 KL 正则系数 | $`r_{i,t} > 0,\; \varepsilon \approx 0.2,\; \beta \ge 0`$ | 无量纲超参 |
 
 ---
 
 ### 2.2 离散吸收态掩码扩散（MDLM / LLaDA）连续时间 ELBO 与 AO-ARM 等价定理手推
 
-先从离散吸收态掩码扩散（LLaDA / MDLM）的前向过程出发。对于任意干净响应 $\mathbf{x}_0 = (x_0^1, \dots, x_0^L)$（为书写简洁，本节条件中隐含提示词 $q$），各位置在前向过程相互独立，在时刻 $t \in [0, 1]$ 以概率 $t$ 吸收为掩码符 $[\mathrm{M}]$、以概率 $1-t$ 保持原词：
+先从离散吸收态掩码扩散（LLaDA / MDLM）的前向过程出发。对于任意干净响应 $`\mathbf{x}_0 = (x_0^1, \dots, x_0^L)`$（为书写简洁，本节条件中隐含提示词 $`q`$），各位置在前向过程相互独立，在时刻 $`t \in [0, 1]`$ 以概率 $`t`$ 吸收为掩码符 $`[\mathrm{M}]`$、以概率 $`1-t`$ 保持原词：
 
-$$q(\mathbf{x}_t \mid \mathbf{x}_0) = \prod_{i=1}^L q(x_t^i \mid x_0^i), \qquad q(x_t^i \mid x_0^i) = (1 - t)\,\delta_{x_t^i, x_0^i} + t\,\delta_{x_t^i, [\mathrm{M}]}$$
+```math
+q(\mathbf{x}_t \mid \mathbf{x}_0) = \prod_{i=1}^L q(x_t^i \mid x_0^i), \qquad q(x_t^i \mid x_0^i) = (1 - t)\,\delta_{x_t^i, x_0^i} + t\,\delta_{x_t^i, [\mathrm{M}]}
+```
 
-考虑两个离散时间切片 $0 \le s < t \le 1$，因为前向过程是不可逆吸收马尔可夫链（一旦变成 $[\mathrm{M}]$ 不再跳回非掩码词），利用贝叶斯公式可直接写出单位置精确反向后验 $q(x_s^i \mid x_t^i, x_0^i)$：
-- 若 $x_t^i \neq [\mathrm{M}]$（当前未掩码），则更早时刻 $s$ 必也未掩码，故 $q(x_s^i = x_0^i \mid x_t^i = x_0^i, x_0^i) = 1$；
-- 若 $x_t^i = [\mathrm{M}]$（当前已掩码），则它在时刻 $s$ 尚未被掩码（即 $x_s^i = x_0^i$）的概率为 $\frac{q(x_t^i=[\mathrm{M}] \mid x_s^i=x_0^i)\,q(x_s^i=x_0^i \mid x_0^i)}{q(x_t^i=[\mathrm{M}] \mid x_0^i)}$。由于从 $s$ 到 $t$ 的额外掩码转移概率满足 $1 - \frac{1-t}{1-s} = \frac{t-s}{1-s}$，代入化简得：
 
-$$q(x_s^i \mid x_t^i = [\mathrm{M}], x_0^i) = \frac{t - s}{t}\,\delta_{x_s^i, x_0^i} + \frac{s}{t}\,\delta_{x_s^i, [\mathrm{M}]}$$
+考虑两个离散时间切片 $`0 \le s < t \le 1`$，因为前向过程是不可逆吸收马尔可夫链（一旦变成 $`[\mathrm{M}]`$ 不再跳回非掩码词），利用贝叶斯公式可直接写出单位置精确反向后验 $`q(x_s^i \mid x_t^i, x_0^i)`$：
+- 若 $`x_t^i \neq [\mathrm{M}]`$（当前未掩码），则更早时刻 $`s`$ 必也未掩码，故 $`q(x_s^i = x_0^i \mid x_t^i = x_0^i, x_0^i) = 1`$；
+- 若 $`x_t^i = [\mathrm{M}]`$（当前已掩码），则它在时刻 $`s`$ 尚未被掩码（即 $`x_s^i = x_0^i`$）的概率为 $`\frac{q(x_t^i=[\mathrm{M}] \mid x_s^i=x_0^i)\,q(x_s^i=x_0^i \mid x_0^i)}{q(x_t^i=[\mathrm{M}] \mid x_0^i)}`$。由于从 $`s`$ 到 $`t`$ 的额外掩码转移概率满足 $`1 - \frac{1-t}{1-s} = \frac{t-s}{1-s}`$，代入化简得：
 
-相应地，参数化反向去噪核 $p_\theta(\mathbf{x}_s \mid \mathbf{x}_t) = \prod_{i=1}^L p_\theta(x_s^i \mid \mathbf{x}_t)$ 采用与精确后验同构的因子化形式（用神经网络原位预测 $p_\theta(x_0^i \mid \mathbf{x}_t)$ 替换未知真值 $\delta_{x_s^i, x_0^i}$）：
+```math
+q(x_s^i \mid x_t^i = [\mathrm{M}], x_0^i) = \frac{t - s}{t}\,\delta_{x_s^i, x_0^i} + \frac{s}{t}\,\delta_{x_s^i, [\mathrm{M}]}
+```
 
-$$p_\theta(x_s^i \mid \mathbf{x}_t) = \begin{cases} \delta_{x_s^i, x_t^i}, & x_t^i \neq [\mathrm{M}] \\[6pt] \dfrac{t - s}{t}\,p_\theta(x_s^i \mid \mathbf{x}_t) + \dfrac{s}{t}\,\delta_{x_s^i, [\mathrm{M}]}, & x_t^i = [\mathrm{M}] \end{cases}$$
 
-现在计算单步变分下界中的 KL 散度项 $D_{\mathrm{KL}}\!\left(q(x_s^i \mid x_t^i, x_0^i) \,\|\, p_\theta(x_s^i \mid \mathbf{x}_t)\right)$。当 $x_t^i \neq [\mathrm{M}]$ 时两分布完全一致，KL 严格为 $0$；当 $x_t^i = [\mathrm{M}]$ 时，支集仅在 $\{x_0^i, [\mathrm{M}]\}$ 两点，且 $[\mathrm{M}]$ 处两分布概率均为 $s/t$，其对数比严格抵消为 $\ln 1 = 0$！于是单步单位置 KL 散度神奇地坍缩为单一项：
+相应地，参数化反向去噪核 $`p_\theta(\mathbf{x}_s \mid \mathbf{x}_t) = \prod_{i=1}^L p_\theta(x_s^i \mid \mathbf{x}_t)`$ 采用与精确后验同构的因子化形式（用神经网络原位预测 $`p_\theta(x_0^i \mid \mathbf{x}_t)`$ 替换未知真值 $`\delta_{x_s^i, x_0^i}`$）：
 
-$$D_{\mathrm{KL}}\!\left(q(x_s^i \mid x_t^i = [\mathrm{M}], x_0^i) \,\|\, p_\theta(x_s^i \mid \mathbf{x}_t)\right) = \frac{t - s}{t}\log\frac{(t-s)/t}{\frac{t-s}{t}\,p_\theta(x_0^i \mid \mathbf{x}_t)} = -\frac{t - s}{t}\log p_\theta(x_0^i \mid \mathbf{x}_t)$$
+```math
+p_\theta(x_s^i \mid \mathbf{x}_t) = \begin{cases} \delta_{x_s^i, x_t^i}, & x_t^i \neq [\mathrm{M}] \\[6pt] \dfrac{t - s}{t}\,p_\theta(x_s^i \mid \mathbf{x}_t) + \dfrac{s}{t}\,\delta_{x_s^i, [\mathrm{M}]}, & x_t^i = [\mathrm{M}] \end{cases}
+```
 
-将时间区间 $[0, 1]$ 等分为 $T$ 步（令 $\Delta t = t - s = 1/T$），对所有步求和并令 $T \to \infty$（连续时间极限 $\sum_{k=1}^T \Delta t \to \int_0^1 dt$），得到 **MDLM / LLaDA 的精确连续时间负证据下界（NELBO）**：
 
-$$-\log p_\theta(\mathbf{x}_0) \le \mathcal{L}_{\mathrm{NELBO}}(\theta; \mathbf{x}_0) = \int_0^1 \frac{1}{t}\,\mathbb{E}_{\mathbf{x}_t \sim q(\cdot \mid \mathbf{x}_0)} \left[ \sum_{i=1}^L \mathbb{I}[x_t^i = [\mathrm{M}]] \left(-\log p_\theta(x_0^i \mid \mathbf{x}_t)\right) \right] dt$$
+现在计算单步变分下界中的 KL 散度项 $`D_{\mathrm{KL}}\!\left(q(x_s^i \mid x_t^i, x_0^i) \,\|\, p_\theta(x_s^i \mid \mathbf{x}_t)\right)`$。当 $`x_t^i \neq [\mathrm{M}]`$ 时两分布完全一致，KL 严格为 $`0`$；当 $`x_t^i = [\mathrm{M}]`$ 时，支集仅在 $`\{x_0^i, [\mathrm{M}]\}`$ 两点，且 $`[\mathrm{M}]`$ 处两分布概率均为 $`s/t`$，其对数比严格抵消为 $`\ln 1 = 0`$！于是单步单位置 KL 散度神奇地坍缩为单一项：
+
+```math
+D_{\mathrm{KL}}\!\left(q(x_s^i \mid x_t^i = [\mathrm{M}], x_0^i) \,\|\, p_\theta(x_s^i \mid \mathbf{x}_t)\right) = \frac{t - s}{t}\log\frac{(t-s)/t}{\frac{t-s}{t}\,p_\theta(x_0^i \mid \mathbf{x}_t)} = -\frac{t - s}{t}\log p_\theta(x_0^i \mid \mathbf{x}_t)
+```
+
+
+将时间区间 $`[0, 1]`$ 等分为 $`T`$ 步（令 $`\Delta t = t - s = 1/T`$），对所有步求和并令 $`T \to \infty`$（连续时间极限 $`\sum_{k=1}^T \Delta t \to \int_0^1 dt`$），得到 **MDLM / LLaDA 的精确连续时间负证据下界（NELBO）**：
+
+```math
+-\log p_\theta(\mathbf{x}_0) \le \mathcal{L}_{\mathrm{NELBO}}(\theta; \mathbf{x}_0) = \int_0^1 \frac{1}{t}\,\mathbb{E}_{\mathbf{x}_t \sim q(\cdot \mid \mathbf{x}_0)} \left[ \sum_{i=1}^L \mathbb{I}[x_t^i = [\mathrm{M}]] \left(-\log p_\theta(x_0^i \mid \mathbf{x}_t)\right) \right] dt
+```
+
 
 下面推导一个直接连接扩散模型与任意顺序自回归的**核心等价定理（AO-ARM Equivalence Theorem）**。
-记时刻 $t$ 尚未掩码的位置集合为 $U \subseteq \{1,\dots,L\}$，设其基数 $|U| = u$，则掩码集合 $M = U^c$ 的基数为 $L - u$。对任意固定的一对 $(U, i)$（要求 $i \notin U$，即位置 $i$ 当前处于掩码状态），在 $q(\mathbf{x}_t \mid \mathbf{x}_0)$ 下恰好观测到集合 $U$ 未掩码、其余 $L - u$ 个位置全掩码的概率为 $(1-t)^u t^{L-u}$。把连续时间积分 $\int_0^1 \frac{1}{t}(\cdot)\,dt$ 交换到求和内部并套用欧拉第一类积分（Beta 函数）：
+记时刻 $`t`$ 尚未掩码的位置集合为 $`U \subseteq \{1,\dots,L\}`$，设其基数 $`|U| = u`$，则掩码集合 $`M = U^c`$ 的基数为 $`L - u`$。对任意固定的一对 $`(U, i)`$（要求 $`i \notin U`$，即位置 $`i`$ 当前处于掩码状态），在 $`q(\mathbf{x}_t \mid \mathbf{x}_0)`$ 下恰好观测到集合 $`U`$ 未掩码、其余 $`L - u`$ 个位置全掩码的概率为 $`(1-t)^u t^{L-u}`$。把连续时间积分 $`\int_0^1 \frac{1}{t}(\cdot)\,dt`$ 交换到求和内部并套用欧拉第一类积分（Beta 函数）：
 
-$$\int_0^1 \frac{1}{t} (1 - t)^u t^{L - u}\,dt = \int_0^1 t^{L - u - 1}(1 - t)^u\,dt = B(L - u,\; u + 1) = \frac{(L - u - 1)!\,u!}{L!} = \frac{1}{L \binom{L-1}{u}}$$
+```math
+\int_0^1 \frac{1}{t} (1 - t)^u t^{L - u}\,dt = \int_0^1 t^{L - u - 1}(1 - t)^u\,dt = B(L - u,\; u + 1) = \frac{(L - u - 1)!\,u!}{L!} = \frac{1}{L \binom{L-1}{u}}
+```
 
-将此系数代回 $\mathcal{L}_{\mathrm{NELBO}}$，立刻发现它与在全部 $L!$ 个排列 $\sigma \in S_L$ 上取均匀期望的**任意顺序自回归负对数似然**严格恒等：
 
-$$\begin{aligned}
+将此系数代回 $`\mathcal{L}_{\mathrm{NELBO}}`$，立刻发现它与在全部 $L!$ 个排列 $`\sigma \in S_L`$ 上取均匀期望的**任意顺序自回归负对数似然**严格恒等：
+
+```math
+\begin{aligned}
 \mathcal{L}_{\mathrm{NELBO}}(\theta; \mathbf{x}_0)
 &= \sum_{u=0}^{L-1} \frac{1}{L \binom{L-1}{u}} \sum_{\substack{U \subseteq [L] \\ |U|=u}} \sum_{i \notin U} \left(-\log p_\theta\left(x_0^i \mid \mathbf{x}_0^U, \mathbf{M}_{U^c}\right)\right) \\
 &= \frac{1}{L!} \sum_{\sigma \in S_L} \sum_{j=1}^L \left(-\log p_\theta\left(x_0^{\sigma(j)} \mid \mathbf{x}_0^{\sigma(<j)}, \mathbf{M}_{\sigma(\ge j)}\right)\right) \\
 &= \mathbb{E}_{\sigma \sim \mathcal{U}(S_L)} \left[ -\log p_\theta^{\sigma}(\mathbf{x}_0) \right]
-\end{aligned}$$
+\end{aligned}
+```
+
 
 **这行恒等式藏着整篇论文的第一个惊天洞见**：
-- 预训练结束的 LLaDA 并不是只学了一种顺序，它在连续时间 ELBO 优化下，**同时逼近了全部 $L!$ 种排列顺序诱导出的条件预测器**——其中既包含严格左到右自回归顺序 $\sigma_{\text{AR}} = (1, 2, \dots, L)$，也包含千奇百怪的非因果乱序；
-- 但是，依据 Jensen 不等式，对任意顺序混合模型 $p_\theta(\mathbf{x}_0) = \mathbb{E}_{\sigma \sim \mathcal{U}(S_L)}[p_\theta^\sigma(\mathbf{x}_0)]$，存在严格非零的顺序变分间隙：
-  $$\log p_\theta(\mathbf{x}_0) = \log \mathbb{E}_{\sigma}[p_\theta^\sigma(\mathbf{x}_0)] \ge \mathbb{E}_\sigma[\log p_\theta^\sigma(\mathbf{x}_0)] = -\mathcal{L}_{\mathrm{NELBO}}(\theta; \mathbf{x}_0)$$
-- 更关键的是，**训练目标假设排列 $\sigma$ 服从均匀分布 $\mathcal{U}(S_L)$，而真实推理却绝不会按均匀随机排列采样，而是采用高度数据依赖的 Confidence-First 动态调度 $\sigma_{\mathrm{conf}}(\mathbf{x})$**！正是这一切换引爆了“灵活性陷阱”。
+- 预训练结束的 LLaDA 并不是只学了一种顺序，它在连续时间 ELBO 优化下，**同时逼近了全部 $L!$ 种排列顺序诱导出的条件预测器**——其中既包含严格左到右自回归顺序 $`\sigma_{\text{AR}} = (1, 2, \dots, L)`$，也包含千奇百怪的非因果乱序；
+- 但是，依据 Jensen 不等式，对任意顺序混合模型 $`p_\theta(\mathbf{x}_0) = \mathbb{E}_{\sigma \sim \mathcal{U}(S_L)}[p_\theta^\sigma(\mathbf{x}_0)]`$，存在严格非零的顺序变分间隙：
+
+```math
+\log p_\theta(\mathbf{x}_0) = \log \mathbb{E}_{\sigma}[p_\theta^\sigma(\mathbf{x}_0)] \ge \mathbb{E}_\sigma[\log p_\theta^\sigma(\mathbf{x}_0)] = -\mathcal{L}_{\mathrm{NELBO}}(\theta; \mathbf{x}_0)
+```
+
+- 更关键的是，**训练目标假设排列 $`\sigma`$ 服从均匀分布 $`\mathcal{U}(S_L)`$，而真实推理却绝不会按均匀随机排列采样，而是采用高度数据依赖的 Confidence-First 动态调度 $`\sigma_{\mathrm{conf}}(\mathbf{x})`$**！正是这一切换引爆了“灵活性陷阱”。
 
 ---
 
 ### 2.3 “灵活性陷阱”的严格数学刻画：顺序统计量选择偏差、条件熵退化与 Pass@k 覆盖坍塌
 
 很多读者初听“灵活性陷阱”时会立刻提出一个极犀利的数学反驳（这也是二三面高频第一追问）：
-> “等等！如果模型已经学得了精确的联合分布 $P(X_1, \dots, X_L)$，由概率链式法则，无论按什么顺序逐一从精确条件分布采样，最终采出来的联合分布不都严格等于 $P(\mathbf{x})$ 吗？为什么换个顺序就会导致 Pass@k 坍塌？”
+> “等等！如果模型已经学得了精确的联合分布 $`P(X_1, \dots, X_L)`$，由概率链式法则，无论按什么顺序逐一从精确条件分布采样，最终采出来的联合分布不都严格等于 $`P(\mathbf{x})`$ 吗？为什么换个顺序就会导致 Pass@k 坍塌？”
 
 下面我们给出**逐行严密证明**，彻底击穿这个似是而非的悖论，揭示为什么真实 dLLM 的 Confidence-First 任意顺序解码必然打破链式不变性并触发探索坍塌。
 
 #### 第一步：证明顺序统计量选择偏差（Order-Statistic Selection Bias）打破链式不变性
 
-在理想精确链式采样中，决定下一步解码哪个位置 $j_k$ 的调度规则只能依赖于**已提交的历史上下文** $\mathbf{x}_{O_{k-1}}$，绝不能偷看当前步候选采样结果 $\tilde{x}_j$！只要选择位置 $j_k$ 是 $\mathcal{F}_{k-1}$-可测的（仅看历史不看当前候选），就有严格不变性。
+在理想精确链式采样中，决定下一步解码哪个位置 $`j_k`$ 的调度规则只能依赖于**已提交的历史上下文** $`\mathbf{x}_{O_{k-1}}`$，绝不能偷看当前步候选采样结果 $`\tilde{x}_j`$！只要选择位置 $`j_k`$ 是 $`\mathcal{F}_{k-1}`$-可测的（仅看历史不看当前候选），就有严格不变性。
 
-然而，查看 `LLaDA` 与 `Dream` 真实的 Confidence-First（`remasking='low_confidence'`）解码算法：在第 $k$ 步，面对所有剩余掩码位置 $j \in M_{k-1}$，模型先并行独立采样候选词并计算其自身置信度：
+然而，查看 `LLaDA` 与 `Dream` 真实的 Confidence-First（`remasking='low_confidence'`）解码算法：在第 $`k`$ 步，面对所有剩余掩码位置 $`j \in M_{k-1}`$，模型先并行独立采样候选词并计算其自身置信度：
 
-$$\tilde{x}_j \sim p_\theta(\cdot \mid \mathbf{x}_{O_{k-1}}), \qquad c_j = p_\theta(\tilde{x}_j \mid \mathbf{x}_{O_{k-1}}), \qquad \forall j \in M_{k-1}$$
+```math
+\tilde{x}_j \sim p_\theta(\cdot \mid \mathbf{x}_{O_{k-1}}), \qquad c_j = p_\theta(\tilde{x}_j \mid \mathbf{x}_{O_{k-1}}), \qquad \forall j \in M_{k-1}
+```
 
-然后选择**已采样候选置信度最高**的位置 $j^*$ 提交，并把其余所有位置的采样结果丢弃重掩码：
 
-$$j^* = \arg\max_{j \in M_{k-1}} c_j = \arg\max_{j \in M_{k-1}} p_\theta(\tilde{x}_j \mid \mathbf{x}_{O_{k-1}})$$
+然后选择**已采样候选置信度最高**的位置 $`j^*`$ 提交，并把其余所有位置的采样结果丢弃重掩码：
 
-请注意这个 $\arg\max$ 操作的致命后果！令 $E_j = \{c_j > \max_{r \in M_{k-1}\setminus\{j\}} c_r\}$ 表示位置 $j$ 在本轮“胜出提交”的事件。那么位置 $j$ 最终被写入序列的 token 分布**不再是无偏边缘分布 $p_\theta(v \mid \mathbf{x}_{O_{k-1}})$，而是条件在胜出事件上的倾斜分布（Tilted Distribution）**：
+```math
+j^* = \arg\max_{j \in M_{k-1}} c_j = \arg\max_{j \in M_{k-1}} p_\theta(\tilde{x}_j \mid \mathbf{x}_{O_{k-1}})
+```
 
-$$\tilde{p}_{\mathrm{commit}}(x_j = v \mid j^* = j, \mathbf{x}_{O_{k-1}}) \propto p_\theta(v \mid \mathbf{x}_{O_{k-1}}) \cdot \underbrace{\Pr\!\left(\max_{r \neq j} p_\theta(\tilde{x}_r \mid \mathbf{x}_{O_{k-1}}) < p_\theta(v \mid \mathbf{x}_{O_{k-1}})\right)}_{F_{\max,-j}\!\left(p_\theta(v \mid \mathbf{x}_{O_{k-1}})\right)}$$
 
-其中 $F_{\max,-j}(u) = \prod_{r \neq j} \Pr(c_r < u)$ 是其余 $|M_{k-1}| - 1$ 个未掩码位置置信度最大值的累积分布函数（CDF），它是关于 $u = p_\theta(v \mid \mathbf{x}_{O_{k-1}})$ **极度陡峭的单调递增函数**！
-- 若某位置 $j \in S_{\text{low}}$ 抽中了主流高频套路词 $v_{\mathrm{tpl}}$（例如 $p_\theta(v_{\mathrm{tpl}}) = 0.85$），则其他大部分位置置信度低于 $0.85$，其胜出乘子 $F_{\max,-j}(0.85) \approx 1$，立刻锁定提交；
-- 若同一位置 $j$ 难得抽中了罕见正确洞察路线所需的词 $v_{\mathrm{ins}}$（例如 $p_\theta(v_{\mathrm{ins}}) = 0.12$），只要其余 $|M_{k-1}|-1$ 个位置中哪怕只有 1 个脚手架位抽出了概率大于 $0.12$ 的常规词，胜出乘子 $F_{\max,-j}(0.12)$ 就近似指数级坍缩至 $0$——于是该探索样本被无情重掩码丢弃！
+请注意这个 $`\arg\max`$ 操作的致命后果！令 $`E_j = \{c_j > \max_{r \in M_{k-1}\setminus\{j\}} c_r\}`$ 表示位置 $`j`$ 在本轮“胜出提交”的事件。那么位置 $`j`$ 最终被写入序列的 token 分布**不再是无偏边缘分布 $`p_\theta(v \mid \mathbf{x}_{O_{k-1}})`$，而是条件在胜出事件上的倾斜分布（Tilted Distribution）**：
 
-设当前有 $m$ 个候选脚手架位点，每个位点抽中套路词（概率 $p_{\mathrm{tpl}} \gg p_{\mathrm{ins}}$）的几率为 $1 - \delta$，那么在任意一步中，“罕见探索词逃过被套路词抢先提交截胡”的概率上限仅为 $\delta^m$——随未掩码脚手架数量 $m$ 呈**指数级衰减**！
+```math
+\tilde{p}_{\mathrm{commit}}(x_j = v \mid j^* = j, \mathbf{x}_{O_{k-1}}) \propto p_\theta(v \mid \mathbf{x}_{O_{k-1}}) \cdot \underbrace{\Pr\!\left(\max_{r \neq j} p_\theta(\tilde{x}_r \mid \mathbf{x}_{O_{k-1}}) < p_\theta(v \mid \mathbf{x}_{O_{k-1}})\right)}_{F_{\max,-j}\!\left(p_\theta(v \mid \mathbf{x}_{O_{k-1}})\right)}
+```
+
+
+其中 $`F_{\max,-j}(u) = \prod_{r \neq j} \Pr(c_r < u)`$ 是其余 $`|M_{k-1}| - 1`$ 个未掩码位置置信度最大值的累积分布函数（CDF），它是关于 $`u = p_\theta(v \mid \mathbf{x}_{O_{k-1}})`$ **极度陡峭的单调递增函数**！
+- 若某位置 $`j \in S_{\text{low}}`$ 抽中了主流高频套路词 $`v_{\mathrm{tpl}}`$（例如 $`p_\theta(v_{\mathrm{tpl}}) = 0.85`$），则其他大部分位置置信度低于 $`0.85`$，其胜出乘子 $`F_{\max,-j}(0.85) \approx 1`$，立刻锁定提交；
+- 若同一位置 $`j`$ 难得抽中了罕见正确洞察路线所需的词 $`v_{\mathrm{ins}}`$（例如 $`p_\theta(v_{\mathrm{ins}}) = 0.12`$），只要其余 $`|M_{k-1}|-1`$ 个位置中哪怕只有 1 个脚手架位抽出了概率大于 $`0.12`$ 的常规词，胜出乘子 $`F_{\max,-j}(0.12)`$ 就近似指数级坍缩至 $`0`$——于是该探索样本被无情重掩码丢弃！
+
+设当前有 $`m`$ 个候选脚手架位点，每个位点抽中套路词（概率 $`p_{\mathrm{tpl}} \gg p_{\mathrm{ins}}`$）的几率为 $`1 - \delta`$，那么在任意一步中，“罕见探索词逃过被套路词抢先提交截胡”的概率上限仅为 $`\delta^m`$——随未掩码脚手架数量 $`m`$ 呈**指数级衰减**！
 
 #### 第二步：条件熵退化不等式与贝叶斯后验指数锁死
 
-由于高熵逻辑分叉位 $i^*$ 的最大预测概率 $\max_v p_\theta(v \mid \mathbf{x}_{<i^*})$ 远低于下游模板脚手架集合 $S_{\text{low}}$，Confidence-First 调度器在 $i^*$ 落子前便把 $S_{\text{low}}$ 中的 $m = |S_{\text{low}}|$ 个主流模板词先行锁定。当解码终于轮到分叉位 $i^*$ 时，其条件香农熵满足严格的香农信息论不等式：
+由于高熵逻辑分叉位 $`i^*`$ 的最大预测概率 $`\max_v p_\theta(v \mid \mathbf{x}_{<i^*})`$ 远低于下游模板脚手架集合 $`S_{\text{low}}`$，Confidence-First 调度器在 $`i^*`$ 落子前便把 $`S_{\text{low}}`$ 中的 $`m = |S_{\text{low}}|`$ 个主流模板词先行锁定。当解码终于轮到分叉位 $`i^*`$ 时，其条件香农熵满足严格的香农信息论不等式：
 
-$$H_{\mathrm{AO}}(i^*) = H\!\left(X_{i^*} \mid \mathbf{x}_{<i^*}, \mathbf{x}_{S_{\text{low}}}\right) = H\!\left(X_{i^*} \mid \mathbf{x}_{<i^*}\right) - I\!\left(X_{i^*}; \mathbf{x}_{S_{\text{low}}} \mid \mathbf{x}_{<i^*}\right) < H_{\mathrm{AR}}(i^*)$$
+```math
+H_{\mathrm{AO}}(i^*) = H\!\left(X_{i^*} \mid \mathbf{x}_{<i^*}, \mathbf{x}_{S_{\text{low}}}\right) = H\!\left(X_{i^*} \mid \mathbf{x}_{<i^*}\right) - I\!\left(X_{i^*}; \mathbf{x}_{S_{\text{low}}} \mid \mathbf{x}_{<i^*}\right) < H_{\mathrm{AR}}(i^*)
+```
 
-进一步，设该推理题隐含 $B$ 条互斥的宏观推理分支 $b \in \{b_0, b_1, \dots, b_{B-1}\}$（其中 $b_0$ 代表主流直觉错解/套路分支簇，先验权重 $w_0$；$b^*$ 代表需要深度洞察的正确解法分支，先验权重 $w^*$）。在已先行提交套路脚手架 $\mathbf{x}_{S_{\text{low}}}$ 后，对分叉位 $i^*$ 做贝叶斯后验更新，正确分支 $b^*$ 与套路分支 $b_0$ 的后验几率比（Posterior Odds）发生指数级坍塌：
 
-$$\frac{P(b^* \mid \mathbf{x}_{<i^*}, \mathbf{x}_{S_{\text{low}}})}{P(b_0 \mid \mathbf{x}_{<i^*}, \mathbf{x}_{S_{\text{low}}})} = \frac{w^*}{w_0} \prod_{j \in S_{\text{low}}} \frac{p_\theta(x_j \mid b^*, \mathbf{x}_{<i^*})}{p_\theta(x_j \mid b_0, \mathbf{x}_{<i^*})} = \frac{w^*}{w_0} \exp\!\left(- \sum_{j \in S_{\text{low}}} \ln \frac{p_\theta(x_j \mid b_0)}{p_\theta(x_j \mid b^*)}\right) = \frac{w^*}{w_0} e^{-m \cdot \bar{\Delta}_{\mathrm{LL}}}$$
+进一步，设该推理题隐含 $`B`$ 条互斥的宏观推理分支 $`b \in \{b_0, b_1, \dots, b_{B-1}\}`$（其中 $`b_0`$ 代表主流直觉错解/套路分支簇，先验权重 $`w_0`$；$`b^*`$ 代表需要深度洞察的正确解法分支，先验权重 $`w^*`$）。在已先行提交套路脚手架 $`\mathbf{x}_{S_{\text{low}}}`$ 后，对分叉位 $`i^*`$ 做贝叶斯后验更新，正确分支 $`b^*`$ 与套路分支 $`b_0`$ 的后验几率比（Posterior Odds）发生指数级坍塌：
 
-其中 $\bar{\Delta}_{\mathrm{LL}} = \frac{1}{m} \sum_{j \in S_{\text{low}}} \ln \frac{p_\theta(x_j \mid b_0)}{p_\theta(x_j \mid b^*)} > 0$ 是单脚手架 token 对套路分支的平均对数似然优势。由此直接导出正确分支的有效探索命中率衰减界：
+```math
+\frac{P(b^* \mid \mathbf{x}_{<i^*}, \mathbf{x}_{S_{\text{low}}})}{P(b_0 \mid \mathbf{x}_{<i^*}, \mathbf{x}_{S_{\text{low}}})} = \frac{w^*}{w_0} \prod_{j \in S_{\text{low}}} \frac{p_\theta(x_j \mid b^*, \mathbf{x}_{<i^*})}{p_\theta(x_j \mid b_0, \mathbf{x}_{<i^*})} = \frac{w^*}{w_0} \exp\!\left(- \sum_{j \in S_{\text{low}}} \ln \frac{p_\theta(x_j \mid b_0)}{p_\theta(x_j \mid b^*)}\right) = \frac{w^*}{w_0} e^{-m \cdot \bar{\Delta}_{\mathrm{LL}}}
+```
 
-$$p_{\mathrm{hit}}^{\mathrm{AO}} \le \frac{w^* e^{-m \bar{\Delta}_{\mathrm{LL}}}}{w_0 + w^* e^{-m \bar{\Delta}_{\mathrm{LL}}}} \approx \frac{w^*}{w_0} e^{-m \bar{\Delta}_{\mathrm{LL}}} \ll p_{\mathrm{hit}}^{\mathrm{AR}} = w^*$$
+
+其中 $`\bar{\Delta}_{\mathrm{LL}} = \frac{1}{m} \sum_{j \in S_{\text{low}}} \ln \frac{p_\theta(x_j \mid b_0)}{p_\theta(x_j \mid b^*)} > 0`$ 是单脚手架 token 对套路分支的平均对数似然优势。由此直接导出正确分支的有效探索命中率衰减界：
+
+```math
+p_{\mathrm{hit}}^{\mathrm{AO}} \le \frac{w^* e^{-m \bar{\Delta}_{\mathrm{LL}}}}{w_0 + w^* e^{-m \bar{\Delta}_{\mathrm{LL}}}} \approx \frac{w^*}{w_0} e^{-m \bar{\Delta}_{\mathrm{LL}}} \ll p_{\mathrm{hit}}^{\mathrm{AR}} = w^*
+```
+
 
 #### 第三步：向 Pass@k 探索上限与采样预算膨胀倍率的精确映射
 
-记一道题单次独立采样命中正确解的概率为 $p_{\mathrm{hit}}$，则其理论 $\mathrm{Pass}@k$ 覆盖率为：
+记一道题单次独立采样命中正确解的概率为 $`p_{\mathrm{hit}}`$，则其理论 $`\mathrm{Pass}@k`$ 覆盖率为：
 
-$$\mathrm{Pass}@k(p_{\mathrm{hit}}) = 1 - (1 - p_{\mathrm{hit}})^k \approx 1 - \exp(-k \cdot p_{\mathrm{hit}})$$
+```math
+\mathrm{Pass}@k(p_{\mathrm{hit}}) = 1 - (1 - p_{\mathrm{hit}})^k \approx 1 - \exp(-k \cdot p_{\mathrm{hit}})
+```
 
-若要在任意顺序下达到与自回归顺序在预算 $k_{\mathrm{AR}}$ 下相同的目标覆盖率 $\eta \in (0,1)$，所需采样预算 $k_{\mathrm{AO}}$ 必须满足 $k_{\mathrm{AO}} \cdot p_{\mathrm{hit}}^{\mathrm{AO}} \approx k_{\mathrm{AR}} \cdot p_{\mathrm{hit}}^{\mathrm{AR}}$，因此**采样算力通胀倍率**呈指数爆炸：
 
-$$\frac{k_{\mathrm{AO}}}{k_{\mathrm{AR}}} \approx \frac{p_{\mathrm{hit}}^{\mathrm{AR}}}{p_{\mathrm{hit}}^{\mathrm{AO}}} \ge w_0 \cdot \exp\!\left(m \cdot \bar{\Delta}_{\mathrm{LL}}\right)$$
+若要在任意顺序下达到与自回归顺序在预算 $`k_{\mathrm{AR}}`$ 下相同的目标覆盖率 $`\eta \in (0,1)`$，所需采样预算 $`k_{\mathrm{AO}}`$ 必须满足 $`k_{\mathrm{AO}} \cdot p_{\mathrm{hit}}^{\mathrm{AO}} \approx k_{\mathrm{AR}} \cdot p_{\mathrm{hit}}^{\mathrm{AR}}`$，因此**采样算力通胀倍率**呈指数爆炸：
 
-这组方程以毫厘不差的数学精度解释了论文在 GSM8K / MATH-500 / HumanEval / MBPP 上观测到的全套现象：只要一道题的正确推理路径不是最平庸的高频模板（即 $w^*$ 较小且 $\bar{\Delta}_{\mathrm{LL}} > 0$），即便只提前填了区区 $m = 4 \sim 6$ 个下游脚手架词，任意顺序解码的 Pass@k 采样效率就会被指数因子 $e^{m \bar{\Delta}_{\mathrm{LL}}}$ 彻底击穿，在有限预算（如 $k = 1024$）下表现为**彻底无法解出、退化为 AR 解集的真子集**！
+```math
+\frac{k_{\mathrm{AO}}}{k_{\mathrm{AR}}} \approx \frac{p_{\mathrm{hit}}^{\mathrm{AR}}}{p_{\mathrm{hit}}^{\mathrm{AO}}} \ge w_0 \cdot \exp\!\left(m \cdot \bar{\Delta}_{\mathrm{LL}}\right)
+```
+
+
+这组方程以毫厘不差的数学精度解释了论文在 GSM8K / MATH-500 / HumanEval / MBPP 上观测到的全套现象：只要一道题的正确推理路径不是最平庸的高频模板（即 $`w^*`$ 较小且 $`\bar{\Delta}_{\mathrm{LL}} > 0`$），即便只提前填了区区 $`m = 4 \sim 6`$ 个下游脚手架词，任意顺序解码的 Pass@k 采样效率就会被指数因子 $`e^{m \bar{\Delta}_{\mathrm{LL}}}`$ 彻底击穿，在有限预算（如 $`k = 1024`$）下表现为**彻底无法解出、退化为 AR 解集的真子集**！
 
 ---
 
@@ -227,44 +276,64 @@ $$\frac{k_{\mathrm{AO}}}{k_{\mathrm{AR}}} \approx \frac{p_{\mathrm{hit}}^{\mathr
 
 #### 为何单边 ELBO 代理在强化学习负优势样本上必然数学失配？
 
-令真实策略对数似然为 $\ell_\theta(\mathbf{y}) = \log \pi_\theta(\mathbf{y} \mid q)$，由 2.2 节推导，连续时间 ELBO 满足：
+令真实策略对数似然为 $`\ell_\theta(\mathbf{y}) = \log \pi_\theta(\mathbf{y} \mid q)`$，由 2.2 节推导，连续时间 ELBO 满足：
 
-$$\mathcal{B}_{\mathrm{low}}(\theta; \mathbf{y}) = -\mathcal{L}_{\mathrm{NELBO}}(\theta; \mathbf{y}) = \ell_\theta(\mathbf{y}) - \underbrace{D_{\mathrm{KL}}\!\left(q(\mathbf{x}_{0:1} \mid \mathbf{y}) \,\|\, p_\theta(\mathbf{x}_{0:1} \mid \mathbf{y})\right)}_{\Delta_{\mathrm{var}}(\theta; \mathbf{y}) \ge 0} \le \ell_\theta(\mathbf{y})$$
+```math
+\mathcal{B}_{\mathrm{low}}(\theta; \mathbf{y}) = -\mathcal{L}_{\mathrm{NELBO}}(\theta; \mathbf{y}) = \ell_\theta(\mathbf{y}) - \underbrace{D_{\mathrm{KL}}\!\left(q(\mathbf{x}_{0:1} \mid \mathbf{y}) \,\|\, p_\theta(\mathbf{x}_{0:1} \mid \mathbf{y})\right)}_{\Delta_{\mathrm{var}}(\theta; \mathbf{y}) \ge 0} \le \ell_\theta(\mathbf{y})
+```
 
-当类似 `diffu-GRPO` 或朴素 ELBO-GRPO 的算法用代理重要性比率 $\hat{r}_i(\theta) = \exp\!\left(\mathcal{B}_{\mathrm{low}}(\theta; \mathbf{y}_i) - \mathcal{B}_{\mathrm{low}}(\theta_{\mathrm{old}}; \mathbf{y}_i)\right)$ 优化目标 $\hat{A}_i \cdot \hat{r}_i(\theta)$ 时，求关于 $\theta$ 的梯度（在 $\theta = \theta_{\mathrm{old}}$ 邻域内 $\hat{r}_i = 1$）：
 
-$$\nabla_\theta \left[ \hat{A}_i\,\mathcal{B}_{\mathrm{low}}(\theta; \mathbf{y}_i) \right] = \hat{A}_i \nabla_\theta \ell_\theta(\mathbf{y}_i) - \hat{A}_i \nabla_\theta \Delta_{\mathrm{var}}(\theta; \mathbf{y}_i)$$
+当类似 `diffu-GRPO` 或朴素 ELBO-GRPO 的算法用代理重要性比率 $`\hat{r}_i(\theta) = \exp\!\left(\mathcal{B}_{\mathrm{low}}(\theta; \mathbf{y}_i) - \mathcal{B}_{\mathrm{low}}(\theta_{\mathrm{old}}; \mathbf{y}_i)\right)`$ 优化目标 $`\hat{A}_i \cdot \hat{r}_i(\theta)`$ 时，求关于 $`\theta`$ 的梯度（在 $`\theta = \theta_{\mathrm{old}}`$ 邻域内 $`\hat{r}_i = 1`$）：
+
+```math
+\nabla_\theta \left[ \hat{A}_i\,\mathcal{B}_{\mathrm{low}}(\theta; \mathbf{y}_i) \right] = \hat{A}_i \nabla_\theta \ell_\theta(\mathbf{y}_i) - \hat{A}_i \nabla_\theta \Delta_{\mathrm{var}}(\theta; \mathbf{y}_i)
+```
+
 
 把正负优势拆开审视：
-- **当 $\hat{A}_i > 0$（正确轨迹）**：最大化 $\hat{A}_i \mathcal{B}_{\mathrm{low}}$ 会同时**推高真实对数似然 $\ell_\theta$** 且**压缩变分间隙 $\Delta_{\mathrm{var}} \to 0$**，两项合力方向完全一致，优化良性；
-- **当 $\hat{A}_i < 0$（错误轨迹）**：最大化 $-|\hat{A}_i| \mathcal{B}_{\mathrm{low}}$ 等价于最小化 $\ell_\theta(\mathbf{y}_i) - \Delta_{\mathrm{var}}(\theta; \mathbf{y}_i)$！此时优化器获得了一条极具破坏性的捷径——**与其费力压低真实生成概率 $\ell_\theta(\mathbf{y}_i)$，不如直接把变分间隙 $\Delta_{\mathrm{var}}(\theta; \mathbf{y}_i)$ 推向 $+\infty$**（例如破坏不同掩码率 $t$ 之间的条件一致性，令模型在极端稀疏掩码下输出极低概率），导致策略梯度严重偏置甚至破坏预训练扩散一致性！
+- **当 $`\hat{A}_i > 0`$（正确轨迹）**：最大化 $`\hat{A}_i \mathcal{B}_{\mathrm{low}}`$ 会同时**推高真实对数似然 $`\ell_\theta`$** 且**压缩变分间隙 $`\Delta_{\mathrm{var}} \to 0`$**，两项合力方向完全一致，优化良性；
+- **当 $`\hat{A}_i < 0`$（错误轨迹）**：最大化 $`-|\hat{A}_i| \mathcal{B}_{\mathrm{low}}`$ 等价于最小化 $`\ell_\theta(\mathbf{y}_i) - \Delta_{\mathrm{var}}(\theta; \mathbf{y}_i)`$！此时优化器获得了一条极具破坏性的捷径——**与其费力压低真实生成概率 $`\ell_\theta(\mathbf{y}_i)`$，不如直接把变分间隙 $`\Delta_{\mathrm{var}}(\theta; \mathbf{y}_i)`$ 推向 $`+\infty`$**（例如破坏不同掩码率 $`t`$ 之间的条件一致性，令模型在极端稀疏掩码下输出极低概率），导致策略梯度严重偏置甚至破坏预训练扩散一致性！
 
-此外，由于 $\mathcal{B}_{\mathrm{low}}(\theta; \mathbf{y}_i)$ 本身需对连续时间 $t \sim \mathcal{U}(0, 1)$ 与二值掩码矩阵 $\mathbf{m} \sim \mathrm{Bern}(t)^L$ 做蒙特卡洛采样估计，单次估计值 $\hat{\mathcal{B}}_{\mathrm{low}}$ 带有剧烈随机噪声 $\xi$（方差 $\sigma_\xi^2 \gg 0$）。在策略比率的指数变换下，由对数正态分布性质 $\mathbb{E}[e^\xi] = e^{\sigma_\xi^2 / 2}$，即使 $\hat{\mathcal{B}}_{\mathrm{low}}$ 对 $\mathcal{B}_{\mathrm{low}}$ 本身无偏，**指数重要性比率 $\hat{r}_i(\theta) = \exp(\hat{\mathcal{B}}_{\mathrm{low}}(\theta) - \hat{\mathcal{B}}_{\mathrm{low}}(\theta_{\mathrm{old}}))$ 也会产生系统性正偏置与剧烈方差膨胀**，频繁误触发 PPO 裁剪（Clipping）把有效梯度切光！
+此外，由于 $`\mathcal{B}_{\mathrm{low}}(\theta; \mathbf{y}_i)`$ 本身需对连续时间 $`t \sim \mathcal{U}(0, 1)`$ 与二值掩码矩阵 $`\mathbf{m} \sim \mathrm{Bern}(t)^L`$ 做蒙特卡洛采样估计，单次估计值 $`\hat{\mathcal{B}}_{\mathrm{low}}`$ 带有剧烈随机噪声 $`\xi`$（方差 $`\sigma_\xi^2 \gg 0`$）。在策略比率的指数变换下，由对数正态分布性质 $`\mathbb{E}[e^\xi] = e^{\sigma_\xi^2 / 2}`$，即使 $`\hat{\mathcal{B}}_{\mathrm{low}}`$ 对 $`\mathcal{B}_{\mathrm{low}}`$ 本身无偏，**指数重要性比率 $`\hat{r}_i(\theta) = \exp(\hat{\mathcal{B}}_{\mathrm{low}}(\theta) - \hat{\mathcal{B}}_{\mathrm{low}}(\theta_{\mathrm{old}}))`$ 也会产生系统性正偏置与剧烈方差膨胀**，频繁误触发 PPO 裁剪（Clipping）把有效梯度切光！
 
 #### JustGRPO 的极简数学破局：AR 训练脚手架 + 原位精确似然
 
-`JustGRPO` 的思想如奥卡姆剃刀般锋利：**既然任意顺序在推理探索和 RL 优化两头都是负资产，那就干脆在 RL 训练阶段彻底放弃任意顺序，直接取预训练 dLLM 所天然蕴含的 $L!$ 个条件分解中的核心子流形——严格左到右自回归顺序 $\sigma_{\mathrm{AR}} = (1, 2, \dots, L)$！**
+`JustGRPO` 的思想如奥卡姆剃刀般锋利：**既然任意顺序在推理探索和 RL 优化两头都是负资产，那就干脆在 RL 训练阶段彻底放弃任意顺序，直接取预训练 dLLM 所天然蕴含的 $L!$ 个条件分解中的核心子流形——严格左到右自回归顺序 $`\sigma_{\mathrm{AR}} = (1, 2, \dots, L)`$！**
 
-在此固定顺序下，对任意提示词 $q$ 与响应序列 $\mathbf{y} = (y_1, \dots, y_L)$，预训练掩码扩散模型 $p_\theta$ 诱导出一个**严格归一化、闭式可算、零采样方差**的自回归策略分布：
+在此固定顺序下，对任意提示词 $`q`$ 与响应序列 $`\mathbf{y} = (y_1, \dots, y_L)`$，预训练掩码扩散模型 $`p_\theta`$ 诱导出一个**严格归一化、闭式可算、零采样方差**的自回归策略分布：
 
-$$\pi_\theta^{\mathrm{AR}}(\mathbf{y} \mid q) = \prod_{t=1}^L p_\theta\!\left(y_t \mid q, \mathbf{y}_{<t}, \mathbf{M}_{\ge t}\right), \qquad \log \pi_\theta^{\mathrm{AR}}(\mathbf{y} \mid q) = \sum_{t=1}^L \log p_\theta\!\left(y_t \mid q, \mathbf{y}_{<t}, \mathbf{M}_{\ge t}\right)$$
+```math
+\pi_\theta^{\mathrm{AR}}(\mathbf{y} \mid q) = \prod_{t=1}^L p_\theta\!\left(y_t \mid q, \mathbf{y}_{<t}, \mathbf{M}_{\ge t}\right), \qquad \log \pi_\theta^{\mathrm{AR}}(\mathbf{y} \mid q) = \sum_{t=1}^L \log p_\theta\!\left(y_t \mid q, \mathbf{y}_{<t}, \mathbf{M}_{\ge t}\right)
+```
 
-这里有一个至关重要的工程与数学细节：**如何以单次前向 $O(1)$（而非 $O(L)$ 次逐位前向）把所有 $t = 1 \dots L$ 的原位对数似然一次性算出来？**
-- 若直接像传统 GPT 那样把全干净序列喂给因果掩码做位移 1 位预测（Shifted Causal Attention），在原生原位预测（In-Place Prediction，位置 $t$ 放 `[MASK]` 预测 $y_t$）的 LLaDA 权重上会产生 1-token 位置对齐失配（注：Dream-7B 因从 Qwen2.5 权重初始化本身采用位移预测，可直接套标准因果掩码）；
-- 而对于 LLaDA 这类原位预测 dLLM，只需构造**双流阶梯因果注意力掩码（Dual-Stream Staircase Mask）**或显式前向因果掩码（具体实现在第四章源码映射与可运行脚本 2 中完整落地）：把干净序列 $(q, y_1 \dots y_L)$ 与查询掩码流 $([\mathrm{M}]_1 \dots [\mathrm{M}]_L)$ 共享物理位置编码并拼接前向，令第 $t$ 个 $[\mathrm{M}]_t$ 严格只关注 $(q, \mathbf{y}_{<t})$ 及非因果掩码后缀 $[\mathrm{M}]_{\ge t}$，从而**单次前向零近似地还原出每一步的原位条件分布**！
 
-拿到精确、确定性、零方差的 Token 级对数似然 $\log \pi_\theta^{\mathrm{AR}}(y_{i,t} \mid q, \mathbf{y}_{i,<t})$ 后，整个 RL 后训练无缝退化为**原汁原味的标准 GRPO**（无任何 ELBO 近似、无三明治界、无蒙特卡洛掩码噪声）：
-1. **AR Rollout 组采样**：对每个题干 $q$，按严格左到右自回归策略 $\pi_{\theta_{\mathrm{old}}}^{\mathrm{AR}}(\cdot \mid q)$ 独立采出 $G$ 条完整推理轨迹 $\{\mathbf{y}_1, \dots, \mathbf{y}_G\}$——此时每个高熵逻辑分叉位都在前缀落子时拥有完整的原生条件熵 $H_{\mathrm{AR}}(i^*)$，**彻底根除 Flexibility Trap**；
-2. **组相对优势计算**：经规则验证器得到二值可验证奖励 $R_i \in \{0, 1\}$，计算无 Critic 相对优势：
-   $$\hat{A}_i = \frac{R_i - \frac{1}{G}\sum_{j=1}^G R_j}{\sqrt{\frac{1}{G}\sum_{j=1}^G (R_j - \bar{R})^2} + \delta_{\mathrm{eps}}}$$
-3. **精确 Token 级 PPO-Clip + Schulman $k_3$ KL 策略优化**：
-   $$r_{i,t}(\theta) = \frac{\pi_\theta^{\mathrm{AR}}(y_{i,t} \mid q, \mathbf{y}_{i,<t})}{\pi_{\theta_{\mathrm{old}}}^{\mathrm{AR}}(y_{i,t} \mid q, \mathbf{y}_{i,<t})}, \qquad \hat{D}_{\mathrm{KL}}^{(k_3)}(i,t) = \frac{\pi_{\mathrm{ref}}^{\mathrm{AR}}(y_{i,t})}{\pi_\theta^{\mathrm{AR}}(y_{i,t})} - \log\frac{\pi_{\mathrm{ref}}^{\mathrm{AR}}(y_{i,t})}{\pi_\theta^{\mathrm{AR}}(y_{i,t})} - 1$$
-   $$\mathcal{J}_{\mathrm{JustGRPO}}(\theta) = \mathbb{E}_{q, \{\mathbf{y}_i\}_{i=1}^G} \left[ \frac{1}{G} \sum_{i=1}^G \frac{1}{|\mathbf{y}_i|} \sum_{t=1}^{|\mathbf{y}_i|} \left( \min\!\left(r_{i,t}(\theta)\hat{A}_i,\; \mathrm{clip}(r_{i,t}(\theta), 1-\varepsilon, 1+\varepsilon)\hat{A}_i\right) - \beta\,\hat{D}_{\mathrm{KL}}^{(k_3)}(i,t) \right) \right]$$
+这里有一个至关重要的工程与数学细节：**如何以单次前向 $`O(1)`$（而非 $`O(L)`$ 次逐位前向）把所有 $`t = 1 \dots L`$ 的原位对数似然一次性算出来？**
+- 若直接像传统 GPT 那样把全干净序列喂给因果掩码做位移 1 位预测（Shifted Causal Attention），在原生原位预测（In-Place Prediction，位置 $`t`$ 放 `[MASK]` 预测 $`y_t`$）的 LLaDA 权重上会产生 1-token 位置对齐失配（注：Dream-7B 因从 Qwen2.5 权重初始化本身采用位移预测，可直接套标准因果掩码）；
+- 而对于 LLaDA 这类原位预测 dLLM，只需构造**双流阶梯因果注意力掩码（Dual-Stream Staircase Mask）**或显式前向因果掩码（具体实现在第四章源码映射与可运行脚本 2 中完整落地）：把干净序列 $`(q, y_1 \dots y_L)`$ 与查询掩码流 $`([\mathrm{M}]_1 \dots [\mathrm{M}]_L)`$ 共享物理位置编码并拼接前向，令第 $`t`$ 个 $`[\mathrm{M}]_t`$ 严格只关注 $`(q, \mathbf{y}_{<t})`$ 及非因果掩码后缀 $`[\mathrm{M}]_{\ge t}`$，从而**单次前向零近似地还原出每一步的原位条件分布**！
+
+拿到精确、确定性、零方差的 Token 级对数似然 $`\log \pi_\theta^{\mathrm{AR}}(y_{i,t} \mid q, \mathbf{y}_{i,<t})`$ 后，整个 RL 后训练无缝退化为**原汁原味的标准 GRPO**（无任何 ELBO 近似、无三明治界、无蒙特卡洛掩码噪声）：
+1. **AR Rollout 组采样**：对每个题干 $`q`$，按严格左到右自回归策略 $`\pi_{\theta_{\mathrm{old}}}^{\mathrm{AR}}(\cdot \mid q)`$ 独立采出 $`G`$ 条完整推理轨迹 $`\{\mathbf{y}_1, \dots, \mathbf{y}_G\}`$——此时每个高熵逻辑分叉位都在前缀落子时拥有完整的原生条件熵 $`H_{\mathrm{AR}}(i^*)`$，**彻底根除 Flexibility Trap**；
+2. **组相对优势计算**：经规则验证器得到二值可验证奖励 $`R_i \in \{0, 1\}`$，计算无 Critic 相对优势：
+
+```math
+\hat{A}_i = \frac{R_i - \frac{1}{G}\sum_{j=1}^G R_j}{\sqrt{\frac{1}{G}\sum_{j=1}^G (R_j - \bar{R})^2} + \delta_{\mathrm{eps}}}
+```
+
+3. **精确 Token 级 PPO-Clip + Schulman $`k_3`$ KL 策略优化**：
+
+```math
+r_{i,t}(\theta) = \frac{\pi_\theta^{\mathrm{AR}}(y_{i,t} \mid q, \mathbf{y}_{i,<t})}{\pi_{\theta_{\mathrm{old}}}^{\mathrm{AR}}(y_{i,t} \mid q, \mathbf{y}_{i,<t})}, \qquad \hat{D}_{\mathrm{KL}}^{(k_3)}(i,t) = \frac{\pi_{\mathrm{ref}}^{\mathrm{AR}}(y_{i,t})}{\pi_\theta^{\mathrm{AR}}(y_{i,t})} - \log\frac{\pi_{\mathrm{ref}}^{\mathrm{AR}}(y_{i,t})}{\pi_\theta^{\mathrm{AR}}(y_{i,t})} - 1
+```
+
+```math
+\mathcal{J}_{\mathrm{JustGRPO}}(\theta) = \mathbb{E}_{q, \{\mathbf{y}_i\}_{i=1}^G} \left[ \frac{1}{G} \sum_{i=1}^G \frac{1}{|\mathbf{y}_i|} \sum_{t=1}^{|\mathbf{y}_i|} \left( \min\!\left(r_{i,t}(\theta)\hat{A}_i,\; \mathrm{clip}(r_{i,t}(\theta), 1-\varepsilon, 1+\varepsilon)\hat{A}_i\right) - \beta\,\hat{D}_{\mathrm{KL}}^{(k_3)}(i,t) \right) \right]
+```
+
 
 #### 为什么 AR 训练脚手架不破坏推理期的双向并行解码？
 
 从参数几何与条件分布耦合两个角度可给出清晰解释：
-1. **流形局部邻域保持（Local Manifold Preservation）**：RLVR 后训练（特别是配合小学习率全参微调或低秩 LoRA 适配与 KL 锚定）的参数更新相对范数通常满足 $\|\Delta \theta\|_F / \|\theta_0\|_F \ll 1$（通常在 $1\% \sim 10\%$ 量级，我们的 MiniLLaDA 实测为 $8.24\%$）。原始预训练编码器在 2.3T tokens 上习得的双向特征提取与并行去噪流形未被抹去，更新主要集中在“推理路径决策子空间”的权重重加权。
+1. **流形局部邻域保持（Local Manifold Preservation）**：RLVR 后训练（特别是配合小学习率全参微调或低秩 LoRA 适配与 KL 锚定）的参数更新相对范数通常满足 $`\|\Delta \theta\|_F / \|\theta_0\|_F \ll 1`$（通常在 $`1\% \sim 10\%`$ 量级，我们的 MiniLLaDA 实测为 $`8.24\%`$）。原始预训练编码器在 2.3T tokens 上习得的双向特征提取与并行去噪流形未被抹去，更新主要集中在“推理路径决策子空间”的权重重加权。
 2. **条件锐化对并行解码的反向赋能**：JustGRPO 在 AR 顺序下极大提升了正确推理链每一步的条件概率置信度，使得推理期切回半自回归块解码（如 `block_length = 32`）或置信度阈值并行解码（Fast-dLLM 风格）时，块内非分叉局部推导词的置信度分布更加尖锐、稳定，从而在推理期**既拿到了 AR 级高精度推理，又无损保住了多 Token 并行解掩码的速度红利**！
 
 ---
@@ -273,44 +342,72 @@ $$\pi_\theta^{\mathrm{AR}}(\mathbf{y} \mid q) = \prod_{t=1}^L p_\theta\!\left(y_
 
 #### 算例一：熵坍塌与 Pass@k 预算通胀的精确手算
 
-考虑一道竞赛级数学题，在关键逻辑分叉位 $i^*$ 存在两条代表性路径：
-- 高频直觉错解分支 $b_0$：先验权重 $w_0 = 0.70$；
-- 非平凡正确洞察分支 $b^*$：先验权重 $w^* = 0.30$。
+考虑一道竞赛级数学题，在关键逻辑分叉位 $`i^*`$ 存在两条代表性路径：
+- 高频直觉错解分支 $`b_0`$：先验权重 $`w_0 = 0.70`$；
+- 非平凡正确洞察分支 $`b^*`$：先验权重 $`w^* = 0.30`$。
 
-假设模型采用两种解码策略各独立采样 $k = 16$ 次：
-1. **严格 AR 顺序**：解码到 $i^*$ 时右侧脚手架全未生成，分支有效命中概率就是原生先验 $p_{\mathrm{hit}}^{\mathrm{AR}} = 0.30$：
-   - 分叉位初始信息熵（二分支下界）：$H_{\mathrm{AR}}(i^*) = -(0.70\ln 0.70 + 0.30\ln 0.30) = 0.2497 + 0.3612 = \mathbf{0.6109\;\mathrm{nat}}$；
-   - $k = 16$ 时的 Pass@16 覆盖率：
-     $$\mathrm{Pass}@16_{\mathrm{AR}} = 1 - (1 - 0.30)^{16} = 1 - 0.70^{16} = 1 - 0.003323 = \mathbf{99.67\%}$$
-2. **Confidence-First 任意顺序**：调度器跳过高熵位 $i^*$，先填入下游 $m = 4$ 个低熵模板脚手架词。假设每个脚手架词在套路分支 $b_0$ 下的局部概率是洞察分支 $b^*$ 下的 $2.5\times$（单 token 对数似然差 $\bar{\Delta}_{\mathrm{LL}} = \ln 2.5 \approx 0.9163\;\mathrm{nat}$）：
+假设模型采用两种解码策略各独立采样 $`k = 16`$ 次：
+1. **严格 AR 顺序**：解码到 $`i^*`$ 时右侧脚手架全未生成，分支有效命中概率就是原生先验 $`p_{\mathrm{hit}}^{\mathrm{AR}} = 0.30`$：
+   - 分叉位初始信息熵（二分支下界）：$`H_{\mathrm{AR}}(i^*) = -(0.70\ln 0.70 + 0.30\ln 0.30) = 0.2497 + 0.3612 = \mathbf{0.6109\;\mathrm{nat}}`$；
+   - $`k = 16`$ 时的 Pass@16 覆盖率：
+
+```math
+\mathrm{Pass}@16_{\mathrm{AR}} = 1 - (1 - 0.30)^{16} = 1 - 0.70^{16} = 1 - 0.003323 = \mathbf{99.67\%}
+```
+
+2. **Confidence-First 任意顺序**：调度器跳过高熵位 $`i^*`$，先填入下游 $`m = 4`$ 个低熵模板脚手架词。假设每个脚手架词在套路分支 $`b_0`$ 下的局部概率是洞察分支 $`b^*`$ 下的 $`2.5\times`$（单 token 对数似然差 $`\bar{\Delta}_{\mathrm{LL}} = \ln 2.5 \approx 0.9163\;\mathrm{nat}`$）：
    - 先行锁定 4 个词后的贝叶斯后验几率比：
-     $$\frac{P(b^* \mid \mathbf{x}_{S_{\text{low}}})}{P(b_0 \mid \mathbf{x}_{S_{\text{low}}})} = \frac{0.30}{0.70} \times 2.5^{-4} = 0.42857 \times \frac{1}{39.0625} = \mathbf{0.010971}$$
+
+```math
+\frac{P(b^* \mid \mathbf{x}_{S_{\text{low}}})}{P(b_0 \mid \mathbf{x}_{S_{\text{low}}})} = \frac{0.30}{0.70} \times 2.5^{-4} = 0.42857 \times \frac{1}{39.0625} = \mathbf{0.010971}
+```
+
    - 洞察分支后验概率暴跌至：
-     $$p_{\mathrm{hit}}^{\mathrm{AO}} = \frac{0.010971}{1 + 0.010971} = \mathbf{0.01085} \quad (1.085\%)$$
-   - 此时分叉位 $i^*$ 的条件熵塌缩至：
-     $$H_{\mathrm{AO}}(i^*) = -(0.98915\ln 0.98915 + 0.01085\ln 0.01085) = 0.01079 + 0.04908 = \mathbf{0.0599\;\mathrm{nat}} \quad (\text{骤降 } \mathbf{90.2\%}!)$$
-   - 同样采样 $k = 16$ 次的 Pass@16 覆盖率断崖暴跌至：
-     $$\mathrm{Pass}@16_{\mathrm{AO}} = 1 - (1 - 0.01085)^{16} = 1 - 0.8398 = \mathbf{16.02\%}$$
-   - 若要让任意顺序追平 AR 在 $k=16$ 时的 $99.67\%$ 覆盖率，所需采样数 $k_{\mathrm{AO}}$ 为：
-     $$k_{\mathrm{AO}} = \frac{\ln(1 - 0.996677)}{\ln(1 - 0.01085)} = \frac{-5.7068}{-0.010909} \approx \mathbf{523\;\text{次}} \quad (\text{采样算力膨胀 } \mathbf{32.7\times}!)$$
+
+```math
+p_{\mathrm{hit}}^{\mathrm{AO}} = \frac{0.010971}{1 + 0.010971} = \mathbf{0.01085} \quad (1.085\%)
+```
+
+   - 此时分叉位 $`i^*`$ 的条件熵塌缩至：
+
+```math
+H_{\mathrm{AO}}(i^*) = -(0.98915\ln 0.98915 + 0.01085\ln 0.01085) = 0.01079 + 0.04908 = \mathbf{0.0599\;\mathrm{nat}} \quad (\text{骤降 } \mathbf{90.2\%}!)
+```
+
+   - 同样采样 $`k = 16`$ 次的 Pass@16 覆盖率断崖暴跌至：
+
+```math
+\mathrm{Pass}@16_{\mathrm{AO}} = 1 - (1 - 0.01085)^{16} = 1 - 0.8398 = \mathbf{16.02\%}
+```
+
+   - 若要让任意顺序追平 AR 在 $`k=16`$ 时的 $`99.67\%`$ 覆盖率，所需采样数 $`k_{\mathrm{AO}}`$ 为：
+
+```math
+k_{\mathrm{AO}} = \frac{\ln(1 - 0.996677)}{\ln(1 - 0.01085)} = \frac{-5.7068}{-0.010909} \approx \mathbf{523\;\text{次}} \quad (\text{采样算力膨胀 } \mathbf{32.7\times}!)
+```
+
 
 这组纯手算清晰展示了“灵活性陷阱”的指数级威力：仅仅提前固化了 4 个平庸模板词，就把推理探索成本放大了超过 30 倍！
 
 #### 算例二：`LLaDA-8B` 训练与推理算力账本（基于架构参数理论 Roofline 核算）
 
-以 `LLaDA-8B-Instruct`（$N \approx 8 \times 10^9$ 参数，32 层，$d_{\text{model}} = 4096$，BF16 权重占用 $16\;\mathrm{GiB}$）在经典实验设定 `prompt_len = 256, gen_length = 256`（总长 $S = 512$）、GRPO 组配置 `batch_prompts = 64, G = 8`（单步 512 条轨迹）为例做一阶 FLOPs 与步数核算：
+以 `LLaDA-8B-Instruct`（$`N \approx 8 \times 10^9`$ 参数，32 层，$`d_{\text{model}} = 4096`$，BF16 权重占用 $`16\;\mathrm{GiB}`$）在经典实验设定 `prompt_len = 256, gen_length = 256`（总长 $`S = 512`$）、GRPO 组配置 `batch_prompts = 64, G = 8`（单步 512 条轨迹）为例做一阶 FLOPs 与步数核算：
 - **单条轨迹单次前向计算量（含注意力与 MLP 近似 $2 N S$）**：
-  $$C_{\mathrm{fwd}} \approx 2 \times 8\times 10^9 \times 512 = 8.192 \times 10^{12}\;\mathrm{FLOPs} = 8.19\;\mathrm{TFLOPs}$$
-  单次前反向合计约 $3 C_{\mathrm{fwd}} \approx 24.58\;\mathrm{TFLOPs}$。
+
+```math
+C_{\mathrm{fwd}} \approx 2 \times 8\times 10^9 \times 512 = 8.192 \times 10^{12}\;\mathrm{FLOPs} = 8.19\;\mathrm{TFLOPs}
+```
+
+  单次前反向合计约 $`3 C_{\mathrm{fwd}} \approx 24.58\;\mathrm{TFLOPs}`$。
 - **Learner 阶段单步算力对比（512 条轨迹 × 1 次策略梯度更新）**：
-  - **经典 MC-ELBO 扩散 RL（如 `diffu-GRPO` / `SPG` 取 $M = 8$ 次蒙特卡洛掩码采样以控方差）**：
-    每条轨迹需 8 次全长双向计算，单步 Learner 算力 $= 512 \times 8 \times 24.58 \approx \mathbf{100.7\;\mathrm{PFLOPs}}$；
+  - **经典 MC-ELBO 扩散 RL（如 `diffu-GRPO` / `SPG` 取 $`M = 8`$ 次蒙特卡洛掩码采样以控方差）**：
+    每条轨迹需 8 次全长双向计算，单步 Learner 算力 $`= 512 \times 8 \times 24.58 \approx \mathbf{100.7\;\mathrm{PFLOPs}}`$；
   - **JustGRPO（单次精确 AR 前向）**：
-    - 若使用标准因果掩码（如 Dream 类位移结构），每条轨迹 1 次长度 512 前反向，总算力 $= 512 \times 24.58 \approx \mathbf{12.6\;\mathrm{PFLOPs}}$（直接节省 **$8.0\times$**）；
-    - 即便对 LLaDA 原位掩码构造双流阶梯拼接（总长 $P + 2L = 768$，为单流的 $1.5\times$），总算力亦仅约 $\mathbf{18.9\;\mathrm{PFLOPs}}$（仍节省 **$5.3\times$**），且彻底归零了 MC 估计方差！
+    - 若使用标准因果掩码（如 Dream 类位移结构），每条轨迹 1 次长度 512 前反向，总算力 $`= 512 \times 24.58 \approx \mathbf{12.6\;\mathrm{PFLOPs}}`$（直接节省 **$`8.0\times`$**）；
+    - 即便对 LLaDA 原位掩码构造双流阶梯拼接（总长 $`P + 2L = 768`$，为单流的 $`1.5\times`$），总算力亦仅约 $`\mathbf{18.9\;\mathrm{PFLOPs}}`$（仍节省 **$`5.3\times`$**），且彻底归零了 MC 估计方差！
 - **推理期并行解码吞吐保留账本（单请求 `gen_length = 256, block_length = 32`）**：
-  - 逐 token 串行解码需执行 256 次模型前向；在 H100 80GB（带宽 $3.35\;\mathrm{TB/s}$）低 batch 内存受限区，单步读取 $16\;\mathrm{GiB}$ BF16 权重理论下限延迟为 $16 / 3350 \approx 4.78\;\mathrm{ms}$，256 步纯权重访存耗时约 $1.22\;\mathrm{s}$；
-  - 启用 `JustGRPO` 训练后模型搭配置信度阈值并行解掩码（典型平均每步并发解出 $2.5 \sim 4.0$ 个高置信 token），总去噪步数直接压缩至 **$64 \sim 102$ 步**，单步权重访存总时间同步降至 **$0.31 \sim 0.49\;\mathrm{s}$**，实打实兑现 **$2.5\times \sim 4.0\times$** 的推理加速红利，且无需放弃高精度推理能力。
+  - 逐 token 串行解码需执行 256 次模型前向；在 H100 80GB（带宽 $`3.35\;\mathrm{TB/s}`$）低 batch 内存受限区，单步读取 $`16\;\mathrm{GiB}`$ BF16 权重理论下限延迟为 $`16 / 3350 \approx 4.78\;\mathrm{ms}`$，256 步纯权重访存耗时约 $`1.22\;\mathrm{s}`$；
+  - 启用 `JustGRPO` 训练后模型搭配置信度阈值并行解掩码（典型平均每步并发解出 $`2.5 \sim 4.0`$ 个高置信 token），总去噪步数直接压缩至 **$`64 \sim 102`$ 步**，单步权重访存总时间同步降至 **$`0.31 \sim 0.49\;\mathrm{s}`$**，实打实兑现 **$`2.5\times \sim 4.0\times`$** 的推理加速红利，且无需放弃高精度推理能力。
 
 ---
 
@@ -320,11 +417,11 @@ $$\pi_\theta^{\mathrm{AR}}(\mathbf{y} \mid q) = \prod_{t=1}^L p_\theta\!\left(y_
 
 ### 3.1 核心实证一：Pass@k 缩放曲线与解空间覆盖包含关系（AR vs. Arbitrary Order）
 
-论文首先在未经 RL 修改的预训练/指令微调 dLLM 基座（以 `LLaDA-8B-Instruct` 等为代表）上设计了一组直击灵魂的对比实验：在完全相同的模型权重、相同的采样温度与完全一致的四大推理基准（**GSM8K**、**MATH-500**、**HumanEval**、**MBPP**）上，仅改变推理期 token 的生成顺序——比较 **严格自回归左到右顺序（Autoregressive Order, AR）** 与 **经典任意顺序信心优先解码（Arbitrary Order, AO）** 随采样预算 $k$ 从 $1$ 扩张至 $1024$ 时的 $\mathrm{Pass}@k$ 表现（注：arXiv v2 修正了初版 Figure 3 中 GSM8K 与 MATH-500 两个子图的标题错配，核心结论完全一致）。
+论文首先在未经 RL 修改的预训练/指令微调 dLLM 基座（以 `LLaDA-8B-Instruct` 等为代表）上设计了一组直击灵魂的对比实验：在完全相同的模型权重、相同的采样温度与完全一致的四大推理基准（**GSM8K**、**MATH-500**、**HumanEval**、**MBPP**）上，仅改变推理期 token 的生成顺序——比较 **严格自回归左到右顺序（Autoregressive Order, AR）** 与 **经典任意顺序信心优先解码（Arbitrary Order, AO）** 随采样预算 $`k`$ 从 $`1`$ 扩张至 $`1024`$ 时的 $`\mathrm{Pass}@k`$ 表现（注：arXiv v2 修正了初版 Figure 3 中 GSM8K 与 MATH-500 两个子图的标题错配，核心结论完全一致）。
 
 实验揭示了三项颠覆社区认知的一手现象：
-1. **Pass@1 的假象与高 $k$ 时的彻底反转**：在单次采样（Pass@1）口径下，信心优先任意顺序因不断淘汰低概率词、向高频模板聚拢，表现往往看似不差甚至略占微弱优势；但只要将探索预算 $k$ 拉高（如 $k = 16 \to 64 \to 256 \to 1024$），**AR 顺序的 Pass@k 曲线呈现出显著更陡峭的对数增长斜率，全面大幅反超任意顺序**。
-2. **解空间呈现“真子集坍塌”**：对大预算（如 $k=1024$）在 HumanEval 等代码基准上各自解出的题目集合做交集/差集剖析（Venn 分析），**任意顺序解出的题目几乎完全落在 AR 顺序解出的题目集合之内**——“仅 AR 能解出、任意顺序 1024 次全军覆没”的题目占比相当可观，而“仅任意顺序能解、AR 却解不出”的题目比例几乎为零。这从经验上铁证了：任意顺序并非开辟了新大陆，而是在原地萎缩。
+1. **Pass@1 的假象与高 $`k`$ 时的彻底反转**：在单次采样（Pass@1）口径下，信心优先任意顺序因不断淘汰低概率词、向高频模板聚拢，表现往往看似不差甚至略占微弱优势；但只要将探索预算 $`k`$ 拉高（如 $`k = 16 \to 64 \to 256 \to 1024`$），**AR 顺序的 Pass@k 曲线呈现出显著更陡峭的对数增长斜率，全面大幅反超任意顺序**。
+2. **解空间呈现“真子集坍塌”**：对大预算（如 $`k=1024`$）在 HumanEval 等代码基准上各自解出的题目集合做交集/差集剖析（Venn 分析），**任意顺序解出的题目几乎完全落在 AR 顺序解出的题目集合之内**——“仅 AR 能解出、任意顺序 1024 次全军覆没”的题目占比相当可观，而“仅任意顺序能解、AR 却解不出”的题目比例几乎为零。这从经验上铁证了：任意顺序并非开辟了新大陆，而是在原地萎缩。
 3. **分叉词熵轨迹的逐 Token 实证**：统计推理链中关键逻辑连接与转折词（如 `Therefore`, `Since`, `Thus` 等）在被解掩码瞬间的条件香农熵，任意顺序解码下这些关键枢纽词被大幅推后至序列后半程才生成，其生成瞬间的条件熵较 AR 顺序断崖式下跌，证实了理论推导中的 **Entropy Degradation（熵退化）** 机制。
 
 ### 3.2 核心实证二：JustGRPO 主表成绩、生成长度消融与 Full FT vs. LoRA 对比
@@ -341,14 +438,14 @@ $$\pi_\theta^{\mathrm{AR}}(\mathbf{y} \mid q) = \prod_{t=1}^L p_\theta\!\left(y_
 | **MBPP** | 基础 Python 编程 | 50.6% | **52.4%** | 49.0% | 256 达最优峰值 **52.4%**；512 出现 -3.4% 退化（短代码题过长固定画布引入末尾噪声） |
 
 从表 3-1 的跨长度消融中可以提炼出两条极具工程价值的洞察：
-- **固定画布（Fixed Canvas）的长度甜点区**：与 AR 模型自然生成 `[EOS]` 停机不同，离散掩码扩散模型在推理前必须预先分配固定长度 `gen_length` 的 `[MASK]` 画布。当画布过短（128）时，复杂数学题与 HumanEval 函数逻辑被强行腰斩；当画布远超任务自然长度（如 MBPP 短代码题配 512 画布）时，后半段大量冗余 `[MASK]` 位置需要在去噪中填满 `[EOS]` 或附加解释文本，反而干扰全局双向注意力并引发轻度掉点（52.4% $\to$ 49.0%）。
+- **固定画布（Fixed Canvas）的长度甜点区**：与 AR 模型自然生成 `[EOS]` 停机不同，离散掩码扩散模型在推理前必须预先分配固定长度 `gen_length` 的 `[MASK]` 画布。当画布过短（128）时，复杂数学题与 HumanEval 函数逻辑被强行腰斩；当画布远超任务自然长度（如 MBPP 短代码题配 512 画布）时，后半段大量冗余 `[MASK]` 位置需要在去噪中填满 `[EOS]` 或附加解释文本，反而干扰全局双向注意力并引发轻度掉点（52.4% $`\to`$ 49.0%）。
 - **单点突破幅度**：在 `gen_length = 256` 标准主流协议下，JustGRPO 在 GSM8K 冲上 **89.1%**、MATH-500 冲上 **45.1%**、HumanEval 接近 **50%** 大关，一举将开源 8B 掩码扩散模型的推理能力拉升至崭新台阶。
 
 #### 表 3-2：Full Fine-Tuning vs. LoRA Adapter 精准消融（`LLaDA-8B-Instruct`，Gen Length = 256）
 
-官方框架同时验证了低秩适配（LoRA，学习率设为全参微调的 $10\times$）与全参微调的精确对比：
+官方框架同时验证了低秩适配（LoRA，学习率设为全参微调的 $`10\times`$）与全参微调的精确对比：
 
-| 评测基准 | Full Fine-Tuning（全参） | LoRA Adapter（$10\times$ LR） | 差值（LoRA $-$ Full FT） | 底层机理深度解读 |
+| 评测基准 | Full Fine-Tuning（全参） | LoRA Adapter（$`10\times`$ LR） | 差值（LoRA $`-`$ Full FT） | 底层机理深度解读 |
 | :--- | :---: | :---: | :---: | :--- |
 | **GSM8K** | 89.1% | **89.6%** | **+0.5%** | 低秩约束提供隐式 KL 正则，抑制过拟合且保探索 |
 | **MATH-500** | 45.1% | **46.0%** | **+0.9%** | 竞赛数学样本少、易记忆，LoRA 泛化增益最显著 |
@@ -356,7 +453,7 @@ $$\pi_\theta^{\mathrm{AR}}(\mathbf{y} \mid q) = \prod_{t=1}^L p_\theta\!\left(y_
 | **MBPP** | **52.4%** | 48.6% | -3.8% | 全参微调在数据量更大、风格分布更广的 MBPP 上拟合容量更占优 |
 
 **表 3-2 是大厂面试最爱追问的宝藏表格！** 为什么用 AR 顺序做 RLVR 后训练时，参数量不到全参 1% 的 LoRA 居然在 GSM8K、MATH-500、HumanEval 三大硬核基准上全部反超全参微调？核心答案恰与本文机理严丝合缝：
-1. **防止双向预训练表征漂移**：全参微调在纯因果 AR 梯度下更容易改动底层 Attention 的全局双向特征提取器；而 LoRA 将更新严格锁死在低秩子空间 $\Delta W = B A$ 内，天然起到了极强的**结构化流形锚定（Structured Manifold Anchoring）**作用，既学会了高精度推理决策，又把预训练双向并行解码能力保护得更加完好；
+1. **防止双向预训练表征漂移**：全参微调在纯因果 AR 梯度下更容易改动底层 Attention 的全局双向特征提取器；而 LoRA 将更新严格锁死在低秩子空间 $`\Delta W = B A`$ 内，天然起到了极强的**结构化流形锚定（Structured Manifold Anchoring）**作用，既学会了高精度推理决策，又把预训练双向并行解码能力保护得更加完好；
 2. **RLVR 探索防坍塌**：在小规模高质量推理题集上，低秩自由度能避免策略过快锐化导致的过早熵崩塌。
 
 #### 表 3-3：2025–2026 主流 dLLM 强化学习方法机制与公开表现横评
@@ -367,19 +464,19 @@ $$\pi_\theta^{\mathrm{AR}}(\mathbf{y} \mid q) = \prod_{t=1}^L p_\theta\!\left(y_
 | **`d1 / diffu-GRPO`** | UCLA 等 (`arXiv:2504.12216`) | 单步随机掩码均值场似然代理（单边近似） | 半自回归 Rollout + 随机掩码更新 | 较弱（单边下界存在负奖励间隙漏洞） | 首个开源 dLLM-RL 流水线；公开报道在 GSM8K 约落在 **~81%–84.5%** 区间（口径依 SFT 配方与长度略有差异），明显低于 JustGRPO |
 | **`SPG`** | Meta AI / MIT / USC / UCLA (`arXiv:2510.09541`) | **三明治上下界**：正奖励最大化 ELBO 下界，负奖励最小化变分上界 | 保持任意顺序扩散框架，需多份掩码采样 | 强（严格修补单边 ELBO 负奖励漏洞） | 在强双向约束组合规划任务表现惊艳（一手公开较基线增益：**Countdown +18.4%**、**Sudoku +27.0%**），但需额外蒙特卡洛前向成本 |
 | **`ESPO`** | `arXiv:2512.03759` | 序列级 ELBO 宏动作比率 + per-token 归一化 + 稳健 KL | 序列级扩散 RL 优化 | 中高（序列级稳定化缓解方差） | 在多步组合规划任务实现大幅跃升（一手公开 **Countdown +20–40 点**增益）并提升 LLaDA-8B-Instruct 数学/代码性能 |
-| **`JustGRPO`（本文）** | 清华 LEAP Lab & 阿里 (`arXiv:2601.15165`, ICML 2026 Outstanding) | **精确闭式 AR 链式对数似然**（零 MC 方差、零变分间隙） | **训练期纯 AR 顺序**；**推理期保留半自回归/阈值并行解码** | **完全严格一致**（精确 $\log \pi_\theta$ 梯度） | 极简约 60 行核心代码；`LLaDA-8B-Instruct` (len=256) 实测 **GSM8K 89.1% (LoRA 89.6%) / MATH-500 45.1% (LoRA 46.0%) / HumanEval 49.4% (LoRA 50.6%) / MBPP 52.4%** |
+| **`JustGRPO`（本文）** | 清华 LEAP Lab & 阿里 (`arXiv:2601.15165`, ICML 2026 Outstanding) | **精确闭式 AR 链式对数似然**（零 MC 方差、零变分间隙） | **训练期纯 AR 顺序**；**推理期保留半自回归/阈值并行解码** | **完全严格一致**（精确 $`\log \pi_\theta`$ 梯度） | 极简约 60 行核心代码；`LLaDA-8B-Instruct` (len=256) 实测 **GSM8K 89.1% (LoRA 89.6%) / MATH-500 45.1% (LoRA 46.0%) / HumanEval 49.4% (LoRA 50.6%) / MBPP 52.4%** |
 
 ### 3.3 半自回归块解码（Block Diffusion / Semi-AR）与并行解码保留分析
 
 在实际部署中，dLLM 极少在整个 256 或 512 长度上一次性做无约束全局任意顺序解码，而是普遍使用**半自回归分块解码（Semi-Autoregressive Block Decoding）**——即 `eval.py` 中的核心三元组参数 `--gen_length`、`--block_length`（如 32）与 `--steps`：
 - **块间（Inter-Block）**：严格从左到右按自回归顺序逐块推进，当前块全部解掩码后才解锁下一块；
-- **块内（Intra-Block）**：在长度为 $B_{\text{blk}}$ 的局部窗口内执行双向注意力与低置信度重掩码（或 Fast-dLLM 风格置信度阈值 $\tau$ 并行解掩码）。
+- **块内（Intra-Block）**：在长度为 $`B_{\text{blk}}`$ 的局部窗口内执行双向注意力与低置信度重掩码（或 Fast-dLLM 风格置信度阈值 $`\tau`$ 并行解掩码）。
 
 这一设计恰好在“Flexibility Trap 严重程度”与“并行解码加速比”之间划出了一条清晰的连续谱：
-- 当 $B_{\text{blk}} = 1$：退化为严格 AR，完全免疫灵活性陷阱、Pass@k 探索上限最高，但并行度为 $1\times$；
-- 当 $B_{\text{blk}} = L$（全长任意顺序）：理论并行上限最高，但全局下游低熵词会跨越大段文本提前锁定，把前期关键逻辑分叉词的熵挤压殆尽，触发最严重的 Flexibility Trap；
-- 当 $B_{\text{blk}} \in [16, 32]$（Semi-AR 折中区）：将远程未来文本的逆向锁死效应截断在局部块边界之内，但**在块内部**若跨过了一个高熵分叉词（如我们的仿真脚本 1 中所示，哪怕 $B_{\text{blk}} = 4$ 覆盖了 2 个下游模板位），块内信心优先解码依然会产生显著的局部熵折损。
-- **JustGRPO 的决定性贡献在于“训推解耦”**：在最需要高熵探索与精确信用分配的 **RL 训练期**，彻底锁定 $B_{\text{blk}} = 1$（纯 AR）把正确推理轨迹的策略概率抬到高位；到了只需高效兑现已学会推理路径的 **测试推理期**，再重新放开块内并行解掩码（配合恰当的高保真置信度阈值 $\tau$），从而实现了“探索不坍塌”与“推理高吞吐”的解耦双赢！
+- 当 $`B_{\text{blk}} = 1`$：退化为严格 AR，完全免疫灵活性陷阱、Pass@k 探索上限最高，但并行度为 $`1\times`$；
+- 当 $`B_{\text{blk}} = L`$（全长任意顺序）：理论并行上限最高，但全局下游低熵词会跨越大段文本提前锁定，把前期关键逻辑分叉词的熵挤压殆尽，触发最严重的 Flexibility Trap；
+- 当 $`B_{\text{blk}} \in [16, 32]`$（Semi-AR 折中区）：将远程未来文本的逆向锁死效应截断在局部块边界之内，但**在块内部**若跨过了一个高熵分叉词（如我们的仿真脚本 1 中所示，哪怕 $`B_{\text{blk}} = 4`$ 覆盖了 2 个下游模板位），块内信心优先解码依然会产生显著的局部熵折损。
+- **JustGRPO 的决定性贡献在于“训推解耦”**：在最需要高熵探索与精确信用分配的 **RL 训练期**，彻底锁定 $`B_{\text{blk}} = 1`$（纯 AR）把正确推理轨迹的策略概率抬到高位；到了只需高效兑现已学会推理路径的 **测试推理期**，再重新放开块内并行解掩码（配合恰当的高保真置信度阈值 $`\tau`$），从而实现了“探索不坍塌”与“推理高吞吐”的解耦双赢！
 
 ### 3.4 科学边界条件分析：什么时候“任意顺序”不是陷阱，而是真红利？
 
@@ -402,19 +499,19 @@ $$\pi_\theta^{\mathrm{AR}}(\mathbf{y} \mid q) = \prod_{t=1}^L p_\theta\!\left(y_
 
 | 论文核心概念 / 数学公式 | 开源仓库与对应模块 | 核心实现逻辑与张量流 | 关键工程魔鬼细节 |
 | :--- | :--- | :--- | :--- |
-| **Low-Confidence Remasking（信心优先重掩码）** $c_j = p_\theta(\tilde{x}_j \mid \mathbf{x}_t)$ | `ML-GSAI/LLaDA`：`generate.py` (`generate()`) | 每步对整块全长前向输出 `logits [B, P+L, V]` $\to$ 加 Gumbel 噪声采样 `x0` $\to$ `x0_p = F.softmax(logits, -1).gather(-1, x0)` $\to$ 对非当前块或已解掩码位置填 `-inf`，取 `topk(x0_p, k=num_transfer)` 保留并把其余位重新置 `mask_id` | **正是 `x0_p = probs.gather(-1, x0)` 这一行代码制造了顺序统计量选择偏差**——抽中低概率探索词时 `x0_p` 偏小被 `topk` 直接踢回 `[MASK]`！ |
+| **Low-Confidence Remasking（信心优先重掩码）** $`c_j = p_\theta(\tilde{x}_j \mid \mathbf{x}_t)`$ | `ML-GSAI/LLaDA`：`generate.py` (`generate()`) | 每步对整块全长前向输出 `logits [B, P+L, V]` $`\to`$ 加 Gumbel 噪声采样 `x0` $`\to`$ `x0_p = F.softmax(logits, -1).gather(-1, x0)` $`\to`$ 对非当前块或已解掩码位置填 `-inf`，取 `topk(x0_p, k=num_transfer)` 保留并把其余位重新置 `mask_id` | **正是 `x0_p = probs.gather(-1, x0)` 这一行代码制造了顺序统计量选择偏差**——抽中低概率探索词时 `x0_p` 偏小被 `topk` 直接踢回 `[MASK]`！ |
 | **Semi-AR Block Decoding（半自回归块解码）** | `LeapLabTHU/JustGRPO`：`eval.py`（`--gen_length`, `--block_length`, `--steps`） | 外层循环遍历 `num_blocks = gen_length // block_length`，把未来块的置信度强制置 `-inf`，内层循环在当前块执行 `steps_per_block` 步低置信度重掩码 | `block_length=1` 严格退化为 AR 顺序；`block_length=gen_length` 为全局任意顺序；典型评测常设 `gen_length=256, block_length=32` |
-| **JustGRPO 精确 AR 策略似然** $\log \pi_\theta^{\mathrm{AR}}(\mathbf{y} \mid q) = \sum_t \log p_\theta(y_t \mid q, \mathbf{y}_{<t}, \mathbf{M}_{\ge t})$ | `LeapLabTHU/JustGRPO`：`grpo.py`（~60 行核心训练循环） | 放弃多步扩散随机掩码与 ELBO 近似：Rollout 期按 AR 顺序采出 $G$ 条轨迹；Learner 期通过施加严格因果/前缀注意力掩码（对原位预测型 LLaDA 须对齐原位 `[MASK]` 位置，对位移型 Dream 直接套标准上三角因果掩码），单次前向拿到精确 token 级 `log_probs [B*G, L]` | 务必区分 **原位预测（In-Place `pos t [MASK] -> y_t`）** 与 **位移预测（Shifted `pos t-1 -> y_t`）**！若在原位预训练的 LLaDA 上直接错用位移因果掩码，虽能拉高 AR 准确率，但会破坏与推理期原位 `[MASK]` 并行解码的位置对齐！ |
-| **GRPO 组相对优势 + PPO-Clip + KL 正则** | `LeapLabTHU/JustGRPO`：`grpo.py`（结合全参 / LoRA 适配层） | `adv = (R - R.mean(1, keepdim=True)) / (R.std(1, keepdim=True) + eps)`；重要性比率 `ratio = exp(cur_lp - old_lp)`；标准双边裁剪 `min(ratio*adv, clamp(ratio, 1-eps, 1+eps)*adv)`；可选 Schulman $k_3$ 非负 KL 锚定 | LoRA 模式下官方经验将学习率调至全参的 **$10\times$**，低秩瓶颈既加速收敛又作为隐式正则保护双向预训练流形 |
-| **单边 ELBO 代理 RL（对比基线）** | `d1 / diffu-GRPO`（`arXiv:2504.12216`）& `SPG`（`arXiv:2510.09541`） | 每次梯度步对每条轨迹随机采样掩码率 $t$ 与掩码二值阵 `m`，调用双向主干估算 ELBO 代理似然；`SPG` 进一步按 `adv > 0` / `adv < 0` 分支切换下界与变分上界 | 存在蒙特卡洛估计方差与采样器-学习器顺序失配；需多份 MC 采样才能压方差，Learner 显存/算力开销数倍于 JustGRPO |
-| **推理期阈值并行解码与缓存加速** | `Fast-dLLM`（`arXiv:2505.22618` / `2509.26328`）与 `eval.py` 并行分支 | 每步计算所有剩余 `[MASK]` 位的最大置信度 `max_p`；一次性解掩码全部满足 `max_p >= threshold` 的位置（若为空则兜底解最高置信度 1 位），结合块级/子块级 KV Cache 复用消除全长重算 | `threshold` 决定速度-精度帕累托前沿：阈值过低（如 `<0.7`）会触发条件独立因子化误差（多个相互依赖的高熵位同时猜错）；高保真档（`0.85~0.95`）可在几乎零掉点下兑现 $2\times\sim 4\times$ 步数压缩 |
+| **JustGRPO 精确 AR 策略似然** $`\log \pi_\theta^{\mathrm{AR}}(\mathbf{y} \mid q) = \sum_t \log p_\theta(y_t \mid q, \mathbf{y}_{<t}, \mathbf{M}_{\ge t})`$ | `LeapLabTHU/JustGRPO`：`grpo.py`（~60 行核心训练循环） | 放弃多步扩散随机掩码与 ELBO 近似：Rollout 期按 AR 顺序采出 $`G`$ 条轨迹；Learner 期通过施加严格因果/前缀注意力掩码（对原位预测型 LLaDA 须对齐原位 `[MASK]` 位置，对位移型 Dream 直接套标准上三角因果掩码），单次前向拿到精确 token 级 `log_probs [B*G, L]` | 务必区分 **原位预测（In-Place `pos t [MASK] -> y_t`）** 与 **位移预测（Shifted `pos t-1 -> y_t`）**！若在原位预训练的 LLaDA 上直接错用位移因果掩码，虽能拉高 AR 准确率，但会破坏与推理期原位 `[MASK]` 并行解码的位置对齐！ |
+| **GRPO 组相对优势 + PPO-Clip + KL 正则** | `LeapLabTHU/JustGRPO`：`grpo.py`（结合全参 / LoRA 适配层） | `adv = (R - R.mean(1, keepdim=True)) / (R.std(1, keepdim=True) + eps)`；重要性比率 `ratio = exp(cur_lp - old_lp)`；标准双边裁剪 `min(ratio*adv, clamp(ratio, 1-eps, 1+eps)*adv)`；可选 Schulman $`k_3`$ 非负 KL 锚定 | LoRA 模式下官方经验将学习率调至全参的 **$`10\times`$**，低秩瓶颈既加速收敛又作为隐式正则保护双向预训练流形 |
+| **单边 ELBO 代理 RL（对比基线）** | `d1 / diffu-GRPO`（`arXiv:2504.12216`）& `SPG`（`arXiv:2510.09541`） | 每次梯度步对每条轨迹随机采样掩码率 $`t`$ 与掩码二值阵 `m`，调用双向主干估算 ELBO 代理似然；`SPG` 进一步按 `adv > 0` / `adv < 0` 分支切换下界与变分上界 | 存在蒙特卡洛估计方差与采样器-学习器顺序失配；需多份 MC 采样才能压方差，Learner 显存/算力开销数倍于 JustGRPO |
+| **推理期阈值并行解码与缓存加速** | `Fast-dLLM`（`arXiv:2505.22618` / `2509.26328`）与 `eval.py` 并行分支 | 每步计算所有剩余 `[MASK]` 位的最大置信度 `max_p`；一次性解掩码全部满足 `max_p >= threshold` 的位置（若为空则兜底解最高置信度 1 位），结合块级/子块级 KV Cache 复用消除全长重算 | `threshold` 决定速度-精度帕累托前沿：阈值过低（如 `<0.7`）会触发条件独立因子化误差（多个相互依赖的高熵位同时猜错）；高保真档（`0.85~0.95`）可在几乎零掉点下兑现 $`2\times\sim 4\times`$ 步数压缩 |
 
 ---
 
 ### 4.2 独立可运行验真代码 1：离散掩码扩散解码策略仿真（熵退化、Pass@k 坍塌与双向 CSP 边界实证）
 
 下面的独立 Python 3.11 / PyTorch 2.x 脚本忠实实现了 `LLaDA/generate.py` 的真实 Low-Confidence Remasking 动力学（`x0_p = probs[x0]` 顺序统计量筛选），在完全解析精确的多分支概率图模型上严格复现两项实验：
-1. **实验 1（前向因果推理任务）**：对比 `AR_Order`、`SemiAR_Block4`、`Arbitrary_ConfFirst` 三种顺序下，高熵逻辑分叉位 $i^*$ 的解码步次、瞬时条件香农熵 $H(i^*)$、$\mathrm{Pass}@1 / 4 / 16 / 64$ 缩放曲线，以及 $k=64$ 下的解空间真子集覆盖诊断；
+1. **实验 1（前向因果推理任务）**：对比 `AR_Order`、`SemiAR_Block4`、`Arbitrary_ConfFirst` 三种顺序下，高熵逻辑分叉位 $`i^*`$ 的解码步次、瞬时条件香农熵 $`H(i^*)`$、$`\mathrm{Pass}@1 / 4 / 16 / 64`$ 缩放曲线，以及 $`k=64`$ 下的解空间真子集覆盖诊断；
 2. **实验 2（边界条件对照：双向强约束 CSP 任务，类比 Sudoku / 逆向规划）**：验证当右端存在强局部确定性突破口时，同一套 `Arbitrary_ConfFirst` 算法反而以压倒性优势反超 `AR_Order`，完整验证论文的适用边界。
 
 ```python
@@ -771,16 +868,16 @@ if __name__ == "__main__":
 
 **本机（Python 3.11.9 + PyTorch 2.12.1）真实运行输出剖析**：
 - 在前向因果推理实验 1 中：
-  - `AR_Order` 在第 `1.00` 步立即解码逻辑分叉位 $i^*$，完整保留 `1.3583 nat` 探索熵，$\mathrm{Pass}@1 = 8.71\% \to \mathrm{Pass}@16 = 76.12\% \to \mathrm{Pass}@64 = \mathbf{100.00\%}$；
-  - `SemiAR_Block4` 仅因为块内包含 2 个下游低熵模板位，就把 $i^*$ 推迟至第 `2.90` 步，熵降至 `1.2013 nat`，$\mathrm{Pass}@64$ 剧烈萎缩至 **`15.00%`**；
-  - `Arbitrary_ConfFirst` 把 $i^*$ 一路推迟至序列末端的第 **`10.75` 步**，分叉瞬时条件熵断崖坍塌至 **`0.3922 nat`**（缩水 71.1%），受限于顺序统计量选择偏差与后验锁死，罕见洞察分支被彻底抹除（$\mathrm{Pass}@64 = \mathbf{0.00\%}$，解空间覆盖呈现极端真子集 `AR-only = 40/40, AO-only = 0/40`）；
+  - `AR_Order` 在第 `1.00` 步立即解码逻辑分叉位 $`i^*`$，完整保留 `1.3583 nat` 探索熵，$`\mathrm{Pass}@1 = 8.71\% \to \mathrm{Pass}@16 = 76.12\% \to \mathrm{Pass}@64 = \mathbf{100.00\%}`$；
+  - `SemiAR_Block4` 仅因为块内包含 2 个下游低熵模板位，就把 $`i^*`$ 推迟至第 `2.90` 步，熵降至 `1.2013 nat`，$`\mathrm{Pass}@64`$ 剧烈萎缩至 **`15.00%`**；
+  - `Arbitrary_ConfFirst` 把 $`i^*`$ 一路推迟至序列末端的第 **`10.75` 步**，分叉瞬时条件熵断崖坍塌至 **`0.3922 nat`**（缩水 71.1%），受限于顺序统计量选择偏差与后验锁死，罕见洞察分支被彻底抹除（$`\mathrm{Pass}@64 = \mathbf{0.00\%}`$，解空间覆盖呈现极端真子集 `AR-only = 40/40, AO-only = 0/40`）；
 - 在边界对照实验 2（双向强约束 CSP）中，同一套算法发生 180 度反转：`AR_Order` 仅 **`15.50%`**，而 `Arbitrary_ConfFirst` 高达 **`90.50%`**（+75.0%），一锤定音地实证了“前向因果树 vs 双向 CSP 图”的拓扑分水岭！
 
 ---
 
 ### 4.3 独立可运行验真代码 2：微型掩码扩散模型 (`MiniLLaDA`) 上的 JustGRPO 端到端训练与双向并行解码保留验真
 
-第二段独立脚本构建了一个真正的双向掩码扩散 Transformer (`MiniLLaDA`)，完整打通从**纯正原生 MDLM 预训练（连续时间 $1/t$ 加权交叉熵）** $\to$ **单边 MC-ELBO 方差对比** $\to$ **双流阶梯原位掩码单次前向精确 AR 似然 + JustGRPO 策略优化** $\to$ **推理期无缝切回原生双向注意力 + Fast-dLLM 风格阈值并行解掩码**的全链路闭环：
+第二段独立脚本构建了一个真正的双向掩码扩散 Transformer (`MiniLLaDA`)，完整打通从**纯正原生 MDLM 预训练（连续时间 $`1/t`$ 加权交叉熵）** $`\to`$ **单边 MC-ELBO 方差对比** $`\to`$ **双流阶梯原位掩码单次前向精确 AR 似然 + JustGRPO 策略优化** $`\to`$ **推理期无缝切回原生双向注意力 + Fast-dLLM 风格阈值并行解掩码**的全链路闭环：
 
 ```python
 """
@@ -1181,9 +1278,9 @@ if __name__ == "__main__":
 **本机（Python 3.11.9 + PyTorch 2.12.1）真实运行输出剖析**：
 - **方差消除**：单次随机掩码 MC ELBO 估计标准差高达 `0.6339`，而 JustGRPO 精确原位 AR 似然标准差严格为 **`0.000000`**；
 - **推理跃升与并行无损保留**：仅经纯原位 AR 顺序 JustGRPO 后训练，测试集 AR 准确率从 `48.44%` 飙升至 **`92.19%`**（+43.75%）；无缝切回原生双向注意力 + 阈值并行解掩码后：
-  - 高保真档（$\tau = 0.90$）：双向并行准确率达到 **`90.62%`**（与 AR 仅差 1.57%，相对基线暴涨 +43.74%！），平均去噪步数从 6 步降至 `1.89` 步，实测 **`3.17x`** 步数加速；
-  - 高吞吐档（$\tau = 0.72$）：双向并行准确率达到 **`80.47%`**，均步数进一步压缩至 `1.27` 步（**`4.71x`** 加速），清晰量化了过于激进的并行阈值触发条件独立因子化误差（多解 ~10% 耦合错误换取额外 ~1.5x 步数压缩）的帕累托边界；
-- **流形锚定实证**：相对参数偏移 $\|\Delta \theta\|_2 / \|\theta_0\|_2 = \mathbf{0.0824}$，定量解释了为何 AR 脚手架训练不会覆盖底层双向预训练表征。
+  - 高保真档（$`\tau = 0.90`$）：双向并行准确率达到 **`90.62%`**（与 AR 仅差 1.57%，相对基线暴涨 +43.74%！），平均去噪步数从 6 步降至 `1.89` 步，实测 **`3.17x`** 步数加速；
+  - 高吞吐档（$`\tau = 0.72`$）：双向并行准确率达到 **`80.47%`**，均步数进一步压缩至 `1.27` 步（**`4.71x`** 加速），清晰量化了过于激进的并行阈值触发条件独立因子化误差（多解 ~10% 耦合错误换取额外 ~1.5x 步数压缩）的帕累托边界；
+- **流形锚定实证**：相对参数偏移 $`\|\Delta \theta\|_2 / \|\theta_0\|_2 = \mathbf{0.0824}`$，定量解释了为何 AR 脚手架训练不会覆盖底层双向预训练表征。
 
 ---
 
@@ -1201,7 +1298,7 @@ if __name__ == "__main__":
 | **强双向约束任务（数独/FIM/编辑）** | 弱至中（单向视野，FIM 需特殊拼接） | **极强**（SPG 在 Sudoku +27%、Countdown +18.4%） | 强（保留双向权重，推理可切回低置信度重掩码） | 中强（块内强双向约束，跨块偏因果） |
 | **RL 后训练算力与稳定性** | **最优**（精确似然 + vLLM/SGLang 极致 Rollout + 1× Learner） | **最差**（MC 采样放大 4–16× Learner 算力，调参敏感） | **极优**（~60 行标准 GRPO，单次精确似然，LoRA 更稳） | **极优**（完全兼容标准因果 KV Cache 与精确分块似然） |
 | **推理期 KV Cache 复用与长上下文** | **原生 100% 精确复用**（PagedAttention / RadixCache / MLA） | 差（全局双向注意力导致前缀表征随右侧更新漂移，仅能用近似缓存） | 中（需搭配 Fast-dLLM 风格近似双缓存，长文本精度略折损） | **原生精确跨块 KV Cache 复用**（历史已完成块 100% 冻结不重算） |
-| **高吞吐多 Token 并行加速机制** | 投机解码（Draft+Verify **数学严格无损**，典型加速 $2.5\times \sim 5\times$） | 阈值并行解掩码（有损近似，典型 $2\times \sim 4\times$，长序列受固定画布拖累） | 阈值并行解掩码（推理可自由权衡 $\tau$ 换 $2\times \sim 4\times$ 步数压缩） | **块内并行解掩码 + 动态块追加**（告别固定 `gen_length` 冗余填充！） |
+| **高吞吐多 Token 并行加速机制** | 投机解码（Draft+Verify **数学严格无损**，典型加速 $`2.5\times \sim 5\times`$） | 阈值并行解掩码（有损近似，典型 $`2\times \sim 4\times`$，长序列受固定画布拖累） | 阈值并行解掩码（推理可自由权衡 $`\tau`$ 换 $`2\times \sim 4\times`$ 步数压缩） | **块内并行解掩码 + 动态块追加**（告别固定 `gen_length` 冗余填充！） |
 | **2026 大厂生产就绪度** | **Tier 0（绝对主力）** | 实验 / 垂直组合规划研究 | Tier 1（中短上下文并发代码/结构化生成验证标杆） | **Tier 1+（2026 下半年最具潜力的非纯 AR 生产候选）** |
 
 ### 5.2 关键硬件经济学权衡：dLLM 并行解码 vs. AR 投机解码（EAGLE-3）
@@ -1210,8 +1307,8 @@ if __name__ == "__main__":
 
 从硬件 Roofline 与概率语义底层拆解两者的核心差异：
 1. **无损性 vs. 有损并行边界**：
-   - **AR + EAGLE-3**：通过单步 Target LLM 并行验证草稿树执行拒绝采样，**在数学上保证输出分布与原始 Target AR 模型 100% 同分布无损**；缺点是必须额外维护 Draft Head / 树状验证控制流，且在极高熵开放生成时接受长度 $\tau$ 会下降；
-   - **dLLM 并行解码（Fast-dLLM / Block Diffusion）**：无需额外 Draft 模型，单模型自发在同一步解出多个超过置信度阈值 $\tau$ 的位置；但它在数学上是**条件独立因子化近似（$p(x_i, x_j \mid \mathbf{x}_t) \approx p(x_i \mid \mathbf{x}_t) p(x_j \mid \mathbf{x}_t)$）**——当两位置互信息极低（如模板代码、JSON 键名、确定性公式项）时几乎无损且吞吐极高；一旦 $\tau$ 设得过低导致两个强耦合高熵位同时落子，便会产生语法错乱或逻辑自相矛盾（正如本文脚本 2 中 $\tau=0.90 \to 0.72$ 带来的 `90.62% -> 80.47%` 折损）。
+   - **AR + EAGLE-3**：通过单步 Target LLM 并行验证草稿树执行拒绝采样，**在数学上保证输出分布与原始 Target AR 模型 100% 同分布无损**；缺点是必须额外维护 Draft Head / 树状验证控制流，且在极高熵开放生成时接受长度 $`\tau`$ 会下降；
+   - **dLLM 并行解码（Fast-dLLM / Block Diffusion）**：无需额外 Draft 模型，单模型自发在同一步解出多个超过置信度阈值 $`\tau`$ 的位置；但它在数学上是**条件独立因子化近似（$`p(x_i, x_j \mid \mathbf{x}_t) \approx p(x_i \mid \mathbf{x}_t) p(x_j \mid \mathbf{x}_t)`$）**——当两位置互信息极低（如模板代码、JSON 键名、确定性公式项）时几乎无损且吞吐极高；一旦 $`\tau`$ 设得过低导致两个强耦合高熵位同时落子，便会产生语法错乱或逻辑自相矛盾（正如本文脚本 2 中 $`\tau=0.90 \to 0.72`$ 带来的 `90.62% -> 80.47%` 折损）。
 2. **动态长度与 KV Cache 内存墙**：
    - 纯全局 MDLM（如原生 LLaDA）最大的系统硬伤是**固定画布长度 `gen_length` 与缺失精确前缀 KV Cache**：即便答案只有 40 tokens，在 512 画布下剩余 472 个 `[MASK]` 位置在每一步去噪中仍要参与全序列注意力计算与填充 `[EOS]`，造成高达 80%+ 的无效 FLOPs；
    - 因此，2026 年工业界正迅速向 **Block Diffusion（块间严格因果 + 块内双向并行）+ JustGRPO（AR/分块精确 RLVR）** 演进：历史已完成块享有与 vLLM/SGLang 100% 相同的精确 Paged KV Cache，生成遇到 `[EOS]` 立即终止块循环彻底消灭固定画布浪费，同时保留块内多 token 并行解码与局部双向纠偏能力！
@@ -1246,20 +1343,20 @@ flowchart LR
 ### 第 1 组：任意顺序解空间包含 AR 却反被吊打——信息论与概率采样第一性原理拷打
 
 > **面试官原题**：
-> “我看你精读了 ICML 2026 Outstanding Paper《The Flexibility Trap》。我先挑个刺：从集合论上讲，左到右自回归顺序 $\sigma_{\mathrm{AR}}$ 只是 $L!$ 种任意排列里的 1 个元素，任意顺序能表示的轨迹集合严格超集于 AR；而且如果模型学得了精确联合分布 $P(X_1, \dots, X_L)$，链式法则保证任何顺序逐一条件采样出来的边缘分布完全等价！那这篇论文凭什么说任意顺序反而限制了推理潜力？是不是实验设置作弊了？”
+> “我看你精读了 ICML 2026 Outstanding Paper《The Flexibility Trap》。我先挑个刺：从集合论上讲，左到右自回归顺序 $`\sigma_{\mathrm{AR}}`$ 只是 $L!$ 种任意排列里的 1 个元素，任意顺序能表示的轨迹集合严格超集于 AR；而且如果模型学得了精确联合分布 $`P(X_1, \dots, X_L)`$，链式法则保证任何顺序逐一条件采样出来的边缘分布完全等价！那这篇论文凭什么说任意顺序反而限制了推理潜力？是不是实验设置作弊了？”
 
 - **底层考察点**：考察候选人是否真正看穿了“理想精确链式采样不变性”与“真实 dLLM 信心优先解码（Low-Confidence Remasking）打破不变性”之间的数学断层，而非背诵“跳过高熵词”的表面口号。
 
 - **三层递进追问与 Staff 级高分回答**：
   1. **【第一层：直击破缺根源——为什么链式不变性在真实 dLLM 里不成立？】**
-     - **高分回答**：链式法则不变性成立的前提是**下一步选择哪个位置 $j_k$ 必须只依赖已提交历史 $\mathbf{x}_{O_{k-1}}$（数学上称为非预知停止规则 / $\mathcal{F}_{k-1}$-可测）**，且必须按 $T=1$ 无截断从精确条件分布采样。但真实 dLLM（如 LLaDA/Dream）的 `remasking='low_confidence'` 根本不满足这一前提：它在第 $k$ 步对所有掩码位先采样候选 $\tilde{x}_j \sim p_\theta(\cdot \mid \mathbf{x}_{O_{k-1}})$，再按**已采样候选自身概率** $c_j = p_\theta(\tilde{x}_j \mid \mathbf{x}_{O_{k-1}})$ 排序选最高位提交、其余全部重掩码丢弃！
-     - 这引入了极其凶险的**顺序统计量选择偏差（Order-Statistic Selection Bias）**：实际提交分布变成 $\tilde{p}(v) \propto p_\theta(v) \cdot F_{\max,-j}(p_\theta(v))$。任何位置哪怕抽中了指向稀有正确解法的低概率探索词，其置信度 $c_j$ 必然敌不过其他位置抽出的高频模板词而被踢回 `[MASK]`；只有主流高频套路模板词才能赢得率先提交权。
+     - **高分回答**：链式法则不变性成立的前提是**下一步选择哪个位置 $`j_k`$ 必须只依赖已提交历史 $`\mathbf{x}_{O_{k-1}}`$（数学上称为非预知停止规则 / $`\mathcal{F}_{k-1}`$-可测）**，且必须按 $`T=1`$ 无截断从精确条件分布采样。但真实 dLLM（如 LLaDA/Dream）的 `remasking='low_confidence'` 根本不满足这一前提：它在第 $`k`$ 步对所有掩码位先采样候选 $`\tilde{x}_j \sim p_\theta(\cdot \mid \mathbf{x}_{O_{k-1}})`$，再按**已采样候选自身概率** $`c_j = p_\theta(\tilde{x}_j \mid \mathbf{x}_{O_{k-1}})`$ 排序选最高位提交、其余全部重掩码丢弃！
+     - 这引入了极其凶险的**顺序统计量选择偏差（Order-Statistic Selection Bias）**：实际提交分布变成 $`\tilde{p}(v) \propto p_\theta(v) \cdot F_{\max,-j}(p_\theta(v))`$。任何位置哪怕抽中了指向稀有正确解法的低概率探索词，其置信度 $`c_j`$ 必然敌不过其他位置抽出的高频模板词而被踢回 `[MASK]`；只有主流高频套路模板词才能赢得率先提交权。
   2. **【第二层：追问定量传导——那先填几个模板词，到底是怎么把 Pass@1024 打残的？】**
-     - **高分回答**：这就是第二重机制——**条件熵退化（Entropy Degradation）与贝叶斯后验指数锁死**。一旦 $m$ 个下游低熵套路脚手架词抢先提交，等到解码末期才轮到高熵逻辑分叉位 $i^*$（如 `Therefore`/`Since`/`Let`）时，双向注意力依据条件作用不增熵定理 $H(X_{i^*} \mid \mathbf{x}_{<i^*}, \mathbf{x}_{S_{\text{low}}}) = H(X_{i^*} \mid \mathbf{x}_{<i^*}) - I(X_{i^*}; \mathbf{x}_{S_{\text{low}}} \mid \mathbf{x}_{<i^*})$ 剧烈压扁分叉熵；更要命的是，正确分支与套路分支的后验几率比按 $\frac{w^*}{w_0}\exp(-m \bar{\Delta}_{\mathrm{LL}})$ 随先行锁定词数 $m$ 呈**指数衰减**。前面手算过，即便只提前锁定 4 个单 token 似然优势为 $2.5\times$ 的套路词，Pass@16 就从 `99.67%` 断崖跌到 `16.02%`，追平 AR 覆盖率所需采样预算膨胀超过 $32\times$！因此在大预算（$k=1024$）下，任意顺序解出的题目沦为 AR 的真子集。
-  3. **【第三层：高压反问——既然是贪心选择偏差，我直接把 Confidence-First 的采样温度 $T$ 调高到 1.5，或者按均匀随机顺序解掩码，能不能彻底治好 Flexibility Trap？】**
+     - **高分回答**：这就是第二重机制——**条件熵退化（Entropy Degradation）与贝叶斯后验指数锁死**。一旦 $`m`$ 个下游低熵套路脚手架词抢先提交，等到解码末期才轮到高熵逻辑分叉位 $`i^*`$（如 `Therefore`/`Since`/`Let`）时，双向注意力依据条件作用不增熵定理 $`H(X_{i^*} \mid \mathbf{x}_{<i^*}, \mathbf{x}_{S_{\text{low}}}) = H(X_{i^*} \mid \mathbf{x}_{<i^*}) - I(X_{i^*}; \mathbf{x}_{S_{\text{low}}} \mid \mathbf{x}_{<i^*})`$ 剧烈压扁分叉熵；更要命的是，正确分支与套路分支的后验几率比按 $`\frac{w^*}{w_0}\exp(-m \bar{\Delta}_{\mathrm{LL}})`$ 随先行锁定词数 $`m`$ 呈**指数衰减**。前面手算过，即便只提前锁定 4 个单 token 似然优势为 $`2.5\times`$ 的套路词，Pass@16 就从 `99.67%` 断崖跌到 `16.02%`，追平 AR 覆盖率所需采样预算膨胀超过 $`32\times`$！因此在大预算（$`k=1024`$）下，任意顺序解出的题目沦为 AR 的真子集。
+  3. **【第三层：高压反问——既然是贪心选择偏差，我直接把 Confidence-First 的采样温度 $`T`$ 调高到 1.5，或者按均匀随机顺序解掩码，能不能彻底治好 Flexibility Trap？】**
      - **高分回答**：两条路都会撞墙！
-       - **方案 A（只调高采样温度 $T$ 仍保留 Low-Confidence Remasking）**：调高 $T$ 虽让各位置更易抽到低概率词，但只要按 `x0_p` 排序提交，高置信模板词依然拥有更高的 $F_{\max,-j}$ 胜出概率，同时高温会破坏整个序列的语法连贯性与算术精确度（把正确分支里的精确数字也采乱）；
-       - **方案 B（彻底取消置信度排序，改用均匀随机顺序 $\sigma \sim \mathcal{U}(S_L)$）**：虽然形式上恢复了 $\mathcal{F}_{k-1}$-可测性，但模型在空白画布中段凭空猜测孤立 token 时，受限于有限参数拟合误差与离散因子化误差（多步并行误差），生成的中间片段彼此语义割裂、前后逻辑冲突，**有效解答率（Pass@1 和语法合法率）暴跌**，反而更差。相比之下，前向因果推理任务本身的语义生成图就是左到右 DAG，严格 AR 顺序天然同时满足“零选择偏差 + 最强上文信息流 + 最高分叉探索熵”。
+       - **方案 A（只调高采样温度 $`T`$ 仍保留 Low-Confidence Remasking）**：调高 $`T`$ 虽让各位置更易抽到低概率词，但只要按 `x0_p` 排序提交，高置信模板词依然拥有更高的 $`F_{\max,-j}`$ 胜出概率，同时高温会破坏整个序列的语法连贯性与算术精确度（把正确分支里的精确数字也采乱）；
+       - **方案 B（彻底取消置信度排序，改用均匀随机顺序 $`\sigma \sim \mathcal{U}(S_L)`$）**：虽然形式上恢复了 $`\mathcal{F}_{k-1}`$-可测性，但模型在空白画布中段凭空猜测孤立 token 时，受限于有限参数拟合误差与离散因子化误差（多步并行误差），生成的中间片段彼此语义割裂、前后逻辑冲突，**有效解答率（Pass@1 和语法合法率）暴跌**，反而更差。相比之下，前向因果推理任务本身的语义生成图就是左到右 DAG，严格 AR 顺序天然同时满足“零选择偏差 + 最强上文信息流 + 最高分叉探索熵”。
 
 - **高频踩坑排雷**：
   - ❌ **踩坑 1**：只回答“因为模型先填简单的再填难的”，被面试官用“精确贝叶斯联合分布换顺序采样边缘分布不变”一句直接问哑火；
@@ -1270,26 +1367,26 @@ flowchart LR
 ### 第 2 组：扩散 RL 路线大混战——ELBO 负奖励漏洞与 `diffu-GRPO / SPG / ESPO / JustGRPO` 本质分歧
 
 > **面试官原题**：
-> “为什么不能直接把 LLaDA 预训练用的连续时间 ELBO 当成 $\log \pi_\theta$ 直接套进 GRPO？像 `diffu-GRPO`、`SPG`、`ESPO` 和这篇的 `JustGRPO`，在数学目标和梯度性质上到底有什么根本差异？尤其 `JustGRPO` 说用因果掩码算 AR 似然，对原位 `[MASK]` 预测的 LLaDA 难道没有分布 Gap 吗？”
+> “为什么不能直接把 LLaDA 预训练用的连续时间 ELBO 当成 $`\log \pi_\theta`$ 直接套进 GRPO？像 `diffu-GRPO`、`SPG`、`ESPO` 和这篇的 `JustGRPO`，在数学目标和梯度性质上到底有什么根本差异？尤其 `JustGRPO` 说用因果掩码算 AR 似然，对原位 `[MASK]` 预测的 LLaDA 难道没有分布 Gap 吗？”
 
 - **底层考察点**：深度检验 RL 策略梯度理论功底（变分下界方向性、指数重要性比率方差偏置）以及对原位掩码扩散架构细节的源码级洞察。
 
 - **三层递进追问与 Staff 级高分回答**：
   1. **【第一层：直指 ELBO 塞进 RL 的三大数学硬伤】**
-     - **高分回答**：直接把 $\mathcal{B}_{\mathrm{low}} = \log p_\theta(\mathbf{y}) - \Delta_{\mathrm{var}}(\theta; \mathbf{y})$ 塞进 GRPO 会连爆三颗雷：
-       1. **负奖励梯度反转漏洞**：当轨迹出错（$\hat{A}_i < 0$）时，策略梯度试图最小化 $\mathcal{B}_{\mathrm{low}} = \ell_\theta - \Delta_{\mathrm{var}}$，优化器完全可以通过**拉大变分间隙 $\Delta_{\mathrm{var}} \to +\infty$** 刷低损失，而无需真正降低错误轨迹的真实采样概率 $\ell_\theta$，甚至破坏跨时间步 $t$ 的去噪一致性；
-       2. **蒙特卡洛估计方差与指数比率正偏置**：单次随机采样 $(t, \mathbf{m})$ 估算 $\hat{\mathcal{B}}_{\mathrm{low}}$ 带有较大随机噪声 $\xi$（我们的 MiniLLaDA 实测单次标准差达 `0.6339`），经过重要性比率 $\exp(\hat{\mathcal{B}}_{\mathrm{low}}(\theta) - \hat{\mathcal{B}}_{\mathrm{low}}(\theta_{\mathrm{old}}))$ 指数放大后产生 $\mathbb{E}[e^\xi] = e^{\sigma^2/2}$ 的系统性偏置，频繁触发 PPO 裁剪把梯度切死；
-       3. **采样器-学习器顺序失配**：Rollout 走的是确定性/半自回归信心优先路径，而 ELBO 却按 $t \sim \mathcal{U}(0,1)$ 均匀随机掩码算梯度，实质是在错误的行为分布上算 On-Policy 梯度。
+     - **高分回答**：直接把 $`\mathcal{B}_{\mathrm{low}} = \log p_\theta(\mathbf{y}) - \Delta_{\mathrm{var}}(\theta; \mathbf{y})`$ 塞进 GRPO 会连爆三颗雷：
+       1. **负奖励梯度反转漏洞**：当轨迹出错（$`\hat{A}_i < 0`$）时，策略梯度试图最小化 $`\mathcal{B}_{\mathrm{low}} = \ell_\theta - \Delta_{\mathrm{var}}`$，优化器完全可以通过**拉大变分间隙 $`\Delta_{\mathrm{var}} \to +\infty`$** 刷低损失，而无需真正降低错误轨迹的真实采样概率 $`\ell_\theta`$，甚至破坏跨时间步 $`t`$ 的去噪一致性；
+       2. **蒙特卡洛估计方差与指数比率正偏置**：单次随机采样 $`(t, \mathbf{m})`$ 估算 $`\hat{\mathcal{B}}_{\mathrm{low}}`$ 带有较大随机噪声 $`\xi`$（我们的 MiniLLaDA 实测单次标准差达 `0.6339`），经过重要性比率 $`\exp(\hat{\mathcal{B}}_{\mathrm{low}}(\theta) - \hat{\mathcal{B}}_{\mathrm{low}}(\theta_{\mathrm{old}}))`$ 指数放大后产生 $`\mathbb{E}[e^\xi] = e^{\sigma^2/2}`$ 的系统性偏置，频繁触发 PPO 裁剪把梯度切死；
+       3. **采样器-学习器顺序失配**：Rollout 走的是确定性/半自回归信心优先路径，而 ELBO 却按 $`t \sim \mathcal{U}(0,1)`$ 均匀随机掩码算梯度，实质是在错误的行为分布上算 On-Policy 梯度。
   2. **【第二层：横向穿透四派算法本质差异】**
      - **高分回答**：
        - `d1 / diffu-GRPO`：最早的工程破冰者，用单边掩码似然代理快速跑通 dLLM-RL，但上述三颗雷基本都在，GSM8K 止步约 81%–84.5%；
-       - `SPG`：正面硬刚第 1 颗雷，构造**三明治双向界**（$\hat{A}_i > 0$ 最大化 ELBO 下界，$\hat{A}_i < 0$ 最小化变分上界），数学上极其优雅且在 Sudoku (+27%) / Countdown (+18.4%) 等双向强约束题大杀四方，但代价是多份 MC 采样带来的高昂 Learner 算力与实现复杂度；
+       - `SPG`：正面硬刚第 1 颗雷，构造**三明治双向界**（$`\hat{A}_i > 0`$ 最大化 ELBO 下界，$`\hat{A}_i < 0`$ 最小化变分上界），数学上极其优雅且在 Sudoku (+27%) / Countdown (+18.4%) 等双向强约束题大杀四方，但代价是多份 MC 采样带来的高昂 Learner 算力与实现复杂度；
        - `ESPO`：把整条序列视为单个宏动作，采用序列级 ELBO 比率配 per-token 几何平均归一化与稳健 KL 抑制第 2 颗雷的方差爆炸；
-       - `JustGRPO`：直接掀桌子做**降维打击**——识别出在数学与代码等前向推理任务中，维护任意顺序轨迹本身就是负优化，于是果断退回 $L!$ 排列中的严格 AR 子流形 $\sigma_{\mathrm{AR}}$：Rollout 按 AR 采、Learner 按 AR 算精确闭式 $\log \pi_\theta^{\mathrm{AR}}$，**一次性归零变分间隙、归零 MC 估计方差、归零采样器-学习器失配，且核心代码缩水到 60 行**！
+       - `JustGRPO`：直接掀桌子做**降维打击**——识别出在数学与代码等前向推理任务中，维护任意顺序轨迹本身就是负优化，于是果断退回 $L!$ 排列中的严格 AR 子流形 $`\sigma_{\mathrm{AR}}`$：Rollout 按 AR 采、Learner 按 AR 算精确闭式 $`\log \pi_\theta^{\mathrm{AR}}`$，**一次性归零变分间隙、归零 MC 估计方差、归零采样器-学习器失配，且核心代码缩水到 60 行**！
   3. **【第三层：直击源码魔鬼细节——原生原位 `[MASK]` 预测 vs 因果掩码是否存在对齐 Gap？】**
      - **高分回答**：非常敏锐！原生 LLaDA 与 Dream-7B 在这一点上有本质架构差异：
        - **Dream-7B** 从 Qwen2.5 自回归权重初始化，本身保留位移 1 位预测接口，施加标准上三角因果注意力掩码几乎零失配；
-       - **LLaDA-8B** 从零按**原位 `[MASK]` 预测**（位置 $t$ 输入 `[MASK]` 直接预测位置 $t$ 的 token）预训练。若直接强行把干净序列错位 1 位喂给普通因果掩码，虽然能拉高 AR 成绩，但会在位置语义上偏离原生 `[MASK]` 推理入口，削弱推理期切回双向并行解码的迁移增益（这正是我们本地实测中验证过的现象！）。工业级严密实现必须通过**原位前缀掩码（或双流阶梯因果掩码 Dual-Stream Staircase Mask）**，让每个位置 $t$ 的 `[MASK]` Query 复用物理位置 $P+t$、仅 attend 到 $(q, \mathbf{y}_{<t}, \mathbf{M}_{\ge t})$，单次前向即可同时实现“零位置失配”与“精确 $O(1)$ 似然计算”！
+       - **LLaDA-8B** 从零按**原位 `[MASK]` 预测**（位置 $`t`$ 输入 `[MASK]` 直接预测位置 $`t`$ 的 token）预训练。若直接强行把干净序列错位 1 位喂给普通因果掩码，虽然能拉高 AR 成绩，但会在位置语义上偏离原生 `[MASK]` 推理入口，削弱推理期切回双向并行解码的迁移增益（这正是我们本地实测中验证过的现象！）。工业级严密实现必须通过**原位前缀掩码（或双流阶梯因果掩码 Dual-Stream Staircase Mask）**，让每个位置 $`t`$ 的 `[MASK]` Query 复用物理位置 $`P+t`$、仅 attend 到 $`(q, \mathbf{y}_{<t}, \mathbf{M}_{\ge t})`$，单次前向即可同时实现“零位置失配”与“精确 $`O(1)`$ 似然计算”！
 
 - **高频踩坑排雷**：
   - ❌ **踩坑 1**：误以为 ELBO 只是“有一点近似误差”，说不出正优势与负优势下变分不等号方向反转的致命数学区别；
@@ -1307,16 +1404,16 @@ flowchart LR
 - **三层递进追问与 Staff 级高分回答**：
   1. **【第一层：为什么标准规模 JustGRPO 后训练后并行解码不崩反涨？】**
      - **高分回答**：由三大协同机理共同保证：
-       1. **预训练双向流形局部保持**：LLaDA 是在 2.3T tokens 上充分预训练的全局双向模型，而标准 RLVR（数千步、极小学习率 $\sim 10^{-6}$ 量级 + KL 锚定）的参数相对扰动 $\|\Delta \theta\|_F / \|\theta_0\|_F$ 极小，权重牢牢停留在预训练双向表征的局部邻域内，并未摧毁右向左注意力回路；官方消融中 **LoRA 在 GSM8K (89.6%)、MATH-500 (46.0%)、HumanEval (50.6%) 上全面反超全参微调**，正是因为低秩子空间约束天然充当了强流形保活盾牌；
+       1. **预训练双向流形局部保持**：LLaDA 是在 2.3T tokens 上充分预训练的全局双向模型，而标准 RLVR（数千步、极小学习率 $`\sim 10^{-6}`$ 量级 + KL 锚定）的参数相对扰动 $`\|\Delta \theta\|_F / \|\theta_0\|_F`$ 极小，权重牢牢停留在预训练双向表征的局部邻域内，并未摧毁右向左注意力回路；官方消融中 **LoRA 在 GSM8K (89.6%)、MATH-500 (46.0%)、HumanEval (50.6%) 上全面反超全参微调**，正是因为低秩子空间约束天然充当了强流形保活盾牌；
        2. **AR 前缀是半自回归块解码的主干信息流**：实际部署中并行解码几乎总是在半自回归块内（如 `block_length = 32`）配合高置信阈值运行，块内非分叉位置的预测高度受益于高质量左侧前缀条件概率的锐化；
-       3. **策略分布锐化提升并行步数压缩率**：RLVR 把正确推导链的每步概率从犹豫态（0.4–0.6）拉升至确信态（0.9+），使得推理期超过阈值 $\tau$ 的可并行解掩码 token 数量反而比预训练基线**更多**（正如脚本 2 实测，平均步数从 `2.45` 进一步压缩到 `1.27`–`1.89`）。
-  2. **【第二层：推理期阈值 $\tau$ 设太激进时会出现什么物理故障？】**
-     - **高分回答**：并行解码本质是**平均场条件独立近似** $p_\theta(x_i, x_j \mid \mathbf{x}_t) \approx p_\theta(x_i \mid \mathbf{x}_t) p_\theta(x_j \mid \mathbf{x}_t)$。其单步近似误差精确等于同时解掩码位置集合 $S$ 的联合总相关性（Total Correlation / 多元互信息）$D_{\mathrm{KL}}\!\left(p(\mathbf{x}_S \mid \mathbf{x}_t) \,\|\, \prod_{i \in S} p(x_i \mid \mathbf{x}_t)\right)$。当 $\tau$ 很高（如 `0.90–0.95`）时，每个入选位置熵接近 0，互信息上界受最小单点熵约束也趋近于 0，因此并行几乎无损；一旦把 $\tau$ 压得过低（如 `0.60–0.70`），两个尚未定型的高熵强耦合位（如等式左右两端的未知数或变量的声明与引用）被同时独立采样，大概率各挑各的分支导致“前半句按方法 A 写、后半句按方法 B 写”的局部自相矛盾，准确率断崖下跌。
+       3. **策略分布锐化提升并行步数压缩率**：RLVR 把正确推导链的每步概率从犹豫态（0.4–0.6）拉升至确信态（0.9+），使得推理期超过阈值 $`\tau`$ 的可并行解掩码 token 数量反而比预训练基线**更多**（正如脚本 2 实测，平均步数从 `2.45` 进一步压缩到 `1.27`–`1.89`）。
+  2. **【第二层：推理期阈值 $`\tau`$ 设太激进时会出现什么物理故障？】**
+     - **高分回答**：并行解码本质是**平均场条件独立近似** $`p_\theta(x_i, x_j \mid \mathbf{x}_t) \approx p_\theta(x_i \mid \mathbf{x}_t) p_\theta(x_j \mid \mathbf{x}_t)`$。其单步近似误差精确等于同时解掩码位置集合 $`S`$ 的联合总相关性（Total Correlation / 多元互信息）$`D_{\mathrm{KL}}\!\left(p(\mathbf{x}_S \mid \mathbf{x}_t) \,\|\, \prod_{i \in S} p(x_i \mid \mathbf{x}_t)\right)`$。当 $`\tau`$ 很高（如 `0.90–0.95`）时，每个入选位置熵接近 0，互信息上界受最小单点熵约束也趋近于 0，因此并行几乎无损；一旦把 $`\tau`$ 压得过低（如 `0.60–0.70`），两个尚未定型的高熵强耦合位（如等式左右两端的未知数或变量的声明与引用）被同时独立采样，大概率各挑各的分支导致“前半句按方法 A 写、后半句按方法 B 写”的局部自相矛盾，准确率断崖下跌。
   3. **【第三层：超长程 10 万步 RLVR 会不会最终遗忘并行能力？怎么防？】**
-     - **高分回答**：**一定会发生渐进式遗忘！** 一旦超长程大步长全参 RLVR 推动 $\|\Delta \theta\| / \|\theta_0\|$ 突破局部流形邻域（尤其是无 KL 约束的 DAPO 风格超长训练），全向注意力头会逐渐退化为纯下三角因果头（右侧注意力的 QK 投影权重漂移或被压制），导致切回双向并行解码时质量下滑。工程上可通过四道防线彻底根治：
-       1. **首选高秩 LoRA（如 $r = 32 \sim 64$）或轻量 KL 锚定**，锁死底层双向表示空间；
+     - **高分回答**：**一定会发生渐进式遗忘！** 一旦超长程大步长全参 RLVR 推动 $`\|\Delta \theta\| / \|\theta_0\|`$ 突破局部流形邻域（尤其是无 KL 约束的 DAPO 风格超长训练），全向注意力头会逐渐退化为纯下三角因果头（右侧注意力的 QK 投影权重漂移或被压制），导致切回双向并行解码时质量下滑。工程上可通过四道防线彻底根治：
+       1. **首选高秩 LoRA（如 $`r = 32 \sim 64`$）或轻量 KL 锚定**，锁死底层双向表示空间；
        2. **极低比例（如 5%–10%）的混合 MDLM 去噪保活辅助项（Auxiliary Denoising Replay）**：对部分已验证正确的正奖励轨迹按随机掩码计算低权重 MDLM 交叉熵，只对正确样本做双向一致性锚定（绝不对负奖励样本做单边 ELBO！），在不引入任何灵活性陷阱的前提下永久锁死双向去噪能力；
-       3. **在线并行解码健康度探针（Canary Eval）**：训练期间每 $N$ 步同时监控 AR Pass@1 与 Parallel($\tau=0.9$) Pass@1 及其平均每步解掩码数（Tokens-Per-Step, TPS），一旦两者精度剪刀差扩大超过阈值（如 >2%）立即拉高保活项权重或触发早停。
+       3. **在线并行解码健康度探针（Canary Eval）**：训练期间每 $`N`$ 步同时监控 AR Pass@1 与 Parallel($`\tau=0.9`$) Pass@1 及其平均每步解掩码数（Tokens-Per-Step, TPS），一旦两者精度剪刀差扩大超过阈值（如 >2%）立即拉高保活项权重或触发早停。
 
 - **高频踩坑排雷**：
   - ❌ **踩坑 1**：盲目吹捧“AR 训练天然永远不会破坏双向能力”，无视超长程无 KL 训练下的分布漂移风险；
@@ -1337,10 +1434,10 @@ flowchart LR
   2. **【第二层：精准定位 dLLM / Block Diffusion 真正不可替代的三块高价值阵地】**
      - **高分回答**：但在以下三类特定高价值业务中，保留对 **Block Diffusion + JustGRPO** 或 **全局 dLLM** 的战略投入具有明确超额收益：
        1. **强双向约束场景（IDE 中间代码补全 FIM、文档定点局部重写、复杂结构化表格/约束排班与组合求解）**：AR 处理“前文固定 + 后文固定 + 中间多洞修改”极为别扭，而原生双向掩码模型具备天然结构优势，配合 SPG/ESPO 在约束求解任务上可拉开两位数代差；
-       2. **极低延迟、大 Batch 中短结构化生成（JSON Schema 填充、模板化代码生成、低熵批量摘要与多模态离散 Token 联合生成）**：EAGLE-3 投机解码在大 Batch（如 $B=128$）时因树状验证吃紧算力容易边际递减，而 **Block Diffusion（块间精确 KV Cache + 块内自发多 token 并行）** 无需额外维护草稿模型与拒绝采样控制流，对高度结构化低熵输出天然实现极简高吞吐；
+       2. **极低延迟、大 Batch 中短结构化生成（JSON Schema 填充、模板化代码生成、低熵批量摘要与多模态离散 Token 联合生成）**：EAGLE-3 投机解码在大 Batch（如 $`B=128`$）时因树状验证吃紧算力容易边际递减，而 **Block Diffusion（块间精确 KV Cache + 块内自发多 token 并行）** 无需额外维护草稿模型与拒绝采样控制流，对高度结构化低熵输出天然实现极简高吞吐；
        3. **统一多模态离散原生架构（Unified Text + Image + Video Discrete Diffusion）**：视觉与视频生成天然是非因果双向并行扩散，采用 Block Diffusion 统一文本与视觉模态的离散去噪头，是构建下一代全模态统一基座的重要技术期权。
   3. **【第三层：如果立项预研非 AR 路线，怎么用最小研发成本控制风险？】**
-     - **高分回答**：绝不建议从零烧数万卡去训全局无因果 MDLM！最具性价比的 2026 工业路线是 **“AR 基座权重初始化（类 Dream 7B / Fast-dLLM v2 路线）$\to$ 轻量化持续预训练转为 Block Diffusion（块长 16–32，原生兼容精确跨块 KV Cache）$\to$ 用 JustGRPO（LoRA 优先）低成本注入推理能力”**。这套组合拳既复用了既有千亿级 AR 基座的全部知识资产与 Serving 设施，又零成本规避了 Flexibility Trap 与复杂扩散 RL 工程泥潭。
+     - **高分回答**：绝不建议从零烧数万卡去训全局无因果 MDLM！最具性价比的 2026 工业路线是 **“AR 基座权重初始化（类 Dream 7B / Fast-dLLM v2 路线）$`\to`$ 轻量化持续预训练转为 Block Diffusion（块长 16–32，原生兼容精确跨块 KV Cache）$`\to`$ 用 JustGRPO（LoRA 优先）低成本注入推理能力”**。这套组合拳既复用了既有千亿级 AR 基座的全部知识资产与 Serving 设施，又零成本规避了 Flexibility Trap 与复杂扩散 RL 工程泥潭。
 
 - **高频踩坑排雷**：
   - ❌ **踩坑 1**：为了迎合“论文精读”主题而盲目鼓吹“dLLM 马上全面取代 AR”，会被一线大模型 Infra/算法总监立刻贴上“脱离业务实际”的标签；
@@ -1357,22 +1454,22 @@ flowchart LR
 
 - **三层递进追问与 Staff 级高分回答**：
   1. **【第一层：Rollout 侧头号死穴——原位 `[MASK]` 预测怎么在推理引擎里跑出接近 vLLM 的 KV Cache 速度？】**
-     - **高分回答**：如果照搬最朴素的 LLaDA 原位 AR Rollout，第 $t$ 步把 $[q, y_1 \dots y_{t-1}, \mathrm{M}_t \dots \mathrm{M}_L]$ 全送进双向 Transformer，没有任何 KV Cache 复用，长度 4,096 时单条轨迹前向复杂度飙到 $O(L^3)$，千卡集群直接瘫痪！
-     - **核心解耦改造**：在 JustGRPO 的 AR Rollout 阶段，如果我们在训练前把策略严格定义为“位置 $t$ 的 $[\mathrm{M}]_t$ 仅依赖历史前缀 $(q, \mathbf{y}_{<t})$ 与自身 $[\mathrm{M}]_t$（不看未来 $\mathbf{M}_{>t}$）”或“以固定前缀块边界截断未来掩码”——此时**历史已提交 token $(q, \mathbf{y}_{<t})$ 的 K/V 严格因果冻结，完全不再受未来位置变化影响**！因此只需在 vLLM / SGLang 的 Decode Kernel 中做一次极小的 1-token 双步改造：
-       - 第 $t$ 步把单 token $[\mathrm{M}]_t$（带物理位置编码 `pos = P + t`）作为当前 Query 查表 Paged KV Cache，一步输出 $y_t$ 的 logits 并采样；
-       - 随后立即用真正采出的 token $y_t$（同样带 `pos = P + t`）前向写入第 $P+t$ 槽的永久 KV Cache（覆盖临时 $[\mathrm{M}]_t$，不增长序列长）！
-       - 这只需标准 AR Decode 的 **$2\times$ 轻量单步前向**（而非 $O(L)$ 倍全序列重算），并且 100% 复用 vLLM / SGLang 的 PagedAttention 与 Automatic Prefix Caching（同一 Prompt 的 $G=16$ 条组采样共享整个 Prompt KV Cache）！
-  2. **【第二层：Learner 侧 Attention Kernel 设计——如何在 4,096 长序列上避免双流拼接的 $O((P+2L)^2)$ 显存爆炸？】**
-     - **高分回答**：在验证代码 2 中，我们用显式稠密二维 `attn_mask [P+2L, P+2L]` 实现了双流阶梯掩码，这在 $L=6$ 时清晰直观，但当 $L=4,096$ 时，单层稠密掩码仅 FP32 就吃掉数百 MiB 且无法走 FlashAttention 稀疏跳过！
+     - **高分回答**：如果照搬最朴素的 LLaDA 原位 AR Rollout，第 $`t`$ 步把 $`[q, y_1 \dots y_{t-1}, \mathrm{M}_t \dots \mathrm{M}_L]`$ 全送进双向 Transformer，没有任何 KV Cache 复用，长度 4,096 时单条轨迹前向复杂度飙到 $`O(L^3)`$，千卡集群直接瘫痪！
+     - **核心解耦改造**：在 JustGRPO 的 AR Rollout 阶段，如果我们在训练前把策略严格定义为“位置 $`t`$ 的 $`[\mathrm{M}]_t`$ 仅依赖历史前缀 $`(q, \mathbf{y}_{<t})`$ 与自身 $`[\mathrm{M}]_t`$（不看未来 $`\mathbf{M}_{>t}`$）”或“以固定前缀块边界截断未来掩码”——此时**历史已提交 token $`(q, \mathbf{y}_{<t})`$ 的 K/V 严格因果冻结，完全不再受未来位置变化影响**！因此只需在 vLLM / SGLang 的 Decode Kernel 中做一次极小的 1-token 双步改造：
+       - 第 $`t`$ 步把单 token $`[\mathrm{M}]_t`$（带物理位置编码 `pos = P + t`）作为当前 Query 查表 Paged KV Cache，一步输出 $`y_t`$ 的 logits 并采样；
+       - 随后立即用真正采出的 token $`y_t`$（同样带 `pos = P + t`）前向写入第 $`P+t`$ 槽的永久 KV Cache（覆盖临时 $`[\mathrm{M}]_t`$，不增长序列长）！
+       - 这只需标准 AR Decode 的 **$`2\times`$ 轻量单步前向**（而非 $`O(L)`$ 倍全序列重算），并且 100% 复用 vLLM / SGLang 的 PagedAttention 与 Automatic Prefix Caching（同一 Prompt 的 $`G=16`$ 条组采样共享整个 Prompt KV Cache）！
+  2. **【第二层：Learner 侧 Attention Kernel 设计——如何在 4,096 长序列上避免双流拼接的 $`O((P+2L)^2)`$ 显存爆炸？】**
+     - **高分回答**：在验证代码 2 中，我们用显式稠密二维 `attn_mask [P+2L, P+2L]` 实现了双流阶梯掩码，这在 $`L=6`$ 时清晰直观，但当 $`L=4,096`$ 时，单层稠密掩码仅 FP32 就吃掉数百 MiB 且无法走 FlashAttention 稀疏跳过！
      - **生产级 Kernel 落地方案**：直接采用 PyTorch 2.x **`FlexAttention`（`create_block_mask`）** 或定制 **Block-Sparse FlashAttention Kernel** 表达双流阶梯拓扑：
        - 将 `[Prompt | Clean Resp | Mask Queries]` 按 128-token Block 切块；
        - 编写仅 8 行纯整数逻辑的 `mask_mod(b, h, q_idx, kv_idx)`，在编译期生成压缩 `BlockMask`，**完全跳过所有下三角/跨流全 `-inf` 块**；
-       - 相比朴素全双向计算，显存占用从 $O(S^2)$ 降至 $O(S)$，且算子计算量严格贴近标准 FlashAttention 的 $1.5\times$ 常数系数，无缝支持 FSDP2 + Ring / Ulysses Context Parallelism。
+       - 相比朴素全双向计算，显存占用从 $`O(S^2)`$ 降至 $`O(S)`$，且算子计算量严格贴近标准 FlashAttention 的 $`1.5\times`$ 常数系数，无缝支持 FSDP2 + Ring / Ulysses Context Parallelism。
   3. **【第三层：如何解决推理期固定画布 `gen_length` 的算力黑洞，并对齐千卡同步 Rollout 木桶效应？】**
      - **高分回答**：固定画布 `gen_length = 4096` 在真实长短不齐的题集里是巨大的算力黑洞（简单题只需 150 tokens，剩下 3,946 个位置全在空算 `[EOS]`）。工程上应分两步根治：
        - **训练期（AR Rollout）**：因为采用精确因果 AR Rollout，**天然支持遇到 `[EOS]` 立即提前停机（Early-Stop Generation）**，根本无需填充固定画布！配合 DAPO 的 Dynamic Sampling 与 Overlong Reward Shaping，把千卡 Rollout 利用率拉到与顶尖 AR RLVR 集群完全持平；
-       - **推理期（上线 Serving）**：不要把 `gen_length = 4096` 作为单块去噪，而是启用 **动态半自回归分块扩展（Dynamic Block-Append Decoding，如 `block_length = 32`）**：每次只追加分配 1 个 32-token `[MASK]` 块，历史块冻结入 KV Cache，块内按 $\tau = 0.90$ 并行解掩码；一旦当前块内解出 `[EOS]` 立即终止追加！这样既彻底消灭固定画布冗余算力，又完美保住了 JustGRPO 赋予的高精度推理与块内并行加速红利。
+       - **推理期（上线 Serving）**：不要把 `gen_length = 4096` 作为单块去噪，而是启用 **动态半自回归分块扩展（Dynamic Block-Append Decoding，如 `block_length = 32`）**：每次只追加分配 1 个 32-token `[MASK]` 块，历史块冻结入 KV Cache，块内按 $`\tau = 0.90`$ 并行解掩码；一旦当前块内解出 `[EOS]` 立即终止追加！这样既彻底消灭固定画布冗余算力，又完美保住了 JustGRPO 赋予的高精度推理与块内并行加速红利。
 
 - **高频踩坑排雷**：
-  - ❌ **踩坑 1**：没算清复杂度，张口就说“Rollout 时每次把全序列重新喂给双向 Transformer”，在 $L=4096$ 下这是 $O(L^3)$ 级别灾难；
-  - ❌ **踩坑 2**：在 Learner 侧仍然只知道传稠密 `attn_mask` 张量，没意识到必须用 `FlexAttention` / Block-Sparse FlashAttention 保持 $O(S)$ 显存与 Tensor Core 满载。
+  - ❌ **踩坑 1**：没算清复杂度，张口就说“Rollout 时每次把全序列重新喂给双向 Transformer”，在 $`L=4096`$ 下这是 $`O(L^3)`$ 级别灾难；
+  - ❌ **踩坑 2**：在 Learner 侧仍然只知道传稠密 `attn_mask` 张量，没意识到必须用 `FlexAttention` / Block-Sparse FlashAttention 保持 $`O(S)`$ 显存与 Tensor Core 满载。

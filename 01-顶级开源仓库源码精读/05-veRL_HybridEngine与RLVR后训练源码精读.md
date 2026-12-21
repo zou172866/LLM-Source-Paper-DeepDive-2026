@@ -18,7 +18,7 @@
 | **控制面与数据流** | **中–高权重**：理解单控制器 `RayPPOTrainer.fit()` 编排灵活度，能快速把 PPO 改造成 GRPO、RLOO、REINFORCE++ 或 DAPO 动态采样循环 | **最高权重**：`RayWorkerGroup` 元编程绑定（`@register` + `Dispatch` 枚举）、`create_colocated_worker_cls` 同进程多角色融合、`DataProtoFuture` 消除 Driver 序列化瓶颈 | **中权重**：理解 Colocate（同卡分时）与 Disaggregate（异卡异步）的资源池切分边界及 Ray PlacementGroup 配置 |
 | **HybridEngine 与重分片** | **中权重**：搞清 Rollout 与 Actor 权重同步时机、`old_log_probs` 重算必要性、FP8 Rollout + BF16 Actor 带来的训推分布漂移 | **最高权重**：`FSDPVLLMShardingManager` / `MegatronVLLMShardingManager` 跨并行布局转换（FSDP `Shard(0)` → vLLM Column/Row TP + QKV 融合）、`layered_summon` 峰值显存压降、vLLM `sleep`/`wake_up` 与 `CUDACachingAllocator` 协同 | **高权重**：单机多卡/16GB–80GB 下 `param_offload`、`optimizer_offload`、`free_cache_engine` 与 `gpu_memory_utilization` 的调参防 OOM 边界 |
 | **RLVR 算法与数值内核** | **最高权重**：`core_algos.py` 中 `compute_grpo_outcome_advantage`、Dr.GRPO 去标准差归一化、DAPO `clip_ratio_low`/`clip_ratio_high` 与 `clip_ratio_c`、`agg_loss`（`token-mean` vs `seq-mean-token-mean`）、`low_var_kl`（k3）与 `overlong_buffer` | **中–高权重**：动态采样 `filter_groups` 引起的批次数不均与通信同步、`use_remove_padding=True`（varlen FlashAttention）+ Ulysses SP 下的 logprob 归约正确性 | **高权重**：数学/代码 Verifier 规则设计、截断惩罚与格式奖励耦合导致的 Reward Hacking 诊断 |
-| **序列均衡与 Verifier 调度** | **高权重**：长思考链（16K–32K CoT）中长度偏差与采样多样性衰减、多轮工具调用环境与 `AgentLoop` Token-in-Token-out 一致性 | **最高权重**：`seqlen_balancing.py` 中 `karmarkar_karp`（LDM）与 `calculate_workload`（含 $s^2$ Attention 项）、`rearrange_micro_batches` 跨 Rank 微批次数对齐防 NCCL 死锁、`RewardManager` 异步重叠 | **最高权重**：沙箱代码执行（Code Sandbox）并发限流、超时熔断与 Ray CPU Worker 池隔离 |
+| **序列均衡与 Verifier 调度** | **高权重**：长思考链（16K–32K CoT）中长度偏差与采样多样性衰减、多轮工具调用环境与 `AgentLoop` Token-in-Token-out 一致性 | **最高权重**：`seqlen_balancing.py` 中 `karmarkar_karp`（LDM）与 `calculate_workload`（含 $`s^2`$ Attention 项）、`rearrange_micro_batches` 跨 Rank 微批次数对齐防 NCCL 死锁、`RewardManager` 异步重叠 | **最高权重**：沙箱代码执行（Code Sandbox）并发限流、超时熔断与 Ray CPU Worker 池隔离 |
 | **线上排障与定量核算** | **生死线**：Entropy Collapse、KL 爆炸、训练中后期 Reward 骤降、训推 logprob 漂移（Train-Inference Mismatch）的根因定位 | **生死线**：70B 权重同步瞬间 OOM、`CUDACachingAllocator` 碎片雪崩、长尾 Rollout 气泡吞噬 60% 算力、NCCL Watchdog 1800s 假死排障 | **加分项**：准确核算单卡 16GB / 8×H100 / 64×H100 的稳态与峰值显存、权重同步延迟及步长拆解 |
 
 ### 1.2 30 秒 Staff 级架构电梯回答
@@ -34,7 +34,7 @@
 
 第二，在**执行面**，`verl/workers/sharding_manager/` 实现了 **3D-HybridEngine**。它让训练引擎（FSDP2/Megatron）和推理引擎（vLLM/SGLang）在**同一批 GPU 上分时零冗余共享显存**：进入 Rollout 前，通过 `layered_summon` 逐层 AllGather 或 Megatron 节点内微 DP 组通信，将分片权重直接重分片映射为 vLLM/SGLang 的 TP 融合权重（`qkv_proj`/`gate_up_proj`），随即卸载 FSDP 参数与优化器到 CPU，再调用 `wake_up` 恢复 KV Cache 池；Rollout 结束后执行 `sleep(level=1)` 释放物理显存页并清空 PyTorch 缓存，把全部 HBM 归还给反向传播。
 
-第三，在**RLVR 算法与长尾调度层**，`verl/trainer/ppo/core_algos.py` 与 `recipe/dapo/` 将 GRPO、DAPO（非对称 Clip-Higher、动态采样 `filter_groups`、Token-level 损失聚合与软超长惩罚）彻底与分布式通信解耦；针对长思考链 100–32K token 的极端方差，`verl/utils/seqlen_balancing.py` 基于含 $s^2$ 注意力权重的 **Karmarkar-Karp（LDM）算法**对全局 Batch 和动态 Micro-Batch 做负载均衡，配合可异步重叠的 `RewardManager` 与 `v0.5–v0.6` 演进出的 `AgentLoop`（Token-in-Token-out 异步多轮），把千卡 RLVR 吞吐和收敛稳定性同时推到了工程上限。”
+第三，在**RLVR 算法与长尾调度层**，`verl/trainer/ppo/core_algos.py` 与 `recipe/dapo/` 将 GRPO、DAPO（非对称 Clip-Higher、动态采样 `filter_groups`、Token-level 损失聚合与软超长惩罚）彻底与分布式通信解耦；针对长思考链 100–32K token 的极端方差，`verl/utils/seqlen_balancing.py` 基于含 $`s^2`$ 注意力权重的 **Karmarkar-Karp（LDM）算法**对全局 Batch 和动态 Micro-Batch 做负载均衡，配合可异步重叠的 `RewardManager` 与 `v0.5–v0.6` 演进出的 `AgentLoop`（Token-in-Token-out 异步多轮），把千卡 RLVR 吞吐和收敛稳定性同时推到了工程上限。”
 
 ---
 
@@ -215,7 +215,7 @@ sequenceDiagram
 
 面试中若只停留在 2024 年初版 HybridFlow 论文的 FSDP1 + vLLM `free_cache_engine` 叙述，极易被 P8 面试官追问“2025 下半年之后 veRL 做了哪些重构”时卡壳。必须精确把握四条主干演进线：
 
-1. **训练后端从 FSDP1 全面转向 FSDP2（`fully_shard` + `DTensor`）与 `layered_summon`**：旧版 FSDP1 必须用 `FullyShardedDataParallel.summon_full_params()` 一次性将全模型扁平参数聚合到 GPU，70B 模型单次同步即触发 +140 GB 瞬时 OOM。2025 年 veRL 全面支持 PyTorch FSDP2，直接基于逐参数 `DTensor` 与 `layered_summon`（逐 `TransformerBlock` unshard → 拷贝/映射进 vLLM → 立即 reshard 释放），将同步瞬时显存峰值压降到单层权重级别（$1/L$，70B 从 140 GB 降至 ~1.8 GB）。
+1. **训练后端从 FSDP1 全面转向 FSDP2（`fully_shard` + `DTensor`）与 `layered_summon`**：旧版 FSDP1 必须用 `FullyShardedDataParallel.summon_full_params()` 一次性将全模型扁平参数聚合到 GPU，70B 模型单次同步即触发 +140 GB 瞬时 OOM。2025 年 veRL 全面支持 PyTorch FSDP2，直接基于逐参数 `DTensor` 与 `layered_summon`（逐 `TransformerBlock` unshard → 拷贝/映射进 vLLM → 立即 reshard 释放），将同步瞬时显存峰值压降到单层权重级别（$`1/L`$，70B 从 140 GB 降至 ~1.8 GB）。
 2. **显存切换从粗粒度 `free_cache_engine` 演进为 vLLM V1 `CuMemAllocator` 两级 `sleep`/`wake_up`**：早期 vLLM v0.6 需要销毁并重建整个 KV Cache 引擎对象（耗时秒级且易留碎片）；vLLM V1 引入基于 CUDA Driver Virtual Memory Management API（`cuMemCreate` / `cuMemUnmap`）的 `sleep(level=1)`（权重卸载至 CPU Pinned RAM、KV Cache 直接丢弃物理页）与 `sleep(level=2)`（权重与 KV 均直接释放，因为训练结束后下一次 Rollout 必定重新从 FSDP 同步全新权重，甚至无需 D2H 备份旧推理权重！），以及分阶段 `wake_up(tags=["weights"])` → 加载新权重 → `wake_up(tags=["kv_cache"])`，消除权重加载与 KV 池争抢显存的窗口。
 3. **Rollout 从同步批处理 SPMD 演进为 `AgentLoop` 异步 Token-in-Token-out 架构（`v0.4.2`–`v0.6`）**：在多轮工具调用（代码解释器、搜索、SWE-bench 容器）场景中，同步 SPMD 引擎会被单条慢工具调用卡死整批 GPU。`verl/experimental/agent_loop/` 彻底解耦推理服务端（`AsyncServer` / `AsyncLLMServerManager`）与异步环境客户端（`AgentLoopWorker` 协程池运行 `ToolAgentLoop` / `ReactAgentLoop`），并且**强制 Token-in-Token-out**（直接在 token ID 序列上拼接模型输出与工具观测，为工具返回段打上 `response_mask = 0`），彻底根治“字符串拼回再重新 tokenize 导致 BPE 边界偏移、logprob 错位”的经典隐蔽 Bug。
 4. **`v0.6.0` 引入 `verl/workers/engine/` 统一 ModelEngine 抽象与 `verl-recipe` 生态解耦**：早期 `fsdp_workers.py` 和 `megatron_workers.py` 存在大量重复胶水代码；`v0.6+` 将 FSDP2 + Ulysses 与 Megatron-Core 后端抽象为统一的 `ModelEngine` 接口，使上层算法配方（如 DAPO、GSPO、CISPO、SPPO）与底层训练/推理引擎进一步正交。
@@ -302,8 +302,8 @@ def dispatch_dp_compute_data_proto(worker_group, *args, **kwargs):
 ### 3.3 3D-HybridEngine 状态机与跨并行布局映射
 
 3D-HybridEngine（HybridFlow 论文核心贡献）要解决的核心矛盾是：**训练期与推理期的最优并行拓扑天然错配**。
-- **训练期（Training Phase）**：需要存放参数、梯度、FP32 优化器状态与多层激活值，必须借助高切分度并行（如 FSDP2 跨 64 卡全分片 `Shard(0)`，或 Megatron 3D 并行 $PP_t=4, TP_t=4, DP_t=4$）把显存打散；
-- **推理期（Rollout Phase）**：无梯度、无优化器、无激活反传，核心瓶颈转为自回归 Decode 的显存带宽（Memory-Bound）与 KV Cache 容量，最优布局是**去掉流水线气泡（$PP_g = 1$）并缩小张量并行度（$TP_g = 2$ 或 $4$）以提高大 Batch 下的 DP 并发吞吐**。
+- **训练期（Training Phase）**：需要存放参数、梯度、FP32 优化器状态与多层激活值，必须借助高切分度并行（如 FSDP2 跨 64 卡全分片 `Shard(0)`，或 Megatron 3D 并行 $`PP_t=4, TP_t=4, DP_t=4`$）把显存打散；
+- **推理期（Rollout Phase）**：无梯度、无优化器、无激活反传，核心瓶颈转为自回归 Decode 的显存带宽（Memory-Bound）与 KV Cache 容量，最优布局是**去掉流水线气泡（$`PP_g = 1`$）并缩小张量并行度（$`TP_g = 2`$ 或 $`4`$）以提高大 Batch 下的 DP 并发吞吐**。
 
 ```mermaid
 stateDiagram-v2
@@ -335,14 +335,14 @@ stateDiagram-v2
 深入看两大主流后端的重分片通信原理：
 
 1. **Megatron 3D-HybridEngine（`verl/workers/sharding_manager/megatron_vllm.py`）的 Micro-DP 零跨机通信技巧**：
-   - 假设训练采用 $(PP_t, TP_t, DP_t)$，推理采用 $(PP_g=1, TP_g, DP_g)$，且总卡数 $N = PP_t \cdot TP_t \cdot DP_t = TP_g \cdot DP_g$。
-   - 常规做法是先把全部权重跨全局收集再按 $TP_g$ 切分，通信量与跨机带宽极差。3D-HybridEngine 引入 **Micro-DP Group**：在推理阶段将 $DP_g$ 细分为 $DP_g = d_g \times DP_t$，其中 $d_g = \frac{PP_t \cdot TP_t}{TP_g}$。于是每一份训练权重只需在**同一个模型并行模型副本内部**（规模 $PP_t \cdot TP_t$，通常完全落在单机 8 卡 NVLink 内！）执行局部 `AllGather` 补齐缺失的 $PP_t$ 层与 $TP_t/TP_g$ 切分片，完全不产生跨节点的 InfiniBand/RoCE 权重同步流量！
-   - 当节点内 $PP_t \cdot TP_t \le 8$ 时，70B 模型跨节点权重重分片通信延迟可直接压到 **200–400 ms** 级别。
+   - 假设训练采用 $`(PP_t, TP_t, DP_t)`$，推理采用 $`(PP_g=1, TP_g, DP_g)`$，且总卡数 $`N = PP_t \cdot TP_t \cdot DP_t = TP_g \cdot DP_g`$。
+   - 常规做法是先把全部权重跨全局收集再按 $`TP_g`$ 切分，通信量与跨机带宽极差。3D-HybridEngine 引入 **Micro-DP Group**：在推理阶段将 $`DP_g`$ 细分为 $`DP_g = d_g \times DP_t`$，其中 $`d_g = \frac{PP_t \cdot TP_t}{TP_g}`$。于是每一份训练权重只需在**同一个模型并行模型副本内部**（规模 $`PP_t \cdot TP_t`$，通常完全落在单机 8 卡 NVLink 内！）执行局部 `AllGather` 补齐缺失的 $`PP_t`$ 层与 $`TP_t/TP_g`$ 切分片，完全不产生跨节点的 InfiniBand/RoCE 权重同步流量！
+   - 当节点内 $`PP_t \cdot TP_t \le 8`$ 时，70B 模型跨节点权重重分片通信延迟可直接压到 **200–400 ms** 级别。
 
 2. **FSDP2 + vLLM/SGLang（`verl/workers/sharding_manager/fsdp_vllm.py`）的 `DTensor` 逐层流式重分片**：
    - FSDP2 将每个权重以 `DTensor(placements=[Shard(0)])` 切分在 `fsdp_mesh` 上；vLLM 则在 `tp_mesh`（大小 `tensor_model_parallel_size`）上以 ColumnParallel（按输出维切分，如 `qkv_proj`、`gate_up_proj`）或 RowParallel（按输入维切分，如 `o_proj`、`down_proj`）持有融合权重。
    - 若关闭 `layered_summon`，FSDP 会通过 `state_dict` 一次性对全模型所有参数做 `full_tensor()`，峰值需要同时容纳 FSDP 分片 + 全模型完整权重 + vLLM TP 权重，70B 模型必爆 80GB HBM。
-   - 开启 `layered_summon=True` 后，管理器遍历每个 `TransformerBlock`（`model.layers[i]`）：仅对当前层触发 `unshard()` / `full_tensor()` → 立即按 HF→vLLM 命名规则转换 key 并调用 `vllm_model.load_weights([(name, tensor)])`（vLLM 内部 `weight_loader` 自动截取当前 `tp_rank` 对应的切片并写入 `qkv_proj`/`gate_up_proj` 融合缓冲区）→ 立即释放当前层临时全量张量再进入 `layers[i+1]`。这把重分片瞬时显存峰值从 $2P$ 硬生生砍成 $2P/L$（80 层模型降低 80 倍！）。
+   - 开启 `layered_summon=True` 后，管理器遍历每个 `TransformerBlock`（`model.layers[i]`）：仅对当前层触发 `unshard()` / `full_tensor()` → 立即按 HF→vLLM 命名规则转换 key 并调用 `vllm_model.load_weights([(name, tensor)])`（vLLM 内部 `weight_loader` 自动截取当前 `tp_rank` 对应的切片并写入 `qkv_proj`/`gate_up_proj` 融合缓冲区）→ 立即释放当前层临时全量张量再进入 `layers[i+1]`。这把重分片瞬时显存峰值从 $`2P`$ 硬生生砍成 $`2P/L`$（80 层模型降低 80 倍！）。
 
 ### 3.4 `RayPPOTrainer.fit()` 主干调用链逐层拆解
 
@@ -354,13 +354,13 @@ stateDiagram-v2
    - 对映射到同一 `ResourcePool` 的所有角色，调用 `create_colocated_worker_cls(class_dict)` 合成 `WorkerDict`，实例化单一 `RayWorkerGroup`，再通过 `spawn()` 拆出逻辑隔离的 `actor_rollout_wg`、`ref_policy_wg`、`critic_wg` 句柄。
 2. **Prompt 扩展与分组标识（`RayPPOTrainer.fit` 步首）**：
    - 从 `RLHFDataset` 读取 `train_batch_size` 条 Prompt，为每条 Prompt 赋予唯一 `uid = str(uuid.uuid4())` 写入 `non_tensor_batch["uid"]`；
-   - 执行 `batch = batch.repeat(repeat_times=config.actor_rollout_ref.rollout.n, interleave=True)`，为 GRPO/DAPO 构造每组 $G = n$（典型取 8 或 16）条同源轨迹。
+   - 执行 `batch = batch.repeat(repeat_times=config.actor_rollout_ref.rollout.n, interleave=True)`，为 GRPO/DAPO 构造每组 $`G = n`$（典型取 8 或 16）条同源轨迹。
 3. **HybridEngine Rollout（`actor_rollout_wg.generate_sequences`）**：
    - 进入 `with self.rollout_sharding_manager:` 上下文完成权重重分片与 KV Cache 唤醒；
    - `vLLMRollout` / `SGLangRollout` 执行连续批处理生成；退出上下文立即 `sleep()` 释放显存。
 4. **全局序列长度均衡（`self._balance_batch(batch)`）**：
    - 计算每条样本有效长度 `seqlen = attention_mask.sum(-1)`，调用 `get_seqlen_balanced_partitions(seqlen, k_partitions=world_size, equal_size=True)`（底层为 `karmarkar_karp`）得到重排索引 `global_idx`，执行 `batch.reorder(global_idx)`；
-   - **关键不变量**：全局重排打散了同一 `uid` 的 $G$ 条轨迹在各 DP Rank 上的物理位置，但 `non_tensor_batch["uid"]` 同步跟随重排，因此后续 `compute_grpo_outcome_advantage` 在 Driver 侧依然按 `uid` 精准聚合，零语义破坏！
+   - **关键不变量**：全局重排打散了同一 `uid` 的 $`G`$ 条轨迹在各 DP Rank 上的物理位置，但 `non_tensor_batch["uid"]` 同步跟随重排，因此后续 `compute_grpo_outcome_advantage` 在 Driver 侧依然按 `uid` 精准聚合，零语义破坏！
 5. **异步重叠 Reward 验证与 LogProb 重算**：
    - 若开启 `launch_reward_fn_async=True`，Driver 先以 Ray Remote Task 形式异步抛出 `compute_reward_async.remote(batch, ...)`（CPU 侧并发跑数学符号等价检查 SymPy / 代码沙箱测试），**同时** GPU 侧执行 `actor_rollout_wg.compute_log_prob(batch)` 计算当前策略的 `old_log_probs` 与 `entropys`，以及可选的 `ref_policy_wg.compute_ref_log_prob(batch)`；
    - GPU 计算完毕后 `ray.get(future_reward)` 回收打分结果，把 Verifier 延迟完全藏在 GPU 前向计算阴影下。
@@ -806,50 +806,74 @@ if __name__ == "__main__":
 在 `verl/trainer/ppo/core_algos.py` 与 `recipe/dapo/dapo_ray_trainer.py` 中，为什么同样的 Qwen2.5-32B 在数学 RLVR 上，原生 GRPO 会在 200 步左右遭遇 Entropy Collapse 与 Reward 平台期，而 DAPO 的四项改动可以一路冲破 50% AIME 2024？答案全部写在不到 150 行的核心代码里：
 
 1. **组内相对优势（`compute_grpo_outcome_advantage`）与 Dr.GRPO 修正**：
-   给定同一 Prompt `uid` 下采样的 $G$ 条轨迹 $\{o_1, \dots, o_G\}$ 及其最终标量奖励 $\{R_1, \dots, R_G\}$：
-   $$\hat{A}_{i,t} = \frac{R_i - \operatorname{mean}(\{R_j\}_{j=1}^G)}{\operatorname{std}(\{R_j\}_{j=1}^G) + \varepsilon}, \quad \forall t \in \{1, \dots, |o_i|\}$$
-   其中 $\varepsilon = 10^{-6}$。如果启用 Dr.GRPO 变体（配置项 `algorithm.norm_adv_by_std_in_grpo=False`），则去掉分母的 $\operatorname{std}$ 除法。**背后数学原因**：难度极高（7 错 1 对，标准差小）或极易（7 对 1 错，标准差小）的题在除以标准差后会被放大权重，而中等难度（4 对 4 错，标准差最大 $\approx 0.5$）的题反而被缩小了梯度幅度；去掉标准差归一化可消除这种题目难度偏置。
+   给定同一 Prompt `uid` 下采样的 $`G`$ 条轨迹 $`\{o_1, \dots, o_G\}`$ 及其最终标量奖励 $`\{R_1, \dots, R_G\}`$：
+
+```math
+\hat{A}_{i,t} = \frac{R_i - \operatorname{mean}(\{R_j\}_{j=1}^G)}{\operatorname{std}(\{R_j\}_{j=1}^G) + \varepsilon}, \quad \forall t \in \{1, \dots, |o_i|\}
+```
+
+   其中 $`\varepsilon = 10^{-6}`$。如果启用 Dr.GRPO 变体（配置项 `algorithm.norm_adv_by_std_in_grpo=False`），则去掉分母的 $`\operatorname{std}`$ 除法。**背后数学原因**：难度极高（7 错 1 对，标准差小）或极易（7 对 1 错，标准差小）的题在除以标准差后会被放大权重，而中等难度（4 对 4 错，标准差最大 $`\approx 0.5`$）的题反而被缩小了梯度幅度；去掉标准差归一化可消除这种题目难度偏置。
 
 2. **非对称解耦裁剪（DAPO Clip-Higher：`clip_ratio_low` 与 `clip_ratio_high`）**：
-   原生 PPO/GRPO 使用对称裁剪 $[1-\epsilon, 1+\epsilon]$（默认 $\epsilon=0.2$）。当一条包含关键推理转折词（如“等等，让我重新检查这一步”）的低概率探索 token（例如 $\pi_{\text{old}}(a|s) = 0.01$）获得正优势 $\hat{A} > 0$ 时，只需一步梯度更新把概率提升到 $0.0121$，重要度采样比 $r_t(\theta) = \frac{\pi_\theta}{\pi_{\text{old}}} = 1.21$ 就触碰上界 $1.2$ 被截断，梯度立刻归零；反观高概率平庸 token（$\pi_{\text{old}} = 0.9$）却能轻松被推向 $1.0$，最终引发 **Entropy Collapse（探索枯竭）**。
-   `core_algos.py` 通过解耦上下界（`clip_ratio_low=0.2`, `clip_ratio_high=0.28`）并结合 Dual-Clip 下界保护（`clip_ratio_c=3.0`，防止 $\hat{A} < 0$ 且 $r_t(\theta) \gg 1$ 时负梯度爆炸）：
-   $$L_{\text{clip}}(\theta) = \max\!\left(-r_t(\theta)\hat{A}_t,\; -\operatorname{clip}\!\left(r_t(\theta),\, 1-\epsilon_{\text{low}},\, 1+\epsilon_{\text{high}}\right)\hat{A}_t\right)$$
-   当 $\hat{A}_t < 0$ 时再取 $\min(L_{\text{clip}}(\theta),\, -c \cdot \hat{A}_t)$ 封顶，精准放开低概率正确探索词的上升通道，同时守住负优势防散逸底线。
+   原生 PPO/GRPO 使用对称裁剪 $`[1-\epsilon, 1+\epsilon]`$（默认 $`\epsilon=0.2`$）。当一条包含关键推理转折词（如“等等，让我重新检查这一步”）的低概率探索 token（例如 $`\pi_{\text{old}}(a|s) = 0.01`$）获得正优势 $`\hat{A} > 0`$ 时，只需一步梯度更新把概率提升到 $`0.0121`$，重要度采样比 $`r_t(\theta) = \frac{\pi_\theta}{\pi_{\text{old}}} = 1.21`$ 就触碰上界 $`1.2`$ 被截断，梯度立刻归零；反观高概率平庸 token（$`\pi_{\text{old}} = 0.9`$）却能轻松被推向 $`1.0`$，最终引发 **Entropy Collapse（探索枯竭）**。
+   `core_algos.py` 通过解耦上下界（`clip_ratio_low=0.2`, `clip_ratio_high=0.28`）并结合 Dual-Clip 下界保护（`clip_ratio_c=3.0`，防止 $`\hat{A} < 0`$ 且 $`r_t(\theta) \gg 1`$ 时负梯度爆炸）：
+
+```math
+L_{\text{clip}}(\theta) = \max\!\left(-r_t(\theta)\hat{A}_t,\; -\operatorname{clip}\!\left(r_t(\theta),\, 1-\epsilon_{\text{low}},\, 1+\epsilon_{\text{high}}\right)\hat{A}_t\right)
+```
+
+   当 $`\hat{A}_t < 0`$ 时再取 $`\min(L_{\text{clip}}(\theta),\, -c \cdot \hat{A}_t)`$ 封顶，精准放开低概率正确探索词的上升通道，同时守住负优势防散逸底线。
 
 3. **Token-Level Loss 聚合（`agg_loss`：`token-mean` vs `seq-mean-token-mean`）**：
    - 原生 GRPO（`seq-mean-token-mean`）：先在每条序列内求平均，再跨序列求平均：
-     $$\mathcal{L}_{\text{seq-mean}} = \frac{1}{B} \sum_{i=1}^{B} \frac{1}{|o_i|} \sum_{t=1}^{|o_i|} \ell_{i,t}$$
-     这会制造严重的**长度毒瘤**：一条 8,000 token 的啰嗦错误胡言乱语（$\hat{A}_i < 0$），每个坏 token 分摊到的惩罚只有一条 200 token 短回复的 $1/40$，导致模型越来越倾向于通过无意义复读拉长输出！
+
+```math
+\mathcal{L}_{\text{seq-mean}} = \frac{1}{B} \sum_{i=1}^{B} \frac{1}{|o_i|} \sum_{t=1}^{|o_i|} \ell_{i,t}
+```
+
+     这会制造严重的**长度毒瘤**：一条 8,000 token 的啰嗦错误胡言乱语（$`\hat{A}_i < 0`$），每个坏 token 分摊到的惩罚只有一条 200 token 短回复的 $`1/40`$，导致模型越来越倾向于通过无意义复读拉长输出！
    - DAPO 默认（`token-mean`）：直接按全局有效 token 总数归一化：
-     $$\mathcal{L}_{\text{token-mean}} = \frac{\sum_{i=1}^{B} \sum_{t=1}^{|o_i|} \ell_{i,t}}{\sum_{i=1}^{B} |o_i|}$$
+
+```math
+\mathcal{L}_{\text{token-mean}} = \frac{\sum_{i=1}^{B} \sum_{t=1}^{|o_i|} \ell_{i,t}}{\sum_{i=1}^{B} |o_i|}
+```
+
      让长错误轨迹中的每一个冗余 token 都承受与短轨迹等重的梯度惩罚，同时让长正确推理链中的每一步关键推演都能获得充分正强化。
 
 4. **低方差非负 KL 估计器（`kl_penalty("low_var_kl")` / Schulman k3）**：
-   相比原生 `k1`（$\log\pi_\theta - \log\pi_{\text{ref}}$，方差大且单样本可正可负），veRL 在 `use_kl_loss=True` 时推荐 `low_var_kl`：
-   $$D_{\text{KL}}^{k3}(\pi_\theta \,\|\, \pi_{\text{ref}}) = \exp(\log\pi_{\text{ref}} - \log\pi_\theta) - (\log\pi_{\text{ref}} - \log\pi_\theta) - 1$$
-   由不等式 $e^x - x - 1 \ge 0$（对所有 $x \in \mathbb{R}$ 成立且仅当 $x=0$ 取等），该估计量**逐 token 严格非负且数学期望严格无偏等于精确 KL 散度**，方差大幅下降。源码实现中同时对 `kl = ref_logprob - logprob` 做 `torch.clamp(kl, min=-20, max=20)` 截断，并对最终 `ratio - kl - 1` 设上界防 BF16 指数上溢产生 `NaN`。
+   相比原生 `k1`（$`\log\pi_\theta - \log\pi_{\text{ref}}`$，方差大且单样本可正可负），veRL 在 `use_kl_loss=True` 时推荐 `low_var_kl`：
+
+```math
+D_{\text{KL}}^{k3}(\pi_\theta \,\|\, \pi_{\text{ref}}) = \exp(\log\pi_{\text{ref}} - \log\pi_\theta) - (\log\pi_{\text{ref}} - \log\pi_\theta) - 1
+```
+
+   由不等式 $`e^x - x - 1 \ge 0`$（对所有 $`x \in \mathbb{R}`$ 成立且仅当 $`x=0`$ 取等），该估计量**逐 token 严格非负且数学期望严格无偏等于精确 KL 散度**，方差大幅下降。源码实现中同时对 `kl = ref_logprob - logprob` 做 `torch.clamp(kl, min=-20, max=20)` 截断，并对最终 `ratio - kl - 1` 设上界防 BF16 指数上溢产生 `NaN`。
 
 5. **Dynamic Sampling（`filter_groups`）与 Overlong Buffer 软惩罚**：
-   - `filter_groups` 在组内奖励标准差 $\sigma_g = 0$（全对或全错）时直接剔除该组并继续采样回填，避免有效 Batch Size 随着训练后期准确率升高而急剧萎缩（比如 70% 的题全对，实际参与梯度的有效样本暴跌至 30%，等效学习率与信噪比崩塌）；
-   - `overlong_buffer` 对长度 $L \in (L_{\max} - L_{\text{buf}},\, L_{\max}]$ 的回复施加线性软惩罚 $r_{\text{len}}(L) = -\alpha \cdot \frac{L - (L_{\max} - L_{\text{buf}})}{L_{\text{buf}}}$，取代“差 1 个 token 被硬截断就直接判 -1”的剧烈噪声，稳定长思考链收尾学习。
+   - `filter_groups` 在组内奖励标准差 $`\sigma_g = 0`$（全对或全错）时直接剔除该组并继续采样回填，避免有效 Batch Size 随着训练后期准确率升高而急剧萎缩（比如 70% 的题全对，实际参与梯度的有效样本暴跌至 30%，等效学习率与信噪比崩塌）；
+   - `overlong_buffer` 对长度 $`L \in (L_{\max} - L_{\text{buf}},\, L_{\max}]`$ 的回复施加线性软惩罚 $`r_{\text{len}}(L) = -\alpha \cdot \frac{L - (L_{\max} - L_{\text{buf}})}{L_{\text{buf}}}`$，取代“差 1 个 token 被硬截断就直接判 -1”的剧烈噪声，稳定长思考链收尾学习。
 
 ---
 
 ### 4.4 热路径三：`seqlen_balancing.py`（Karmarkar-Karp LDM 序列均衡与动态微批打包）
 
-RLVR 长思考链训练中，同一批 512 条轨迹的长度分布可能从 120 token 跨到 32,768 token（跨度近 300 倍）。若直接按顺序切成 8 份发给 8 个 DP Rank，哪怕只是某一张卡碰巧分到 4 条 24K 轨迹而其他卡均值为 4K，根据 FlashAttention 的 $O(S^2)$ 复杂度与 FSDP 每步全局同步屏障，其余 7 张卡就会傻等那 1 张最慢的卡，集群有效吞吐瞬间腰斩！
+RLVR 长思考链训练中，同一批 512 条轨迹的长度分布可能从 120 token 跨到 32,768 token（跨度近 300 倍）。若直接按顺序切成 8 份发给 8 个 DP Rank，哪怕只是某一张卡碰巧分到 4 条 24K 轨迹而其他卡均值为 4K，根据 FlashAttention 的 $`O(S^2)`$ 复杂度与 FSDP 每步全局同步屏障，其余 7 张卡就会傻等那 1 张最慢的卡，集群有效吞吐瞬间腰斩！
 
 `verl/utils/seqlen_balancing.py` 做了两件极漂亮的事：
 1. **非线性计算量建模（`calculate_workload`）**：
-   并不天真地按线性 token 数均衡，而是结合 7B 模型校准出的 Transformer 层 FLOPs 比例，将每条序列长度 $s$ 映射为二次工作量：
-   $$W(s) = 24576 \cdot s + s^2$$
-   当 $s = 1024$ 时线性项占主导；当 $s = 24576$ 时二次注意力项与线性项各占一半；当 $s = 32768$ 时注意力项超过线性项。这让负载均衡器真正按**真实 GPU 计算时间**而非单纯按 token 个数切分。
+   并不天真地按线性 token 数均衡，而是结合 7B 模型校准出的 Transformer 层 FLOPs 比例，将每条序列长度 $`s`$ 映射为二次工作量：
+
+```math
+W(s) = 24576 \cdot s + s^2
+```
+
+   当 $`s = 1024`$ 时线性项占主导；当 $`s = 24576`$ 时二次注意力项与线性项各占一半；当 $`s = 32768`$ 时注意力项超过线性项。这让负载均衡器真正按**真实 GPU 计算时间**而非单纯按 token 个数切分。
 2. **多路 Karmarkar-Karp 最大差分法（LDM，`karmarkar_karp`）**：
-   - 相比简单的贪心最长作业优先（LPT），Karmarkar-Karp 维护一个最大堆，堆中每个元素是一个已按桶内总和升序排好序的 $k$-元组分区状态（优先级为该状态内 `max_sum - min_sum` 的跨度）；
-   - 初始时每条样本构成一个仅含 1 个非空桶的 $k$-元组；
-   - 每次从堆中弹出跨度最大的两个状态 $A$ 与 $B$，将 $A$ 中**最重**的桶与 $B$ 中**最轻**的桶配对合并（次重配次轻……以此类推），重排后重新压回堆中，直到只剩 1 个全局状态；
-   - 当 `equal_size=True`（用于 `RayPPOTrainer._balance_batch` 跨 DP Rank 分配，必须保证每个 Rank 分到完全相同条数的样本以满足 `DataProto.chunk`）时，算法以批大小为 $k$ 的整块自大到小逐轮合并，既严格保证每个桶元素个数相等，又将桶间最大计算量差值压到极低水平；
-   - 当 `equal_size=False`（用于 `DataParallelPPOActor` 内部 `rearrange_micro_batches`，在 `use_remove_padding=True` 下每个 Micro-Batch 只要总 token 数不超过 `max_token_len` 即可，不要求样本条数相等）时，先确定最少批次数 $k = \lceil \sum s_i / \text{max\_token\_len} \rceil$ 再执行 LDM 划分，把单卡 Micro-Batch 填充率拉到 95%+。
+   - 相比简单的贪心最长作业优先（LPT），Karmarkar-Karp 维护一个最大堆，堆中每个元素是一个已按桶内总和升序排好序的 $`k`$-元组分区状态（优先级为该状态内 `max_sum - min_sum` 的跨度）；
+   - 初始时每条样本构成一个仅含 1 个非空桶的 $`k`$-元组；
+   - 每次从堆中弹出跨度最大的两个状态 $`A`$ 与 $`B`$，将 $`A`$ 中**最重**的桶与 $`B`$ 中**最轻**的桶配对合并（次重配次轻……以此类推），重排后重新压回堆中，直到只剩 1 个全局状态；
+   - 当 `equal_size=True`（用于 `RayPPOTrainer._balance_batch` 跨 DP Rank 分配，必须保证每个 Rank 分到完全相同条数的样本以满足 `DataProto.chunk`）时，算法以批大小为 $`k`$ 的整块自大到小逐轮合并，既严格保证每个桶元素个数相等，又将桶间最大计算量差值压到极低水平；
+   - 当 `equal_size=False`（用于 `DataParallelPPOActor` 内部 `rearrange_micro_batches`，在 `use_remove_padding=True` 下每个 Micro-Batch 只要总 token 数不超过 `max_token_len` 即可，不要求样本条数相等）时，先确定最少批次数 $`k = \lceil \sum s_i / \text{max\_token\_len} \rceil`$ 再执行 LDM 划分，把单卡 Micro-Batch 填充率拉到 95%+。
 
 #### 4.5 最小可运行等价验真 #2：`DataProto` + `karmarkar_karp` 序列均衡 + GRPO/DAPO 完整算法内核
 
@@ -1268,63 +1292,87 @@ if __name__ == "__main__":
 以下 5 组公式可在白板面试中直接手算，用来校验任何集群配置是否合理或即将 OOM：
 
 #### 1. 训练阶段单卡峰值显存（FSDP2 + 混合精度 BF16/FP32）
-设模型参数量为 $P$，FSDP2 分片域大小为 $N_{\text{FSDP}}$，优化器 CPU Offload 开关为 $\alpha_{\text{opt}} \in \{0, 1\}$（开启为 1，关闭为 0）：
-- 参数 BF16 分片：$2P / N_{\text{FSDP}}$；
-- 梯度 BF16/FP32 分片：约 $2P / N_{\text{FSDP}}$（或 FP32 归约 $4P / N_{\text{FSDP}}$）；
-- FP32 AdamW 主权重 + 一阶/二阶动量：$12P / N_{\text{FSDP}}$（权重 4B + $m$ 4B + $v$ 4B）；
+设模型参数量为 $`P`$，FSDP2 分片域大小为 $`N_{\text{FSDP}}`$，优化器 CPU Offload 开关为 $`\alpha_{\text{opt}} \in \{0, 1\}`$（开启为 1，关闭为 0）：
+- 参数 BF16 分片：$`2P / N_{\text{FSDP}}`$；
+- 梯度 BF16/FP32 分片：约 $`2P / N_{\text{FSDP}}`$（或 FP32 归约 $`4P / N_{\text{FSDP}}`$）；
+- FP32 AdamW 主权重 + 一阶/二阶动量：$`12P / N_{\text{FSDP}}`$（权重 4B + $`m`$ 4B + $`v`$ 4B）；
 - 当前层 Unshard 临时权重与激活重计算（Activation Checkpointing）残留：
 
-$$M_{\text{train}} = \frac{(2 + 2 + 12\,(1 - \alpha_{\text{opt}}))\,P}{N_{\text{FSDP}}} + M_{\text{unshard\_layer}} + M_{\text{act}}(b_{\text{micro}}, S, L, H) + M_{\text{ctx}}$$
+```math
+M_{\text{train}} = \frac{(2 + 2 + 12\,(1 - \alpha_{\text{opt}}))\,P}{N_{\text{FSDP}}} + M_{\text{unshard\_layer}} + M_{\text{act}}(b_{\text{micro}}, S, L, H) + M_{\text{ctx}}
+```
 
-其中 $M_{\text{ctx}} \approx 1.5\text{–}2.5\text{ GB}$ 为 CUDA Context 与通信缓冲区底噪。当采用 Critic-free 的 GRPO/DAPO 且关闭 Ref 常驻（或将 Ref Offload 到 CPU，仅在 `compute_ref_log_prob` 短暂按层拉回）时，整卡训练期只需容纳 Actor 一份动态状态。
+
+其中 $`M_{\text{ctx}} \approx 1.5\text{–}2.5\text{ GB}`$ 为 CUDA Context 与通信缓冲区底噪。当采用 Critic-free 的 GRPO/DAPO 且关闭 Ref 常驻（或将 Ref Offload 到 CPU，仅在 `compute_ref_log_prob` 短暂按层拉回）时，整卡训练期只需容纳 Actor 一份动态状态。
 
 #### 2. 权重重分片窗口瞬时峰值显存（Naive 全量 vs `layered_summon`）
-从训练切入 Rollout 的瞬间是最危险的 OOM 高发期。设总层数为 $L$，推理张量并行度为 $\text{TP}_g$：
+从训练切入 Rollout 的瞬间是最危险的 OOM 高发期。设总层数为 $`L`$，推理张量并行度为 $`\text{TP}_g`$：
 
-$$M_{\text{reshard}}^{\text{naive}} = \frac{2P}{N_{\text{FSDP}}} + 2P + \frac{2P}{\text{TP}_g}$$
+```math
+M_{\text{reshard}}^{\text{naive}} = \frac{2P}{N_{\text{FSDP}}} + 2P + \frac{2P}{\text{TP}_g}
+```
 
-$$M_{\text{reshard}}^{\text{layered}} = \frac{2P}{N_{\text{FSDP}}} + \frac{2P}{L} + \frac{2P}{\text{TP}_g}$$
 
-以 **Llama-3.1-70B**（$P = 70\times 10^9$，$L = 80$，$N_{\text{FSDP}} = 64$，$\text{TP}_g = 4$）为例：
-- Naive 全量 Gather 瞬间需要 $2.19 + 140 + 35 = 177.2\text{ GB} \gg 80\text{ GB}$，**必爆 OOM**！
-- 开启 `layered_summon` 后，瞬间峰值骤降至 $2.19 + 1.75 + 35 = 38.94\text{ GB}$，在 80GB H100 上游刃有余！
+```math
+M_{\text{reshard}}^{\text{layered}} = \frac{2P}{N_{\text{FSDP}}} + \frac{2P}{L} + \frac{2P}{\text{TP}_g}
+```
+
+
+以 **Llama-3.1-70B**（$`P = 70\times 10^9`$，$`L = 80`$，$`N_{\text{FSDP}} = 64`$，$`\text{TP}_g = 4`$）为例：
+- Naive 全量 Gather 瞬间需要 $`2.19 + 140 + 35 = 177.2\text{ GB} \gg 80\text{ GB}`$，**必爆 OOM**！
+- 开启 `layered_summon` 后，瞬间峰值骤降至 $`2.19 + 1.75 + 35 = 38.94\text{ GB}`$，在 80GB H100 上游刃有余！
 
 #### 3. Rollout 阶段单卡可用 KV Cache Token 容量（GQA 模型）
-FSDP 卸载并 `empty_cache()` 之后，设单卡物理显存为 $M_{\text{GPU}}$，vLLM 利用率系数为 $\rho_{\text{util}}$，注意力层数 $L$、KV 头数 $n_{\text{kv}}$、头维度 $d_h$、KV 精度字节数 $b_{\text{kv}}$（BF16 取 2，FP8 KV 取 1）：
+FSDP 卸载并 `empty_cache()` 之后，设单卡物理显存为 $`M_{\text{GPU}}`$，vLLM 利用率系数为 $`\rho_{\text{util}}`$，注意力层数 $`L`$、KV 头数 $`n_{\text{kv}}`$、头维度 $`d_h`$、KV 精度字节数 $`b_{\text{kv}}`$（BF16 取 2，FP8 KV 取 1）：
 
-$$M_{\text{KV\_avail}} = \rho_{\text{util}} \cdot M_{\text{GPU}} - \frac{2P}{\text{TP}_g} - M_{\text{vllm\_act}}$$
+```math
+M_{\text{KV\_avail}} = \rho_{\text{util}} \cdot M_{\text{GPU}} - \frac{2P}{\text{TP}_g} - M_{\text{vllm\_act}}
+```
 
-$$N_{\text{KV\_tokens}} = \frac{M_{\text{KV\_avail}}}{2 \cdot L \cdot (n_{\text{kv}} / \text{TP}_g) \cdot d_h \cdot b_{\text{kv}}}$$
+
+```math
+N_{\text{KV\_tokens}} = \frac{M_{\text{KV\_avail}}}{2 \cdot L \cdot (n_{\text{kv}} / \text{TP}_g) \cdot d_h \cdot b_{\text{kv}}}
+```
+
 
 该公式直接决定单卡能同时并发跑多少条 16K/32K 长思考链而不触发 vLLM Preemption（换出重算）。
 
 #### 4. 权重重分片通信延迟（FSDP 全局 AllGather vs 3D-HybridEngine 节点内微 DP）
-设有效集合通信带宽为 $B_{\text{net}}$（单机 NVLink 4.0 实测约 350–450 GB/s；跨机 400Gbps IB/RoCE 单卡约 40–45 GB/s）：
+设有效集合通信带宽为 $`B_{\text{net}}`$（单机 NVLink 4.0 实测约 350–450 GB/s；跨机 400Gbps IB/RoCE 单卡约 40–45 GB/s）：
 
-$$T_{\text{reshard}}^{\text{FSDP}} \approx \frac{2P \cdot (1 - 1/N_{\text{FSDP}})}{B_{\text{net}}}, \qquad T_{\text{reshard}}^{\text{3D-Hybrid}} \approx \frac{2P \cdot \left(\frac{1}{\text{TP}_g} - \frac{1}{\text{TP}_t \cdot \text{PP}_t}\right)}{B_{\text{NVLink}}}$$
+```math
+T_{\text{reshard}}^{\text{FSDP}} \approx \frac{2P \cdot (1 - 1/N_{\text{FSDP}})}{B_{\text{net}}}, \qquad T_{\text{reshard}}^{\text{3D-Hybrid}} \approx \frac{2P \cdot \left(\frac{1}{\text{TP}_g} - \frac{1}{\text{TP}_t \cdot \text{PP}_t}\right)}{B_{\text{NVLink}}}
+```
 
-可见：当 $P = 70\text{B}$ 跨 8 节点运行时，FSDP 全局跨机同步需搬运近 140 GB，耗时约 **3.1–3.8 秒**；而 Megatron 3D-HybridEngine（设 $\text{TP}_t=4, \text{PP}_t=2, \text{TP}_g=4$，全部落在单机 8 卡内）仅走 NVLink 搬运 35 GB，耗时约 **0.20–0.30 秒**！但在长 CoT RLVR（单步 Rollout 耗时 120–300 秒）中，FSDP2 的 3 秒同步占比其实仅 1%–2.5%，这就是为什么 2025–2026 年多数 7B–70B 团队优先选更易维护的 FSDP2 + `layered_summon`，而超大 MoE（如 DeepSeek-V3 671B / Qwen3-235B）才强制切 Megatron 3D-HybridEngine + EP。
+
+可见：当 $`P = 70\text{B}`$ 跨 8 节点运行时，FSDP 全局跨机同步需搬运近 140 GB，耗时约 **3.1–3.8 秒**；而 Megatron 3D-HybridEngine（设 $`\text{TP}_t=4, \text{PP}_t=2, \text{TP}_g=4`$，全部落在单机 8 卡内）仅走 NVLink 搬运 35 GB，耗时约 **0.20–0.30 秒**！但在长 CoT RLVR（单步 Rollout 耗时 120–300 秒）中，FSDP2 的 3 秒同步占比其实仅 1%–2.5%，这就是为什么 2025–2026 年多数 7B–70B 团队优先选更易维护的 FSDP2 + `layered_summon`，而超大 MoE（如 DeepSeek-V3 671B / Qwen3-235B）才强制切 Megatron 3D-HybridEngine + EP。
 
 #### 5. RLVR 单步端到端墙钟时间与长尾气泡率
-设批次总生成长度为 $S_i$，集群共 $M = N_{\text{GPU}} / \text{TP}_g$ 个推理实例，步长分解为：
+设批次总生成长度为 $`S_i`$，集群共 $`M = N_{\text{GPU}} / \text{TP}_g`$ 个推理实例，步长分解为：
 
-$$T_{\text{step}} = T_{\text{reshard}} + \max_{m=1..M} T_{\text{rollout}}^{(m)} + \max\!\left(0,\, T_{\text{verifier}} - T_{\text{logprob}}\right) + T_{\text{logprob}} + T_{\text{update}}$$
+```math
+T_{\text{step}} = T_{\text{reshard}} + \max_{m=1..M} T_{\text{rollout}}^{(m)} + \max\!\left(0,\, T_{\text{verifier}} - T_{\text{logprob}}\right) + T_{\text{logprob}} + T_{\text{update}}
+```
+
 
 定义 **Rollout 长尾气泡率**：
 
-$$\eta_{\text{bubble}} = 1 - \frac{\frac{1}{M}\sum_{m=1}^{M} T_{\text{rollout}}^{(m)}}{\max_{m=1..M} T_{\text{rollout}}^{(m)}}$$
+```math
+\eta_{\text{bubble}} = 1 - \frac{\frac{1}{M}\sum_{m=1}^{M} T_{\text{rollout}}^{(m)}}{\max_{m=1..M} T_{\text{rollout}}^{(m)}}
+```
 
-线上未治理的同步 RLVR 集群中，$\eta_{\text{bubble}}$ 常高达 **35%–55%**，是整个后训练算力浪费的最大黑洞。
+
+线上未治理的同步 RLVR 集群中，$`\eta_{\text{bubble}}`$ 常高达 **35%–55%**，是整个后训练算力浪费的最大黑洞。
 
 ### 5.2 三档典型硬件定量核算账本
 
 | 核算指标 | 消费级单卡调试基线（RTX 5070 Ti 16GB） | 中规模单机节点（8×H100 80GB NVLink） | 大规模千卡/多机集群基线（64×H100 80GB，8 机 IB） |
 | :--- | :--- | :--- | :--- |
-| **典型模型与算法** | Qwen2.5-1.5B 全参 / 3B LoRA GRPO（$G=8, S=4096$） | Qwen2.5-14B DAPO（$G=16, S=16384$） | Llama-3.1-70B / Qwen2.5-32B DAPO（$G=16, S=32768$） |
+| **典型模型与算法** | Qwen2.5-1.5B 全参 / 3B LoRA GRPO（$`G=8, S=4096`$） | Qwen2.5-14B DAPO（$`G=16, S=16384`$） | Llama-3.1-70B / Qwen2.5-32B DAPO（$`G=16, S=32768`$） |
 | **训推并行配置** | FSDP2 DP=1，vLLM TP=1；双 Offload 全开 | FSDP2 DP=8，vLLM TP=2（4 实例），Ulysses SP=2 | FSDP2 DP=64（或 Megatron PP2·TP4·DP8），vLLM TP=4（16 实例），Ulysses SP=4 |
-| **训练期稳态显存 / 卡** | 1.5B 参数 3.0 GB + 梯度 3.0 GB（Opt 在 CPU）+ 激活 4.2 GB ≈ **11.8 GB** | 14B 分片：权重+梯度+Opt 共 $16 \times 14 / 8 = 28$ GB + 激活 24 GB + 底噪 3 GB ≈ **55 GB** | 70B FSDP64：权重+梯度+Opt 共 $16 \times 70 / 64 = 17.5$ GB + 32K 激活 34 GB + 底噪 4 GB ≈ **55.5 GB** |
+| **训练期稳态显存 / 卡** | 1.5B 参数 3.0 GB + 梯度 3.0 GB（Opt 在 CPU）+ 激活 4.2 GB ≈ **11.8 GB** | 14B 分片：权重+梯度+Opt 共 $`16 \times 14 / 8 = 28`$ GB + 激活 24 GB + 底噪 3 GB ≈ **55 GB** | 70B FSDP64：权重+梯度+Opt 共 $`16 \times 70 / 64 = 17.5`$ GB + 32K 激活 34 GB + 底噪 4 GB ≈ **55.5 GB** |
 | **权重重分片瞬时峰值 / 卡** | 1.5B `layered_summon`：3.0 + 0.1 + 3.0 ≈ **6.1 GB**（安全） | `layered_summon`：3.5 + 0.6 + 14.0 ≈ **18.1 GB**（Naive 为 45.5 GB） | 70B `layered_summon`：2.2 + 1.75 + 35.0 ≈ **39.0 GB**（Naive 177 GB 必 OOM） |
-| **Rollout 期单卡 KV 容量** | $\rho=0.55 \Rightarrow 8.8 - 3.0 - 1.0 = 4.8\text{ GB}$；约 **170k tokens**（同时并发 ~40 条 4K） | $\rho=0.70 \Rightarrow 56 - 14 - 4 = 38\text{ GB}$；约 **390k tokens/GPU**（单实例 780k tokens） | $\rho=0.75 \Rightarrow 60 - 35 - 4 = 21\text{ GB}$；70B GQA8 下约 **268k tokens/GPU**（单实例 1.07M tokens，稳跑 32 条 32K CoT） |
+| **Rollout 期单卡 KV 容量** | $`\rho=0.55 \Rightarrow 8.8 - 3.0 - 1.0 = 4.8\text{ GB}`$；约 **170k tokens**（同时并发 ~40 条 4K） | $`\rho=0.70 \Rightarrow 56 - 14 - 4 = 38\text{ GB}`$；约 **390k tokens/GPU**（单实例 780k tokens） | $`\rho=0.75 \Rightarrow 60 - 35 - 4 = 21\text{ GB}`$；70B GQA8 下约 **268k tokens/GPU**（单实例 1.07M tokens，稳跑 32 条 32K CoT） |
 | **单步权重同步耗时** | ~0.08 s（PCIe / 同卡拷贝） | ~0.18 s（NVLink 4.0） | FSDP2 跨机 ~3.2 s / Megatron 3D-HybridEngine 节点内 ~0.28 s |
 | **单步墙钟时间拆解** | Rollout 18s (72%) + LogProb 2.5s + Update 4.5s ≈ **25 s/step** | Rollout 68s (68%) + Reshard 0.2s + LogProb 11s + Update 20s ≈ **99 s/step** | Rollout 195s (71%，含动态采样回填) + Reshard 3.2s + LogProb 24s + Update 52s ≈ **274 s/step** |
 
@@ -1347,7 +1395,7 @@ $$\eta_{\text{bubble}} = 1 - \frac{\frac{1}{M}\sum_{m=1}^{M} T_{\text{rollout}}^
 #### P0 故障 2：RLVR 训练中后期 Reward 骤降、KL 爆炸与 Entropy Collapse
 - **线上现象**：Qwen2.5-32B 跑数学 RLVR，前 120 步 AIME 验证准确率稳步从 26% 升至 41%，第 150 步后突然出现 `actor/entropy` 暴跌至 `< 0.03`、`actor/ppo_kl` 飙升突破 `0.08`、`actor/pg_clipfrac` 超过 `0.40`，紧接着输出开始机械复读乱码，Reward 断崖式跌回 10% 以下。
 - **源码级根因（三重典型陷阱）**：
-  1. **训推 logprob 精度漂移（Train-Inference Mismatch）**：Rollout 侧开启了 FP8 KV/权重量化或 FlashInfer 采样，且部分自定义改造直接复用 vLLM 返回的 `rollout_log_probs` 作为 `old_log_probs`，而未由 Actor 端重新跑一遍 `compute_log_prob()`；即使重算了，若 `load_weights` 漏同步了 `lm_head`（尤其是 `tie_word_embeddings=True` 时只同步了 `embed_tokens` 没触发共享指针更新）或 RoPE 缩放参数不一致，会导致实际采样分布 $\pi_{\text{rollout}}$ 与更新基准 $\pi_{\text{old}}$ 出现系统性偏移，重要度采样比 $r_t$ 失真；
+  1. **训推 logprob 精度漂移（Train-Inference Mismatch）**：Rollout 侧开启了 FP8 KV/权重量化或 FlashInfer 采样，且部分自定义改造直接复用 vLLM 返回的 `rollout_log_probs` 作为 `old_log_probs`，而未由 Actor 端重新跑一遍 `compute_log_prob()`；即使重算了，若 `load_weights` 漏同步了 `lm_head`（尤其是 `tie_word_embeddings=True` 时只同步了 `embed_tokens` 没触发共享指针更新）或 RoPE 缩放参数不一致，会导致实际采样分布 $`\pi_{\text{rollout}}`$ 与更新基准 $`\pi_{\text{old}}`$ 出现系统性偏移，重要度采样比 $`r_t`$ 失真；
   2. **原生 GRPO 对称裁剪窒息探索**：`clip_ratio=0.2` 截死低概率正向反思 token 的梯度，只放大高频模板词，熵迅速归零；
   3. **长尾截断样本噪声反噬**：未开 `overlong_buffer` 时，推理到 16K 刚好差两行写完 `\boxed{}` 的高质量推理链被硬截断判为 `0` 分（组内变成负优势），配合 `seq-mean-token-mean` 的长度畸变，梯度开始惩罚“深度思考”本身。
 - **核心监控指标**：
@@ -1355,7 +1403,7 @@ $$\eta_{\text{bubble}} = 1 - \frac{\frac{1}{M}\sum_{m=1}^{M} T_{\text{rollout}}^
   - `actor/ppo_kl` 与 `actor/pg_clipfrac`（单步 `clipfrac > 0.25` 表明策略步长过大或训推错位）；
   - **黄金探针指标**：在线抽样计算 `abs(rollout_log_probs - actor_old_log_probs).mean()` 与 `max()`，正常 BF16 对齐下均值应 `< 0.01`，若 `> 0.05` 必有权重同步或算子内核错配！
 - **止血与根治方案**：
-  1. 校验 `FSDPVLLMShardingManager.update_params()` 后 `load_weights` 的已加载参数集合，确保 `embed_tokens` / `lm_head` 在 `tie_word_embeddings` 模式下双向同步，且强制通过 Actor 端 `compute_log_prob` 计算基准 `old_log_probs`；若因 FP8 Rollout 存在固有偏移，引入 **Truncated Importance Sampling（TIS）** 用 $\min(\pi_{\text{actor}}/\pi_{\text{rollout}}, C)$ 校正梯度权重；
+  1. 校验 `FSDPVLLMShardingManager.update_params()` 后 `load_weights` 的已加载参数集合，确保 `embed_tokens` / `lm_head` 在 `tie_word_embeddings` 模式下双向同步，且强制通过 Actor 端 `compute_log_prob` 计算基准 `old_log_probs`；若因 FP8 Rollout 存在固有偏移，引入 **Truncated Importance Sampling（TIS）** 用 $`\min(\pi_{\text{actor}}/\pi_{\text{rollout}}, C)`$ 校正梯度权重；
   2. 切换 DAPO 稳定配方：`clip_ratio_low=0.2`、`clip_ratio_high=0.28`、`loss_agg_mode="token-mean"`、`algorithm.filter_groups.enable=True`、关闭强 KL 或采用极小系数 `low_var_kl`（如 `1e-3`）+ `overlong_buffer` 软长度塑形。
 
 #### P0 故障 3：64 卡 32K Long-CoT 训练吞吐暴跌 60% 并触发 NCCL Watchdog 1800s 死锁
@@ -1388,9 +1436,9 @@ $$\eta_{\text{bubble}} = 1 - \frac{\frac{1}{M}\sum_{m=1}^{M} T_{\text{rollout}}^
   - **Q2：1024 卡下，Driver 每次 `DataProto.concat` 和 `chunk` 难道不会把主节点网卡和内存打爆？源码怎么优化的？**
     - **答**：这是高频真问题！如果每个 Step 都在 Driver 拉回全量 `log_probs`（例如 1024 卡、总批 4096、长度 32K、词表相关中间张量）或原始激活，Driver 确实会瞬间 OOM。veRL 靠三层设计压住控制面压力：第一，**只传极薄的标量/索引级张量**——`DataProto` 跨 Worker 传递的只是 `input_ids`（int64/int32）和单维 `old_log_probs`（已按选定 token 做好 gather，而非整个 `[B, S, V]` logits！），4096 条 16K 序列的总量仅 ~1 GB；第二，引入 **`DataProtoFuture`（`blocking=False`）**，让 `RayWorkerGroup` 直接把 Ray `ObjectRef` 列表交给下一跳，数据留在集群分布式 Plasma Object Store 中由节点间点对点拉取，不经过 Driver 内存；第三，在超大规模（512–2048 卡）与异步场景，配合 `verl` 的分布式 TransferQueue / `AgentLoop` 直接绕开单点汇聚。
   - **Q3：什么时候该用 veRL 默认的 Colocate（同卡分时 HybridEngine），什么时候必须切成 Disaggregate（训推分离）？给出定量判据。**
-    - **答**：取决于**权重切换开销 + Rollout 长尾气泡率 $\eta_{\text{bubble}}$** 与 **分离集群配比失衡损失** 的博弈。
-      - 在同步 On-Policy RLVR 中，若单步 Rollout 较均匀（$\eta_{\text{bubble}} < 20\%$）且 3D-HybridEngine 权重同步耗时占比 $< 5\%$，**Colocate 永远严格优于 Disaggregate**，因为全部 GPU 在 Rollout 期 100% 算推理、在训练期 100% 算反传，不存在“固定切 70% 卡推理、30% 卡训练，一旦序列长度随训练动态增长，其中一半集群必然空等”的静态配比死结；
-      - 一旦进入**超长尾多轮 Agentic RL**（比如 SWE-bench 容器测试单条跑 15 分钟，$\eta_{\text{bubble}} > 45\%$）或**允许 1-step Off-Policy 异步流水线**时，Disaggregate（独立推理池持续吐轨迹进 Replay Buffer，训练池满载消费并异步周期性 Broadcast 权重）才能彻底把长尾气泡隐藏掉，但代价是必须承受 1–2 step 的策略陈旧度（Staleness）与额外的跨机 NCCL 权重推送带宽。
+    - **答**：取决于**权重切换开销 + Rollout 长尾气泡率 $`\eta_{\text{bubble}}`$** 与 **分离集群配比失衡损失** 的博弈。
+      - 在同步 On-Policy RLVR 中，若单步 Rollout 较均匀（$`\eta_{\text{bubble}} < 20\%`$）且 3D-HybridEngine 权重同步耗时占比 $`< 5\%`$，**Colocate 永远严格优于 Disaggregate**，因为全部 GPU 在 Rollout 期 100% 算推理、在训练期 100% 算反传，不存在“固定切 70% 卡推理、30% 卡训练，一旦序列长度随训练动态增长，其中一半集群必然空等”的静态配比死结；
+      - 一旦进入**超长尾多轮 Agentic RL**（比如 SWE-bench 容器测试单条跑 15 分钟，$`\eta_{\text{bubble}} > 45\%`$）或**允许 1-step Off-Policy 异步流水线**时，Disaggregate（独立推理池持续吐轨迹进 Replay Buffer，训练池满载消费并异步周期性 Broadcast 权重）才能彻底把长尾气泡隐藏掉，但代价是必须承受 1–2 step 的策略陈旧度（Staleness）与额外的跨机 NCCL 权重推送带宽。
 - **高频踩坑红线**：把 `DataProto` 说成会跨网络传递 `[B, S, Vocab]` 的全量 Logits；或者绝对化宣称“Colocate 永远比 Disaggregate 快”而忽略长尾异步场景。
 
 ---
@@ -1409,7 +1457,7 @@ $$\eta_{\text{bubble}} = 1 - \frac{\frac{1}{M}\sum_{m=1}^{M} T_{\text{rollout}}^
   - **Q2：开启 `layered_summon=True` 后，会不会因为频繁小消息 AllGather 把权重同步拖慢 10 倍？工程上怎么权衡？**
     - **答**：不会拖慢 10 倍，通常只增加 10%–25% 通信延迟。原因是 70B 模型的单层 `TransformerBlock` 权重本身就高达 **~1.75 GB**（Q/K/V/O + Gate/Up/Down 7 个大矩阵），远大于 NCCL 带宽饱和阈值（约 16–64 MB），单层 AllGather 已经能吃满 85%+ 的 NVLink/IB 带宽！真正会拖慢通信的是“逐 Parameter（每个 Tensor 单独）做同步”而非“逐 Layer（整层打包聚合）做同步”。对于 7B 以下且 80GB 显存充裕的场景，可以关闭 `layered_summon` 换取极致延迟；对于 32B/70B+，必须开启 `layered_summon` 用不到 0.5 秒的增量换取节省 100+ GB 瞬时显存的硬生存空间。
   - **Q3：SPMD 模式下 `vLLM_TP=4` 时，`preprocess_data` 和 `postprocess_data` 到底干了什么？如果不做会出什么现象？**
-    - **答**：`RayWorkerGroup` 按 DP 总卡数把 Prompt 切给所有卡，因此同一 TP 组内的 4 张卡最初各自拿到不同的 $1/4$ Prompt 切片。`FSDPVLLMShardingManager.preprocess_data` 必须在当前 `tp_group` 内做 `all_gather_data_proto`，把 4 份切片拼成同一份输入喂给 4 张卡，同时**把 4 张卡的推理 RNG 种子同步成一致状态**（防止 `top_p`/`temperature` 采样时 4 张卡各自抽到不同的 token ID，导致下一解码步各卡输入 token 分裂，产出彻底乱码！）。推理完成后，`postprocess_data` 按各自 `tp_rank` 把完整输出再切回对应的 $1/4$，否则 `RayWorkerGroup` 聚合时会把同一批回复重复收集 4 遍，直接炸毁 GRPO 分组计数与显存。
+    - **答**：`RayWorkerGroup` 按 DP 总卡数把 Prompt 切给所有卡，因此同一 TP 组内的 4 张卡最初各自拿到不同的 $`1/4`$ Prompt 切片。`FSDPVLLMShardingManager.preprocess_data` 必须在当前 `tp_group` 内做 `all_gather_data_proto`，把 4 份切片拼成同一份输入喂给 4 张卡，同时**把 4 张卡的推理 RNG 种子同步成一致状态**（防止 `top_p`/`temperature` 采样时 4 张卡各自抽到不同的 token ID，导致下一解码步各卡输入 token 分裂，产出彻底乱码！）。推理完成后，`postprocess_data` 按各自 `tp_rank` 把完整输出再切回对应的 $`1/4`$，否则 `RayWorkerGroup` 聚合时会把同一批回复重复收集 4 遍，直接炸毁 GRPO 分组计数与显存。
 - **高频踩坑红线**：答不出 `preprocess_data` 组内 AllGather 与 RNG 同步的必要性；或者误以为 `sleep()` 是调用了 `torch.cuda.empty_cache()` 就能释放 CUDA Graph 绑定的显存。
 
 ---
@@ -1421,12 +1469,12 @@ $$\eta_{\text{bubble}} = 1 - \frac{\frac{1}{M}\sum_{m=1}^{M} T_{\text{rollout}}^
 - **深层考察点**：策略梯度方差与偏差分析、Entropy Collapse 动力学、长度偏差的精确数学拆解、KL 估计器性质。
 - **三连递进追问与 Staff 级满分回答**：
   - **Q1：为什么单纯调大 `clip_ratio`（比如把对称裁剪改成 `0.3`）不能替代 DAPO 的非对称 Clip-Higher（`low=0.2, high=0.28`）？**
-    - **答**：因为上下界控制着完全相反的动力学！下界 `1 - clip_ratio_low` 约束的是**负优势 token 的概率下降幅度**（或正优势 token 反向退化），如果把 `clip_ratio_low` 也盲目放宽到 `0.3`–`0.4`，在单步多 mini-batch 更新时，错误样本中的常见语法/逻辑连接词会被过度压低概率，直接引发模型语言能力退化与策略崩盘（KL 暴涨）；而上界 `1 + clip_ratio_high` 专门约束**正优势 token 的概率抬升上限**，由于高概率词（$p=0.95$）无论上界多大最多只能升到 $1.0$（$r \le 1.05$），真正受益于放宽上界到 `1.28` 的**只有低概率探索性推理 token**（如自我纠错词），从而在不牺牲下界稳定性的前提下精准保护策略熵。
+    - **答**：因为上下界控制着完全相反的动力学！下界 `1 - clip_ratio_low` 约束的是**负优势 token 的概率下降幅度**（或正优势 token 反向退化），如果把 `clip_ratio_low` 也盲目放宽到 `0.3`–`0.4`，在单步多 mini-batch 更新时，错误样本中的常见语法/逻辑连接词会被过度压低概率，直接引发模型语言能力退化与策略崩盘（KL 暴涨）；而上界 `1 + clip_ratio_high` 专门约束**正优势 token 的概率抬升上限**，由于高概率词（$`p=0.95`$）无论上界多大最多只能升到 $`1.0`$（$`r \le 1.05`$），真正受益于放宽上界到 `1.28` 的**只有低概率探索性推理 token**（如自我纠错词），从而在不牺牲下界稳定性的前提下精准保护策略熵。
   - **Q2：解释 `agg_loss` 中 `token-mean`、原生 GRPO 的 `seq-mean-token-mean` 和 Dr.GRPO 的 `seq-mean-token-sum-norm` 三者的梯度权重差异。**
-    - **答**：对第 $i$ 条长度为 $|o_i|$ 的回复中的第 $t$ 个 token，三种口径赋予该 token 的梯度权重分别为：
-      1. `seq-mean-token-mean`：权重 $\propto \frac{1}{B \cdot |o_i|}$，长序列单 token 权重被稀释 $|o_i|$ 倍，造成“错得越长罚得越轻，对得越短奖得越重”，诱发长度失控；
-      2. `token-mean`（DAPO）：权重 $\propto \frac{1}{\sum_j |o_j|}$，批内所有有效 token 绝对等权，根治长错回复惩罚稀释，但对短正确回复的总梯度贡献略小于长正确回复；
-      3. `seq-mean-token-sum-norm`（Dr.GRPO）：除以固定常量 `max_response_length` 而非实际长度 $|o_i|$，每个 token 权重恒为 $\frac{1}{B \cdot L_{\max}}$，完全消除分母依赖当前样本长度带来的梯度偏置（Unbiased Policy Gradient），但梯度幅值会随平均回复长度波动，通常需要搭配自适应学习率或 grad clip 调参。
+    - **答**：对第 $`i`$ 条长度为 $`|o_i|`$ 的回复中的第 $`t`$ 个 token，三种口径赋予该 token 的梯度权重分别为：
+      1. `seq-mean-token-mean`：权重 $`\propto \frac{1}{B \cdot |o_i|}`$，长序列单 token 权重被稀释 $`|o_i|`$ 倍，造成“错得越长罚得越轻，对得越短奖得越重”，诱发长度失控；
+      2. `token-mean`（DAPO）：权重 $`\propto \frac{1}{\sum_j |o_j|}`$，批内所有有效 token 绝对等权，根治长错回复惩罚稀释，但对短正确回复的总梯度贡献略小于长正确回复；
+      3. `seq-mean-token-sum-norm`（Dr.GRPO）：除以固定常量 `max_response_length` 而非实际长度 $`|o_i|`$，每个 token 权重恒为 $`\frac{1}{B \cdot L_{\max}}`$，完全消除分母依赖当前样本长度带来的梯度偏置（Unbiased Policy Gradient），但梯度幅值会随平均回复长度波动，通常需要搭配自适应学习率或 grad clip 调参。
   - **Q3：在 `dapo_ray_trainer.py` 里开启 `filter_groups` 动态采样后，如果某阶段题库太难导致连续 10 批全错怎么办？系统怎么防死循环和算力黑洞？**
     - **答**：源码设置了硬熔断参数 `algorithm.filter_groups.max_num_gen_batches`（比如设为 `10`）。每轮 Rollout 过滤掉 `std == 0` 的全对/全错组后，如果累积有效 Prompt 仍小于 `train_batch_size` 且回填轮数未达上限，继续拉新批 Rollout；一旦触达 `max_num_gen_batches`，立刻抛出异常或按策略降级告警，提醒算法团队当前题库难度分布与模型当前能力失配（需要引入在线 Curriculum Learning 过滤过难/过易题目，而不是让 GPU 无限空转做无用 Rollout）。此外工程上通常把 `gen_batch_size` 设为 `train_batch_size` 的 2–3 倍（如 `gen=1536, train=512`），力争 1 次 Rollout 直接过滤凑满，避免串行多次小批回填拉低 vLLM 批处理效率。
 - **高频踩坑红线**：把 DAPO 误记成“必须加 Critic 网络”；或者说不清 `low_var_kl` 为什么无偏且非负（写成 `abs(log_p - log_ref)` 这种有偏估计）。
@@ -1440,11 +1488,11 @@ $$\eta_{\text{bubble}} = 1 - \frac{\frac{1}{M}\sum_{m=1}^{M} T_{\text{rollout}}^
 - **深层考察点**：数划分算法（LDM vs 贪心）、FSDP 反向集合通信同步契约、BPE Tokenizer 不可逆性与多轮轨迹掩码对齐。
 - **三连递进追问与 Staff 级满分回答**：
   - **Q1：`seqlen_balancing.py` 里的 `karmarkar_karp` 比经典贪心 LPT（每次把最大数放进当前最轻桶）好在哪里？为什么 `calculate_workload` 不能直接用 `seqlen`？**
-    - **答**：贪心 LPT 在多路划分（如 $k=8$ 或 $64$）且带 `equal_size=True` 约束时，极易在最后几轮把次大元素堆到同一批里留下顽固峰谷差；Karmarkar-Karp（LDM）通过对偶反序配对合并，能把峰谷差压缩到 $O(1/n^{\alpha})$ 级别，且只需维护一个规模 $O(n)$ 的最大堆，毫秒级完成千条样本划分。而 `calculate_workload` 使用 $24576 s + s^2$ 是因为 Self-Attention 的计算与显存访问呈 $O(s^2)$ 增长：一条 32K 序列的实际耗时和显存压力远超 8 条 4K 序列之和；若只按线性 token 数均衡，分到 1 条 32K 的 Rank 仍会成为全集群 Straggler。
+    - **答**：贪心 LPT 在多路划分（如 $`k=8`$ 或 $`64`$）且带 `equal_size=True` 约束时，极易在最后几轮把次大元素堆到同一批里留下顽固峰谷差；Karmarkar-Karp（LDM）通过对偶反序配对合并，能把峰谷差压缩到 $`O(1/n^{\alpha})`$ 级别，且只需维护一个规模 $`O(n)`$ 的最大堆，毫秒级完成千条样本划分。而 `calculate_workload` 使用 $`24576 s + s^2`$ 是因为 Self-Attention 的计算与显存访问呈 $`O(s^2)`$ 增长：一条 32K 序列的实际耗时和显存压力远超 8 条 4K 序列之和；若只按线性 token 数均衡，分到 1 条 32K 的 Rank 仍会成为全集群 Straggler。
   - **Q2：开启 `use_dynamic_bsz=True` 后，不同 DP Rank 按 `max_token_len` 切出来的微批数量不一致会导致什么灾难？如何从源码层面根治？**
     - **答**：FSDP2 / DDP 反向传播每跑完一个 Micro-Batch（或者在最后一个 Micro-Batch 触发 `ReduceScatter` / `AllReduce`）需要全体 DP Rank 步调一致；尤其是每个 Micro-Batch 前向本身就需要全体 Rank 同步 `AllGather` 参数！只要 Rank A 切出 5 个 Micro-Batch 而 Rank B 切出 4 个，Rank A 跑第 5 个微批时就会永久阻塞在 `AllGather`，直到 1800s NCCL Watchdog 杀掉整个任务。根治方法是在各 Rank 算完本地所需最小微批数 `local_k` 后，立刻执行 `torch.distributed.all_reduce(k_tensor, op=ReduceOp.MAX)` 得到全集群统一的 `global_k`，再用 `karmarkar_karp(..., k_partitions=global_k)` 保证所有 Rank 严格执行相同次数的 Micro-Batch 前反向迭代。
   - **Q3：为什么 `verl/experimental/agent_loop/` 坚决废弃传统 Chat Completion 字符串接口，强制要求 Token-in-Token-out？**
-    - **答**：因为主流 BPE/SentencePiece Tokenizer **不满足拼接同态性**，即 $\text{Encode}(\text{Decode}(T_1) + \text{Decode}(T_2)) \neq T_1 \oplus T_2$！在多轮工具调用中，如果把第 1 轮生成的 token 解码成字符串，拼上工具返回文本，再重新 `apply_chat_template` 整段 tokenize 喂回 Actor 算 logprob，交界处和特殊空格/换行符的 BPE 合并方式会彻底改变！结果是：**Rollout 实际采样出的 token 序列根本不是 Actor 用来算策略梯度的 token 序列**，引发隐蔽的 off-policy 错位甚至梯度污染。`AgentLoop` 直接维护底层 `prompt_ids`、`response_ids` 和逐 token 的 `response_mask`（模型生成的 token 置 `1`，工具环境注入的 observation token 置 `0` 屏蔽损失与 KL），实现 100% 比特级轨迹保真。
+    - **答**：因为主流 BPE/SentencePiece Tokenizer **不满足拼接同态性**，即 $`\text{Encode}(\text{Decode}(T_1) + \text{Decode}(T_2)) \neq T_1 \oplus T_2`$！在多轮工具调用中，如果把第 1 轮生成的 token 解码成字符串，拼上工具返回文本，再重新 `apply_chat_template` 整段 tokenize 喂回 Actor 算 logprob，交界处和特殊空格/换行符的 BPE 合并方式会彻底改变！结果是：**Rollout 实际采样出的 token 序列根本不是 Actor 用来算策略梯度的 token 序列**，引发隐蔽的 off-policy 错位甚至梯度污染。`AgentLoop` 直接维护底层 `prompt_ids`、`response_ids` 和逐 token 的 `response_mask`（模型生成的 token 置 `1`，工具环境注入的 observation token 置 `0` 屏蔽损失与 KL），实现 100% 比特级轨迹保真。
 - **高频踩坑红线**：以为把工具输出一起放进 `response_mask=1` 算策略梯度没关系（那等于把环境返回的报错文本也当成模型自己的动作去强化或惩罚！）；或者忘记 `use_dynamic_bsz` 跨 Rank 微批次数对齐会导致 NCCL 死锁。
 
 ---
@@ -1456,15 +1504,15 @@ $$\eta_{\text{bubble}} = 1 - \frac{\frac{1}{M}\sum_{m=1}^{M} T_{\text{rollout}}^
 - **深层考察点**：数值计算差异（Kernel/量化/MoE 路由）、Importance Sampling 数学本质、异步 One-step Off-Policy 架构演进。
 - **三连递进追问与 Staff 级满分回答**：
   - **Q1：为什么不能直接拿 vLLM 吐出的 `logprobs` 当 `old_log_probs`？**
-    - **答**：两个致命原因：第一，**数值内核差异**——vLLM 推理使用 PagedAttention / FlashInfer、Chunked Prefill 及连续批处理动态 Padding，且经常启用 FP8 KV/GEMM 量化；而 Actor 训练使用 FlashAttention-2 `varlen` + Ulysses SP + BF16/FP32 归约，哪怕权重完全相同，两者对同一序列算出的 `log_prob` 往往相差 $10^{-3}$ 到 $10^{-1}$（在 MoE 模型上因浮点微小差异触发 Top-K Router 选出不同专家，偏差甚至更大！）。如果用 vLLM 的 `log_prob` 当分母、Actor 的 `log_prob` 当分子，哪怕在**第 1 个 Mini-Batch（理论上权重完全相同、Ratio 必须严格等于 `1.0`）**里算出来的 $r_t = \exp(\log\pi_{\text{actor}} - \log\pi_{\text{vllm}})$ 也会偏离 `1.0`，直接触发错误裁剪和虚假 KL 梯度！因此 veRL 必须用 Actor 自己重算 `old_log_probs`，至少保证首步更新 $r_t \equiv 1.0$。
+    - **答**：两个致命原因：第一，**数值内核差异**——vLLM 推理使用 PagedAttention / FlashInfer、Chunked Prefill 及连续批处理动态 Padding，且经常启用 FP8 KV/GEMM 量化；而 Actor 训练使用 FlashAttention-2 `varlen` + Ulysses SP + BF16/FP32 归约，哪怕权重完全相同，两者对同一序列算出的 `log_prob` 往往相差 $`10^{-3}`$ 到 $`10^{-1}`$（在 MoE 模型上因浮点微小差异触发 Top-K Router 选出不同专家，偏差甚至更大！）。如果用 vLLM 的 `log_prob` 当分母、Actor 的 `log_prob` 当分子，哪怕在**第 1 个 Mini-Batch（理论上权重完全相同、Ratio 必须严格等于 `1.0`）**里算出来的 $`r_t = \exp(\log\pi_{\text{actor}} - \log\pi_{\text{vllm}})`$ 也会偏离 `1.0`，直接触发错误裁剪和虚假 KL 梯度！因此 veRL 必须用 Actor 自己重算 `old_log_probs`，至少保证首步更新 $`r_t \equiv 1.0`$。
   - **Q2：用 Actor 重算了 `old_log_probs` 后，训推不一致就消失了吗？真实分布其实是什么？**
-    - **答**：**没有消失！只是被掩盖了！** 样本轨迹 $y$ 实际上是从 vLLM 分布 $\pi_{\text{vllm}}$ 中采出来的，而我们优化的代理目标把分母换成了 $\pi_{\text{actor\_old}}$。两者之间的真实重要度权重缺失了一项 $\rho_t = \frac{\pi_{\text{actor\_old}}(y_t)}{\pi_{\text{vllm}}(y_t)}$。在 7B 稠密 BF16 模型上 $\rho_t \approx 1$ 影响不大；但一旦上 **FP8 Rollout + BF16 Train** 或 **大规模稀疏 MoE（如 DeepSeek-V3 / Qwen3-MoE）**，$\rho_t$ 偏差会积累到足以让训练在中后期崩塌！2025–2026 年的工业界标配解法有三招：
+    - **答**：**没有消失！只是被掩盖了！** 样本轨迹 $`y`$ 实际上是从 vLLM 分布 $`\pi_{\text{vllm}}`$ 中采出来的，而我们优化的代理目标把分母换成了 $`\pi_{\text{actor\_old}}`$。两者之间的真实重要度权重缺失了一项 $`\rho_t = \frac{\pi_{\text{actor\_old}}(y_t)}{\pi_{\text{vllm}}(y_t)}`$。在 7B 稠密 BF16 模型上 $`\rho_t \approx 1`$ 影响不大；但一旦上 **FP8 Rollout + BF16 Train** 或 **大规模稀疏 MoE（如 DeepSeek-V3 / Qwen3-MoE）**，$`\rho_t`$ 偏差会积累到足以让训练在中后期崩塌！2025–2026 年的工业界标配解法有三招：
       1. 在线记录 `rollout_log_probs` 与 `actor_old_log_probs` 监控漂移；
-      2. 引入 **Truncated Importance Sampling（TIS）**，把 $\min\!\left(\frac{\pi_{\text{actor\_old}}}{\pi_{\text{vllm}}}, C\right)$（典型 $C=2.0$）乘入策略梯度权重以修正采样分布偏差；
+      2. 引入 **Truncated Importance Sampling（TIS）**，把 $`\min\!\left(\frac{\pi_{\text{actor\_old}}}{\pi_{\text{vllm}}}, C\right)`$（典型 $`C=2.0`$）乘入策略梯度权重以修正采样分布偏差；
       3. 对 MoE 模型开启 **Routing Replay（路由重放）** 或统一关键敏感层（`router`、`lm_head`、RMSNorm）的 FP32 计算精度，消除专家切换抖动。
   - **Q3：如果老板要求把 veRL 改造成 One-step Off-Policy 异步流水线来彻底消除 32K Rollout 长尾气泡，源码层怎么改最小、最稳？**
     - **答**：保持单控制器语义不变，改动聚焦在三个点：
       1. **资源池双分与权重版本标签**：通过 `ResourcePoolManager` 划分 `rollout_pool` 与 `actor_pool`（或利用 `AgentLoop` 的 `AsyncServer`），给每条轨迹的 `DataProto.meta_info` 打上生成时对应的 `policy_version` 整数版本号；
-      2. **异步非阻塞权重推送与 Staleness 门控**：Actor 每更新完一步 $k$，通过独立 NCCL 通信组（或广播群组）把增量/全量权重异步推给空闲的 Rollout 实例升级到版本 $k$；消费轨迹队列时检查 `current_version - trajectory_version <= max_staleness`（如允许 $\le 1$ 或 $\le 2$），超时陈旧轨迹直接丢弃或降权；
+      2. **异步非阻塞权重推送与 Staleness 门控**：Actor 每更新完一步 $`k`$，通过独立 NCCL 通信组（或广播群组）把增量/全量权重异步推给空闲的 Rollout 实例升级到版本 $`k`$；消费轨迹队列时检查 `current_version - trajectory_version <= max_staleness`（如允许 $`\le 1`$ 或 $`\le 2`$），超时陈旧轨迹直接丢弃或降权；
       3. **无缝复用 `core_algos.py`**：因为 `old_log_probs` 始终记录采样版本（或结合 TIS 校正），只要 `max_staleness` 控制在 1–2 步内配合 DAPO Clip-Higher，算法无需大改即可将 64+ 卡长尾场景的有效 GPU 利用率从 45% 拉升至 80%+。
 - **高频踩坑红线**：以为“只要调用了 `compute_log_prob` 就不存在 Train-Inference Mismatch”；或者不知道 MoE 模型在训推之间存在 Router 专家漂移这一顶级实战考点。

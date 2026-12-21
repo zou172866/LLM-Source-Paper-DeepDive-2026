@@ -21,8 +21,8 @@
 
 SWE-agent 的核心洞察在于揭示了 **HCI（Human-Computer Interface）与 ACI（Agent-Computer Interface）之间的本质物理不对称**：人类工程师使用终端与 IDE 时，拥有视觉二维随机访问能力（毫秒级扫视屏幕高亮、行号标尺、折叠树）、实时交互中断能力（发现 `grep` 刷屏立刻按 `Ctrl+C`）以及近乎零边际成本的短期工作记忆过滤；而自回归大语言模型是一台**离散一维 Token 流状态机**，其感知、推理与行动受限于四大刚性硬件与算法边界：
 
-1. **观测输出爆炸导致的 KV Cache 显存墙与 Prefill 二次算力瓶颈**：标准 Unix 搜索与查看命令（如 `grep -rn "parse" .` 或 `cat django/db/models/query.py`）默认输出无界文本。在大型仓库中，一条宽泛的 `grep` 极易吐出 2,000 行以上、超过 30,000 tokens 的原始文本。由于 Transformer 自回归架构在每一轮决策都必须对截至当前步的全量历史消息重新执行（或复用）注意力计算，一条噪声观测不仅令当步 Prefill 的 Attention 矩阵运算量 $O(L^2)$ 激增数十倍、KV Cache 显存线性暴涨，更会在无压缩架构下把污染永久写入后续 20–50 轮的提示前缀，造成持续的算力浪费与注意力稀释（Lost-in-the-Middle）。
-2. **行号错位与无视觉坐标系的编辑态崩塌（Line-Number Drift）**：裸 Shell 下修改文件的常用手段是 `sed -i`、`awk`、Python 内联脚本或 `cat << 'EOF'` 整文件覆写。整文件覆写会因单次输出上限（如早期 4,096 output tokens）直接截断大文件导致灾难性代码丢失；而 `sed` 按行号替换要求模型在脑中精确追踪每一行的绝对坐标。只要前一次编辑净增删了 $\Delta l \neq 0$ 行，模型记忆中残留的历史行号立刻整体漂移，极易把补丁打在函数体之外或误删关键边界条件。
+1. **观测输出爆炸导致的 KV Cache 显存墙与 Prefill 二次算力瓶颈**：标准 Unix 搜索与查看命令（如 `grep -rn "parse" .` 或 `cat django/db/models/query.py`）默认输出无界文本。在大型仓库中，一条宽泛的 `grep` 极易吐出 2,000 行以上、超过 30,000 tokens 的原始文本。由于 Transformer 自回归架构在每一轮决策都必须对截至当前步的全量历史消息重新执行（或复用）注意力计算，一条噪声观测不仅令当步 Prefill 的 Attention 矩阵运算量 $`O(L^2)`$ 激增数十倍、KV Cache 显存线性暴涨，更会在无压缩架构下把污染永久写入后续 20–50 轮的提示前缀，造成持续的算力浪费与注意力稀释（Lost-in-the-Middle）。
+2. **行号错位与无视觉坐标系的编辑态崩塌（Line-Number Drift）**：裸 Shell 下修改文件的常用手段是 `sed -i`、`awk`、Python 内联脚本或 `cat << 'EOF'` 整文件覆写。整文件覆写会因单次输出上限（如早期 4,096 output tokens）直接截断大文件导致灾难性代码丢失；而 `sed` 按行号替换要求模型在脑中精确追踪每一行的绝对坐标。只要前一次编辑净增删了 $`\Delta l \neq 0`$ 行，模型记忆中残留的历史行号立刻整体漂移，极易把补丁打在函数体之外或误删关键边界条件。
 3. **无语法门禁引发的“改坏即失明”级联重试死循环**：Python 等缩进敏感语言对语法树完整性要求极高。裸 Shell 下的一次缩进少两格或括号未闭合，在执行修改命令时返回码依然是 `0`（命令成功写入磁盘）。直到下一轮模型运行 `pytest` 试图验证逻辑修复时，解释器直接在模块导入阶段抛出 `SyntaxError` 或 `IndentationError`，彻底阻断所有单元测试的业务逻辑反馈。缺乏精准错误行定位与原子回滚机制时，模型往往在已经损坏的文件上继续打补丁，导致错误指数级叠加，迅速陷入“修改 → 语法崩 → 盲改 → 再次语法崩”的准吸收态死循环，直至耗尽步数或 4.00 USD 费用预算。
 4. **沉默观测（Silent Output）与有状态终端的隐蔽污染**：Unix 经典设计信奉“No news is good news”——`cd`、`cp`、`mv`、静默写入或无匹配的 `grep` 执行成功时 `stdout` 完全为空。但对离散多轮对话中的 LLM 而言，空字符串观测极难与“命令未执行/卡死/被截断”区分，常诱发模型反复重发同一命令。此外，交互式命令（如 `vim`、`less`、默认开启分页的 `git diff`）会直接把伪终端（PTY）挂起至超时，彻底中断长程轨迹。
 
@@ -33,7 +33,7 @@ SWE-agent 的核心洞察在于揭示了 **HCI（Human-Computer Interface）与 
 - **原则 ①：有界视窗文件浏览器（Bounded Windowed File Viewer）**——严禁一次性灌注整文件，强制以固定 **100 行滑动视窗**呈现源码，显式附带绝对行号、文件路径与窗口上下方剩余行数提示（`n lines above / below`），仅暴露 `open`、`goto`、`scroll_up`、`scroll_down` 四个低认知负荷的导航原语，在局部语义完整度与注意力聚焦度之间锚定最优甜点区。
 - **原则 ②：内置 Linter 语法门禁的原子回滚编辑命令（Linted Atomic Edit）**——提供专用区间替换命令 `edit <start_line>:<end_line> ... end_of_edit`，落盘前自动触发静态语法检测器（Python 下为 `flake8` 的致命错误子集）；一旦检测到语法或缩进破坏，**原子回滚恢复原文件并拒绝落盘**，同时向模型返回精确错误行与拟修改前后的对比视图，从物理上消灭“坏代码进入仓库污染后续轨迹”的可能。
 - **原则 ③：有界搜索摘要防上下文污染（Bounded Search Summary）**——用 `search_dir`、`search_file`、`find_file` 取代无界 `grep`/`find`，输出按文件聚合匹配计数而非展开全部原始行，并设置硬上限 **50 条匹配结果**；超过 50 条时拒绝刷屏，转而返回结构化提示要求模型收窄检索词或限定子目录，将单步搜索的上下文方差压制在可控常数级。
-- **原则 ④：历史观测折叠压缩（Observation History Collapsing）**——在多轮轨迹推进中，完整保留全部历史 **Thought（思维链）与 Action（执行动作）** 以维持高层计划连续性，仅对距离当前步超过 $k=5$ 轮的旧环境观测执行折叠替换（压缩为单行占位符如 `Old environment output: (n lines omitted)`），使长程上下文长度从 $O(T)$ 线性失控收敛为近常数稳态工作集。
+- **原则 ④：历史观测折叠压缩（Observation History Collapsing）**——在多轮轨迹推进中，完整保留全部历史 **Thought（思维链）与 Action（执行动作）** 以维持高层计划连续性，仅对距离当前步超过 $`k=5`$ 轮的旧环境观测执行折叠替换（压缩为单行占位符如 `Old environment output: (n lines omitted)`），使长程上下文长度从 $`O(T)`$ 线性失控收敛为近常数稳态工作集。
 - **原则 ⑤：Docker 沙箱隔离与步数/成本/沉默观测预算门禁（Sandboxed Execution & Guardrails）**——全链路在隔离 Docker 容器中执行（禁用分页器 `PAGER=cat`、`GIT_PAGER=cat`），对单条命令施加执行超时保护，对无输出命令强制注入显式确认反馈（`"Your command ran successfully and did not produce any output."`），并设定全局单实例费用上限（论文实验为 4.00 USD）与步数预算，最后通过 `submit` 原语自动提取标准 `git diff` 补丁退出。
 
 ### 1.3 裸 Shell 崩塌链路与 SWE-agent ACI 闭环机制演进图
@@ -80,204 +80,294 @@ flowchart TD
 
 | 符号 | 物理与数学含义 | 空间 / 张量维数 / 单位 |
 | :--- | :--- | :--- |
-| $\mathcal{S}$ | 代码仓库与文件系统完整状态空间（含磁盘文件、git 状态、当前视窗指针） | 离散状态空间，$s_t \in \mathcal{S}$ |
-| $\mathcal{A}_{\text{raw}}, \mathcal{A}_{\text{ACI}}$ | 裸 Shell 无限字符串动作空间 vs ACI 结构化有界动作空间 | 离散动作集合，$\|\mathcal{A}_{\text{ACI}}\| \ll \|\mathcal{A}_{\text{raw}}\|$ |
-| $\Phi_{\text{view}}, \Phi_{\text{search}}, \Phi_{\text{hist}}$ | 文件视窗投影算子、搜索有界摘要算子、历史观测折叠算子 | 观测映射算子 $\mathcal{O}_{\text{raw}} \to \mathcal{O}_{\text{ACI}}$ |
-| $\mathcal{T}_{\text{lint}}$ | 带 Linter 原子事务回滚的环境状态转移算子 | $\mathcal{S} \times \mathcal{A}_{\text{edit}} \to \mathcal{S} \times \mathcal{O}_{\text{ACI}}$ |
-| $W, K_{\max}, k$ | 文件浏览视窗行数（默认 100）、搜索上限条数（默认 50）、完整保留最近观测轮数（默认 5） | 正整数（lines / items / turns） |
-| $L_t, L_{\text{sig}}, L_{\text{noise}, t}$ | 第 $t$ 步输入总序列长度、关键证据 Token 数、无效干扰观测 Token 数 | 正整数（tokens） |
-| $N_L, d_{\text{model}}, n_{\text{kv}}, d_h$ | Transformer 层数、隐藏维数、GQA KV 头数、单头维数 | 正整数（以 70B 模型为例：$80, 8192, 8, 128$） |
-| $p_{\text{syn}}, \eta, \alpha$ | 单次代码编辑引入语法致命错误概率、Linter 检出召回率、Linter 误报率 | 概率值 $\in [0, 1]$ |
-| $\bar{L}_{\text{fn}}, \beta$ | 代码仓库中目标函数/类语义块平均行数、视窗注意力稀释系数 | lines、$\text{line}^{-1}$ |
-| $S_0, u, v, v_0$ | 固定系统提示+示例长度、单轮 Thought+Action 长度、单轮原始观测长度、折叠占位长度 | 正整数（tokens） |
-| $\gamma, \gamma_w, T^*$ | KV Prefix Cache 读折扣因子（如 0.10）、写缓存倍率（如 1.25）、缓存成本交叉步数 | 无量纲、轮数（turns） |
+| $`\mathcal{S}`$ | 代码仓库与文件系统完整状态空间（含磁盘文件、git 状态、当前视窗指针） | 离散状态空间，$`s_t \in \mathcal{S}`$ |
+| $`\mathcal{A}_{\text{raw}}, \mathcal{A}_{\text{ACI}}`$ | 裸 Shell 无限字符串动作空间 vs ACI 结构化有界动作空间 | 离散动作集合，$`\Vert \mathcal{A}_{\text{ACI}}\Vert  \ll \Vert \mathcal{A}_{\text{raw}}\Vert `$ |
+| $`\Phi_{\text{view}}, \Phi_{\text{search}}, \Phi_{\text{hist}}`$ | 文件视窗投影算子、搜索有界摘要算子、历史观测折叠算子 | 观测映射算子 $`\mathcal{O}_{\text{raw}} \to \mathcal{O}_{\text{ACI}}`$ |
+| $`\mathcal{T}_{\text{lint}}`$ | 带 Linter 原子事务回滚的环境状态转移算子 | $`\mathcal{S} \times \mathcal{A}_{\text{edit}} \to \mathcal{S} \times \mathcal{O}_{\text{ACI}}`$ |
+| $`W, K_{\max}, k`$ | 文件浏览视窗行数（默认 100）、搜索上限条数（默认 50）、完整保留最近观测轮数（默认 5） | 正整数（lines / items / turns） |
+| $`L_t, L_{\text{sig}}, L_{\text{noise}, t}`$ | 第 $`t`$ 步输入总序列长度、关键证据 Token 数、无效干扰观测 Token 数 | 正整数（tokens） |
+| $`N_L, d_{\text{model}}, n_{\text{kv}}, d_h`$ | Transformer 层数、隐藏维数、GQA KV 头数、单头维数 | 正整数（以 70B 模型为例：$80, 8192, 8, 128$） |
+| $`p_{\text{syn}}, \eta, \alpha`$ | 单次代码编辑引入语法致命错误概率、Linter 检出召回率、Linter 误报率 | 概率值 $`\in [0, 1]`$ |
+| $`\bar{L}_{\text{fn}}, \beta`$ | 代码仓库中目标函数/类语义块平均行数、视窗注意力稀释系数 | lines、$`\text{line}^{-1}`$ |
+| $`S_0, u, v, v_0`$ | 固定系统提示+示例长度、单轮 Thought+Action 长度、单轮原始观测长度、折叠占位长度 | 正整数（tokens） |
+| $`\gamma, \gamma_w, T^*`$ | KV Prefix Cache 读折扣因子（如 0.10）、写缓存倍率（如 1.25）、缓存成本交叉步数 | 无量纲、轮数（turns） |
 
 ### 2.2 长程软件工程 POMDP 形式化与 ACI 投影/守卫算子
 
 将仓库级 Issue 修复建模为带硬预算约束的有限时域 POMDP：
 
-$$\mathcal{M} = (\mathcal{S}, \mathcal{A}, \mathcal{O}, \mathcal{T}, \mathcal{E}, \mathcal{R}, B_{\text{cost}}, T_{\max})$$
+```math
+\mathcal{M} = (\mathcal{S}, \mathcal{A}, \mathcal{O}, \mathcal{T}, \mathcal{E}, \mathcal{R}, B_{\text{cost}}, T_{\max})
+```
 
-其中真实仓库状态 $s_t = (\mathcal{F}_t, p_t, \text{cwd}_t)$ 由磁盘全部文件内容 $\mathcal{F}_t$、当前文件浏览器焦点指针 $p_t = (f_t, c_t)$（文件路径与中心行号）以及工作目录 $\text{cwd}_t$ 共同组成；$B_{\text{cost}}$ 为单实例 API 费用预算上限（SWE-agent 论文中设为 4.00 USD），$T_{\max}$ 为最大交互轮数。策略网络（LLM）在第 $t$ 步基于历史观测序列生成思维链与动作 $(z_t, a_t) \sim \pi_\theta(\cdot \mid \mathcal{H}_t)$。
 
-裸 Shell 环境直接返回无界发射观测 $o_t^{\text{raw}} = \mathcal{E}_{\text{raw}}(s_t, a_t)$，且无校验地执行状态转移 $s_{t+1} = \mathcal{T}_{\text{raw}}(s_t, a_t)$。SWE-agent 的核心数学操作是在环境发射端与状态转移端插入四个确定性算子：
+其中真实仓库状态 $`s_t = (\mathcal{F}_t, p_t, \text{cwd}_t)`$ 由磁盘全部文件内容 $`\mathcal{F}_t`$、当前文件浏览器焦点指针 $`p_t = (f_t, c_t)`$（文件路径与中心行号）以及工作目录 $`\text{cwd}_t`$ 共同组成；$`B_{\text{cost}}`$ 为单实例 API 费用预算上限（SWE-agent 论文中设为 4.00 USD），$`T_{\max}`$ 为最大交互轮数。策略网络（LLM）在第 $`t`$ 步基于历史观测序列生成思维链与动作 $`(z_t, a_t) \sim \pi_\theta(\cdot \mid \mathcal{H}_t)`$。
 
-1. **有界文件视窗投影算子 $\Phi_{\text{view}}$**：对包含 $N_F$ 行的源码文件 $F = (l_1, l_2, \dots, l_{N_F})$、中心行号 $c$ 与窗口宽 $W$，定义窗口起止闭区间 $[a, b]$：
-   $$a = \max\left(1,\ \min\left(c - \left\lfloor \frac{W}{2} \right\rfloor,\ N_F - W + 1\right)\right), \quad b = \min(N_F,\ a + W - 1)$$
-   输出投影严格约束在 $W$ 行之内，并附加边界元信息三元组 $(a - 1,\ \{(i, l_i)\}_{i=a}^{b},\ N_F - b)$，显式告知上下剩余未展示行数。
-2. **有界搜索摘要算子 $\Phi_{\text{search}}$**：设原始检索结果集为 $M(Q) = \{(f_j, r_j)\}_{j=1}^{|M|}$（文件与匹配行号）。当 $|M| > K_{\max}$（默认 $K_{\max} = 50$）时，算子拒绝展开行内容，而是返回溢出拒绝消息；当 $0 < |M| \le K_{\max}$ 时，按文件聚合输出 $(f, \text{count}_f)$ 摘要表，使单次搜索输出 Token 数被严格封顶在 $O(K_{\max})$。
-3. **内置 Linter 的原子事务转移算子 $\mathcal{T}_{\text{lint}}$**：对区间替换动作 $a_t^{\text{edit}} = (f, i_{\text{start}}, i_{\text{end}}, \text{patch})$，先在影子副本生成候选新状态 $\tilde{s}_t = \mathcal{T}_{\text{raw}}(s_t, a_t^{\text{edit}})$，调用静态语法门禁 $\mathcal{L}(\tilde{s}_t, f)$ 返回致命错误集合 $E_{\text{lint}}$：
-   $$(s_{t+1},\ o_{t+1}) = \begin{cases} (\tilde{s}_t,\ \Phi_{\text{view}}(\tilde{F}_t, i_{\text{start}}, W)), & \text{if } E_{\text{lint}} = \emptyset \\ (s_t,\ \text{FormatError}(E_{\text{lint}},\ \text{Diff}(F_t, \tilde{F}_t))), & \text{if } E_{\text{lint}} \neq \emptyset \end{cases}$$
-   关键性质在于**状态不变式（State Invariant）**：只要语法门禁触发，$s_{t+1} \equiv s_t$，磁盘文件严格保持编辑前干净快照，绝不向后续轨迹泄露破损 AST。
-4. **历史观测折叠算子 $\Phi_{\text{hist}}$**：设原始完整轨迹为 $\mathcal{H}_t = (x_0, (z_1, a_1, o_1), \dots, (z_t, a_t, o_t))$，保留阈值 $k$（默认 $k = 5$）：
-   $$\Phi_{\text{hist}}(\mathcal{H}_t, k) = \left(x_0,\ \{(z_\tau, a_\tau, \tilde{o}_\tau)\}_{\tau=1}^{t}\right), \quad \tilde{o}_\tau = \begin{cases} o_\tau, & \tau > t - k \\ \text{Stub}(|o_\tau|), & \tau \le t - k \end{cases}$$
-   其中 $\text{Stub}(|o_\tau|)$ 为仅含省略行数的定长单行占位字符串，而全部历史思维与动作 $(z_\tau, a_\tau)$ 保持无损。
+裸 Shell 环境直接返回无界发射观测 $`o_t^{\text{raw}} = \mathcal{E}_{\text{raw}}(s_t, a_t)`$，且无校验地执行状态转移 $`s_{t+1} = \mathcal{T}_{\text{raw}}(s_t, a_t)`$。SWE-agent 的核心数学操作是在环境发射端与状态转移端插入四个确定性算子：
+
+1. **有界文件视窗投影算子 $`\Phi_{\text{view}}`$**：对包含 $`N_F`$ 行的源码文件 $`F = (l_1, l_2, \dots, l_{N_F})`$、中心行号 $`c`$ 与窗口宽 $`W`$，定义窗口起止闭区间 $`[a, b]`$：
+
+```math
+a = \max\left(1,\ \min\left(c - \left\lfloor \frac{W}{2} \right\rfloor,\ N_F - W + 1\right)\right), \quad b = \min(N_F,\ a + W - 1)
+```
+
+   输出投影严格约束在 $`W`$ 行之内，并附加边界元信息三元组 $`(a - 1,\ \{(i, l_i)\}_{i=a}^{b},\ N_F - b)`$，显式告知上下剩余未展示行数。
+2. **有界搜索摘要算子 $`\Phi_{\text{search}}`$**：设原始检索结果集为 $`M(Q) = \{(f_j, r_j)\}_{j=1}^{|M|}`$（文件与匹配行号）。当 $`|M| > K_{\max}`$（默认 $`K_{\max} = 50`$）时，算子拒绝展开行内容，而是返回溢出拒绝消息；当 $`0 < |M| \le K_{\max}`$ 时，按文件聚合输出 $`(f, \text{count}_f)`$ 摘要表，使单次搜索输出 Token 数被严格封顶在 $`O(K_{\max})`$。
+3. **内置 Linter 的原子事务转移算子 $`\mathcal{T}_{\text{lint}}`$**：对区间替换动作 $`a_t^{\text{edit}} = (f, i_{\text{start}}, i_{\text{end}}, \text{patch})`$，先在影子副本生成候选新状态 $`\tilde{s}_t = \mathcal{T}_{\text{raw}}(s_t, a_t^{\text{edit}})`$，调用静态语法门禁 $`\mathcal{L}(\tilde{s}_t, f)`$ 返回致命错误集合 $`E_{\text{lint}}`$：
+
+```math
+(s_{t+1},\ o_{t+1}) = \begin{cases} (\tilde{s}_t,\ \Phi_{\text{view}}(\tilde{F}_t, i_{\text{start}}, W)), & \text{if } E_{\text{lint}} = \emptyset \\ (s_t,\ \text{FormatError}(E_{\text{lint}},\ \text{Diff}(F_t, \tilde{F}_t))), & \text{if } E_{\text{lint}} \neq \emptyset \end{cases}
+```
+
+   关键性质在于**状态不变式（State Invariant）**：只要语法门禁触发，$`s_{t+1} \equiv s_t`$，磁盘文件严格保持编辑前干净快照，绝不向后续轨迹泄露破损 AST。
+4. **历史观测折叠算子 $`\Phi_{\text{hist}}`$**：设原始完整轨迹为 $`\mathcal{H}_t = (x_0, (z_1, a_1, o_1), \dots, (z_t, a_t, o_t))`$，保留阈值 $`k`$（默认 $`k = 5`$）：
+
+```math
+\Phi_{\text{hist}}(\mathcal{H}_t, k) = \left(x_0,\ \{(z_\tau, a_\tau, \tilde{o}_\tau)\}_{\tau=1}^{t}\right), \quad \tilde{o}_\tau = \begin{cases} o_\tau, & \tau > t - k \\ \text{Stub}(|o_\tau|), & \tau \le t - k \end{cases}
+```
+
+   其中 $`\text{Stub}(|o_\tau|)`$ 为仅含省略行数的定长单行占位字符串，而全部历史思维与动作 $`(z_\tau, a_\tau)`$ 保持无损。
 
 ### 2.3 上下文膨胀、Prefill 二次算力与有效信噪比（SNR）退化定律
 
 #### 逐行推导
 
-假设一场长程软件工程任务执行 $T$ 轮交互，系统提示与 1-shot 演示总长为 $S_0$，每轮模型输出的 Thought + Action 均长为 $u$ tokens，环境观测在裸 Shell 下均长为 $v_{\text{raw}}$ tokens，在 ACI 下均长为 $v_{\text{ACI}}$ tokens（折叠后占位符长为 $v_0 \ll v_{\text{ACI}} \ll v_{\text{raw}}$）。
+假设一场长程软件工程任务执行 $`T`$ 轮交互，系统提示与 1-shot 演示总长为 $`S_0`$，每轮模型输出的 Thought + Action 均长为 $`u`$ tokens，环境观测在裸 Shell 下均长为 $`v_{\text{raw}}`$ tokens，在 ACI 下均长为 $`v_{\text{ACI}}`$ tokens（折叠后占位符长为 $`v_0 \ll v_{\text{ACI}} \ll v_{\text{raw}}`$）。
 
-- **情况 A（裸 Shell 无压缩）**：第 $t$ 步送入 LLM 的上下文长度按等差数列线性发散：
-  $$L_t^{\text{raw}} = S_0 + (t - 1)(u + v_{\text{raw}})$$
-  整条 $T$ 轮轨迹的累计输入 Token 总量为：
-  $$N_{\text{in}}^{\text{raw}}(T) = \sum_{t=1}^{T} L_t^{\text{raw}} = T S_0 + \frac{T(T - 1)}{2}(u + v_{\text{raw}})$$
-  可见输入 Token 账单随轮数呈 **$O(T^2)$ 二次方爆炸**。进一步地，在不复用缓存的最坏重算（或单步重排 Prefill）下，Transformer 全层自注意力（$QK^\top$ 与 $\text{Attn} \cdot V$ 两项矩阵乘，每项 $2 d_{\text{model}} L_t^2$ FLOPs，跨 $N_L$ 层）的累计注意力 FLOPs 呈 **$O(T^3)$ 三次方增长**：
-  $$\text{FLOPs}_{\text{attn}}^{\text{raw}}(T) = \sum_{t=1}^{T} 4 N_L d_{\text{model}} (L_t^{\text{raw}})^2 \approx \frac{4}{3} N_L d_{\text{model}} (u + v_{\text{raw}})^2 T^3$$
-  而在峰值第 $T$ 步，使用 Grouped-Query Attention（GQA，键值头数 $n_{\text{kv}}$，单头维数 $d_h$，每元素 $b_{\text{dtype}}$ 字节，含 K 与 V 两个张量）时的单请求 KV Cache 显存占用为：
-  $$M_{\text{KV}}(L_T) = 2 N_L n_{\text{kv}} d_h L_T b_{\text{dtype}}$$
+- **情况 A（裸 Shell 无压缩）**：第 $`t`$ 步送入 LLM 的上下文长度按等差数列线性发散：
 
-- **情况 B（SWE-agent ACI：有界视窗 + 有界搜索 + 最近 $k$ 轮观测折叠）**：当 $t > k$ 时，前 $t - 1 - k$ 轮的观测均已被压缩为 $v_0$，仅最近 $k$ 轮保留完整 $v_{\text{ACI}}$：
-  $$L_t^{\text{ACI}} = S_0 + (t - 1)u + \min(t - 1, k) v_{\text{ACI}} + \max(0, t - 1 - k) v_0$$
-  因为 $v_0 \ll v_{\text{ACI}}$ 且 $u \ll v_{\text{raw}}$，斜率从 $(u + v_{\text{raw}})$ 骤降至 $(u + v_0)$，上下文膨胀被彻底驯服。
+```math
+L_t^{\text{raw}} = S_0 + (t - 1)(u + v_{\text{raw}})
+```
+
+  整条 $`T`$ 轮轨迹的累计输入 Token 总量为：
+
+```math
+N_{\text{in}}^{\text{raw}}(T) = \sum_{t=1}^{T} L_t^{\text{raw}} = T S_0 + \frac{T(T - 1)}{2}(u + v_{\text{raw}})
+```
+
+  可见输入 Token 账单随轮数呈 **$`O(T^2)`$ 二次方爆炸**。进一步地，在不复用缓存的最坏重算（或单步重排 Prefill）下，Transformer 全层自注意力（$`QK^\top`$ 与 $`\text{Attn} \cdot V`$ 两项矩阵乘，每项 $`2 d_{\text{model}} L_t^2`$ FLOPs，跨 $`N_L`$ 层）的累计注意力 FLOPs 呈 **$`O(T^3)`$ 三次方增长**：
+
+```math
+\text{FLOPs}_{\text{attn}}^{\text{raw}}(T) = \sum_{t=1}^{T} 4 N_L d_{\text{model}} (L_t^{\text{raw}})^2 \approx \frac{4}{3} N_L d_{\text{model}} (u + v_{\text{raw}})^2 T^3
+```
+
+  而在峰值第 $`T`$ 步，使用 Grouped-Query Attention（GQA，键值头数 $`n_{\text{kv}}`$，单头维数 $`d_h`$，每元素 $`b_{\text{dtype}}`$ 字节，含 K 与 V 两个张量）时的单请求 KV Cache 显存占用为：
+
+```math
+M_{\text{KV}}(L_T) = 2 N_L n_{\text{kv}} d_h L_T b_{\text{dtype}}
+```
+
+
+- **情况 B（SWE-agent ACI：有界视窗 + 有界搜索 + 最近 $`k`$ 轮观测折叠）**：当 $`t > k`$ 时，前 $`t - 1 - k`$ 轮的观测均已被压缩为 $`v_0`$，仅最近 $`k`$ 轮保留完整 $`v_{\text{ACI}}`$：
+
+```math
+L_t^{\text{ACI}} = S_0 + (t - 1)u + \min(t - 1, k) v_{\text{ACI}} + \max(0, t - 1 - k) v_0
+```
+
+  因为 $`v_0 \ll v_{\text{ACI}}`$ 且 $`u \ll v_{\text{raw}}`$，斜率从 $`(u + v_{\text{raw}})`$ 骤降至 $`(u + v_0)`$，上下文膨胀被彻底驯服。
 
 - **Transformer 注意力有效信号质量（Effective Attention SNR）下界推导**：
-  设第 $t$ 步解码下一个动作 Token 时，当前上下文中真正决定正确修改位置与语义的“有效代码证据 Token”集合为 $\mathcal{I}_{\text{sig}}$（基数 $L_{\text{sig}}$），其余过期观测与刷屏噪声 Token 集合为 $\mathcal{I}_{\text{noise}}$（基数 $L_{\text{noise}, t} = L_t - L_{\text{sig}}$）。令目标查询向量 $q \in \mathbb{R}^{d_h}$ 对有效键向量的平均缩放点积 logit 为 $\mu_{\text{sig}} = \frac{1}{\sqrt{d_h}} \mathbb{E}_{j \in \mathcal{I}_{\text{sig}}}[q^\top k_j]$，对噪声键向量的平均 logit 为 $\mu_{\text{noise}}$，记语义判别边际（Logit Margin）为 $\Delta s = \mu_{\text{sig}} - \mu_{\text{noise}} > 0$。在同方差一阶近似下，Softmax 分配给有效证据的总注意力概率质量为：
-  $$P_{\text{sig}}(t) = \frac{\sum_{j \in \mathcal{I}_{\text{sig}}} e^{s_j}}{\sum_{j \in \mathcal{I}_{\text{sig}}} e^{s_j} + \sum_{r \in \mathcal{I}_{\text{noise}}} e^{s_r}} \approx \frac{L_{\text{sig}} e^{\mu_{\text{sig}}}}{L_{\text{sig}} e^{\mu_{\text{sig}}} + L_{\text{noise}, t} e^{\mu_{\text{noise}}}} = \frac{1}{1 + \frac{L_{\text{noise}, t}}{L_{\text{sig}}} e^{-\Delta s}}$$
-  定义噪声比 $\rho_t = L_{\text{noise}, t} / L_{\text{sig}}$。上式揭示了一条冷酷的物理定律：**Softmax 分母对噪声 Token 数呈严格线性累加，当 $\rho_t$ 超过 $e^{\Delta s}$ 时，即使单 Token 语义打分领先 $\Delta s$，有效证据的注意力总质量仍会断崖式跌破 50%，导致模型陷入注意力稀释与上下文遗忘**。
+  设第 $`t`$ 步解码下一个动作 Token 时，当前上下文中真正决定正确修改位置与语义的“有效代码证据 Token”集合为 $`\mathcal{I}_{\text{sig}}`$（基数 $`L_{\text{sig}}`$），其余过期观测与刷屏噪声 Token 集合为 $`\mathcal{I}_{\text{noise}}`$（基数 $`L_{\text{noise}, t} = L_t - L_{\text{sig}}`$）。令目标查询向量 $`q \in \mathbb{R}^{d_h}`$ 对有效键向量的平均缩放点积 logit 为 $`\mu_{\text{sig}} = \frac{1}{\sqrt{d_h}} \mathbb{E}_{j \in \mathcal{I}_{\text{sig}}}[q^\top k_j]`$，对噪声键向量的平均 logit 为 $`\mu_{\text{noise}}`$，记语义判别边际（Logit Margin）为 $`\Delta s = \mu_{\text{sig}} - \mu_{\text{noise}} > 0`$。在同方差一阶近似下，Softmax 分配给有效证据的总注意力概率质量为：
+
+```math
+P_{\text{sig}}(t) = \frac{\sum_{j \in \mathcal{I}_{\text{sig}}} e^{s_j}}{\sum_{j \in \mathcal{I}_{\text{sig}}} e^{s_j} + \sum_{r \in \mathcal{I}_{\text{noise}}} e^{s_r}} \approx \frac{L_{\text{sig}} e^{\mu_{\text{sig}}}}{L_{\text{sig}} e^{\mu_{\text{sig}}} + L_{\text{noise}, t} e^{\mu_{\text{noise}}}} = \frac{1}{1 + \frac{L_{\text{noise}, t}}{L_{\text{sig}}} e^{-\Delta s}}
+```
+
+  定义噪声比 $`\rho_t = L_{\text{noise}, t} / L_{\text{sig}}`$。上式揭示了一条冷酷的物理定律：**Softmax 分母对噪声 Token 数呈严格线性累加，当 $`\rho_t`$ 超过 $`e^{\Delta s}`$ 时，即使单 Token 语义打分领先 $`\Delta s`$，有效证据的注意力总质量仍会断崖式跌破 50%，导致模型陷入注意力稀释与上下文遗忘**。
 
 #### 具体参数规模代入数值算账
 
-取典型真实仓库修复配置：$T = 30$ 轮交互，系统提示与演示 $S_0 = 2{,}000$ tokens，每轮 Thought+Action 均值 $u = 250$ tokens。目标仓库单个核心源码文件约 1,500 行（每行均值 12 tokens，整文件 18,000 tokens）；30 轮中混含目录搜索、文件查看、编辑与测试：
-- **裸 Shell 均步观测**：无界 `cat` + 无界 `grep` + 长 `pytest` traceback，保守估计均步观测 $v_{\text{raw}} = 6{,}000$ tokens。
-  - 第 30 步峰值长度：$L_{30}^{\text{raw}} = 2{,}000 + 29 \times (250 + 6{,}000) = 183{,}250$ tokens（直接击穿 2024 年 GPT-4 Turbo 的 128k 窗口上限，触发强制硬截断丢失初始 Issue 描述！）。
-  - 30 轮累计输入总量：$N_{\text{in}}^{\text{raw}}(30) = 30 \times 2{,}000 + \frac{30 \times 29}{2} \times 6{,}250 = 60{,}000 + 2{,}718{,}750 = \mathbf{2{,}778{,}750}$ tokens。按 GPT-4 Turbo 当年 10 USD / 1M 输入 tokens 计，仅输入 API 费就高达 **27.79 USD**（是 4.00 USD 预算上限的 6.9 倍，意味着轨迹远未完成就会因超预算被强杀）。
-  - 70B GQA 模型（$N_L=80, n_{\text{kv}}=8, d_h=128, b_{\text{dtype}}=2\ \text{Bytes}$）单 Token KV 显存为 $2 \times 80 \times 8 \times 128 \times 2 = 327{,}680\ \text{Bytes} = 320\ \text{KB/token}$；在 $L_{30}^{\text{raw}} = 183{,}250$ 下，单条轨迹峰值 KV Cache 独占显存达 $183{,}250 \times 320\ \text{KB} \approx \mathbf{55.92\ GB}$（几乎吃光一整张 80GB H100 的可用 KV 显存池，吞吐并发归 1！）。
-- **SWE-agent ACI（$W=100, K_{\max}=50, k=5$）**：100 行窗口约 1,200 tokens，加上有界搜索与精简反馈，均步观测 $v_{\text{ACI}} = 1{,}200$ tokens，折叠占位 $v_0 = 25$ tokens。
-  - 第 30 步峰值长度：$L_{30}^{\text{ACI}} = 2{,}000 + 29 \times 250 + 5 \times 1{,}200 + 24 \times 25 = 2{,}000 + 7{,}250 + 6{,}000 + 600 = \mathbf{15{,}850}$ tokens（压缩比高达 **11.56 倍**，稳居 128k 窗口舒适区！）。
-  - 30 轮累计输入总量：前 6 轮（$t=1\dots6$）未触发折叠，长度依次为 $2000, 3450, 4900, 6350, 7800, 9250$（小计 $33{,}750$）；后 24 轮（$t=7\dots30$）公差仅为 $u + v_0 = 275$，首项 $9525$ 末项 $15850$（小计 $\frac{24 \times (9525 + 15850)}{2} = 304{,}500$）；合计 $N_{\text{in}}^{\text{ACI}}(30) = \mathbf{338{,}250}$ tokens（较裸 Shell 下降 **87.8%**！）。按 10 USD / 1M 输入 tokens 计仅约 **3.38 USD**（而在 SWE-bench 实际平均约 15–20 轮收敛下，单实例平均总费用精确落于论文报告的 **1.59–1.67 USD** 区间！）。
-  - 70B GQA 峰值 KV Cache 显存：$15{,}850 \times 320\ \text{KB} \approx \mathbf{4.84\ GB}$（节省 **91.3%** 显存，单卡并发提升 >11 倍）；Prefill 注意力总 FLOPs 下降至裸 Shell 的 **$(15850/183250)^2 \approx 0.75\%$**（超百倍算力节约）。
-  - **有效注意力 SNR 对比**：设核心 Bug 上下文有效证据 $L_{\text{sig}} = 400$ tokens，典型判别边际 $\Delta s = 3.5$（$e^{3.5} \approx 33.12$）：
-    - 裸 Shell 第 30 步（$L_{\text{noise}} = 182{,}850$）：$\rho = 457.1$，$P_{\text{sig}}^{\text{raw}} = \frac{1}{1 + 457.1 / 33.12} \approx \mathbf{6.75\%}$（93.2% 的注意力被垃圾观测抽干！）；
-    - ACI 第 30 步（$L_{\text{noise}} = 15{,}450$）：$\rho = 38.6$，$P_{\text{sig}}^{\text{ACI}} = \frac{1}{1 + 38.6 / 33.12} \approx \mathbf{46.16\%}$（核心证据注意力浓度提升 **6.83 倍**！）。
+取典型真实仓库修复配置：$`T = 30`$ 轮交互，系统提示与演示 $`S_0 = 2{,}000`$ tokens，每轮 Thought+Action 均值 $`u = 250`$ tokens。目标仓库单个核心源码文件约 1,500 行（每行均值 12 tokens，整文件 18,000 tokens）；30 轮中混含目录搜索、文件查看、编辑与测试：
+- **裸 Shell 均步观测**：无界 `cat` + 无界 `grep` + 长 `pytest` traceback，保守估计均步观测 $`v_{\text{raw}} = 6{,}000`$ tokens。
+  - 第 30 步峰值长度：$`L_{30}^{\text{raw}} = 2{,}000 + 29 \times (250 + 6{,}000) = 183{,}250`$ tokens（直接击穿 2024 年 GPT-4 Turbo 的 128k 窗口上限，触发强制硬截断丢失初始 Issue 描述！）。
+  - 30 轮累计输入总量：$`N_{\text{in}}^{\text{raw}}(30) = 30 \times 2{,}000 + \frac{30 \times 29}{2} \times 6{,}250 = 60{,}000 + 2{,}718{,}750 = \mathbf{2{,}778{,}750}`$ tokens。按 GPT-4 Turbo 当年 10 USD / 1M 输入 tokens 计，仅输入 API 费就高达 **27.79 USD**（是 4.00 USD 预算上限的 6.9 倍，意味着轨迹远未完成就会因超预算被强杀）。
+  - 70B GQA 模型（$`N_L=80, n_{\text{kv}}=8, d_h=128, b_{\text{dtype}}=2\ \text{Bytes}`$）单 Token KV 显存为 $`2 \times 80 \times 8 \times 128 \times 2 = 327{,}680\ \text{Bytes} = 320\ \text{KB/token}`$；在 $`L_{30}^{\text{raw}} = 183{,}250`$ 下，单条轨迹峰值 KV Cache 独占显存达 $`183{,}250 \times 320\ \text{KB} \approx \mathbf{55.92\ GB}`$（几乎吃光一整张 80GB H100 的可用 KV 显存池，吞吐并发归 1！）。
+- **SWE-agent ACI（$`W=100, K_{\max}=50, k=5`$）**：100 行窗口约 1,200 tokens，加上有界搜索与精简反馈，均步观测 $`v_{\text{ACI}} = 1{,}200`$ tokens，折叠占位 $`v_0 = 25`$ tokens。
+  - 第 30 步峰值长度：$`L_{30}^{\text{ACI}} = 2{,}000 + 29 \times 250 + 5 \times 1{,}200 + 24 \times 25 = 2{,}000 + 7{,}250 + 6{,}000 + 600 = \mathbf{15{,}850}`$ tokens（压缩比高达 **11.56 倍**，稳居 128k 窗口舒适区！）。
+  - 30 轮累计输入总量：前 6 轮（$`t=1\dots6`$）未触发折叠，长度依次为 $2000, 3450, 4900, 6350, 7800, 9250$（小计 $`33{,}750`$）；后 24 轮（$`t=7\dots30`$）公差仅为 $`u + v_0 = 275`$，首项 $`9525`$ 末项 $`15850`$（小计 $`\frac{24 \times (9525 + 15850)}{2} = 304{,}500`$）；合计 $`N_{\text{in}}^{\text{ACI}}(30) = \mathbf{338{,}250}`$ tokens（较裸 Shell 下降 **87.8%**！）。按 10 USD / 1M 输入 tokens 计仅约 **3.38 USD**（而在 SWE-bench 实际平均约 15–20 轮收敛下，单实例平均总费用精确落于论文报告的 **1.59–1.67 USD** 区间！）。
+  - 70B GQA 峰值 KV Cache 显存：$`15{,}850 \times 320\ \text{KB} \approx \mathbf{4.84\ GB}`$（节省 **91.3%** 显存，单卡并发提升 >11 倍）；Prefill 注意力总 FLOPs 下降至裸 Shell 的 **$`(15850/183250)^2 \approx 0.75\%`$**（超百倍算力节约）。
+  - **有效注意力 SNR 对比**：设核心 Bug 上下文有效证据 $`L_{\text{sig}} = 400`$ tokens，典型判别边际 $`\Delta s = 3.5`$（$`e^{3.5} \approx 33.12`$）：
+    - 裸 Shell 第 30 步（$`L_{\text{noise}} = 182{,}850`$）：$`\rho = 457.1`$，$`P_{\text{sig}}^{\text{raw}} = \frac{1}{1 + 457.1 / 33.12} \approx \mathbf{6.75\%}`$（93.2% 的注意力被垃圾观测抽干！）；
+    - ACI 第 30 步（$`L_{\text{noise}} = 15{,}450`$）：$`\rho = 38.6`$，$`P_{\text{sig}}^{\text{ACI}} = \frac{1}{1 + 38.6 / 33.12} \approx \mathbf{46.16\%}`$（核心证据注意力浓度提升 **6.83 倍**！）。
 
 ### 2.4 编辑语法破坏的马尔可夫吸收态 vs Linter 原子回滚几何收敛界
 
 #### 逐行推导
 
-考察一条需完成 $m$ 次代码编辑提交才能修复 Issue 的长程轨迹。设模型单次编辑动作引入致命语法/缩进/未定义符号错误的固有概率为 $p_{\text{syn}} \in (0, 1)$。
+考察一条需完成 $`m`$ 次代码编辑提交才能修复 Issue 的长程轨迹。设模型单次编辑动作引入致命语法/缩进/未定义符号错误的固有概率为 $`p_{\text{syn}} \in (0, 1)`$。
 
 **1. 无 Linter 门禁的裸编辑系统（状态不可逆污染）**：
-每次编辑无论对错均直接覆盖磁盘。连续 $m$ 次编辑全部保持 AST 完好的概率为 $(1 - p_{\text{syn}})^m$，因此整条轨迹至少一次陷入语法损坏工作区状态的概率为：
+每次编辑无论对错均直接覆盖磁盘。连续 $`m`$ 次编辑全部保持 AST 完好的概率为 $`(1 - p_{\text{syn}})^m`$，因此整条轨迹至少一次陷入语法损坏工作区状态的概率为：
 
-$$P_{\text{corrupt}}^{\text{no-lint}}(m) = 1 - (1 - p_{\text{syn}})^m$$
+```math
+P_{\text{corrupt}}^{\text{no-lint}}(m) = 1 - (1 - p_{\text{syn}})^m
+```
 
-一旦在第 $j$ 次编辑进入损坏状态 $S_{\text{broken}}$，由于后续 `pytest` 在语法解析阶段提前中止，模型不再获得业务断言反馈，只能盲目猜测错位缩进。设在无精准 Linter 定位下模型单步自行修复损坏态的概率为 $q_{\text{rec}}$，未修复而继续引入次生破坏（保持在 $S_{\text{broken}}$）的概率为 $1 - q_{\text{rec}}$。在有限剩余步数 $T_{\text{rem}}$ 内，滞留在损坏态的期望消耗步数为截断几何分布均值：
 
-$$\mathbb{E}[\Delta T_{\text{waste}}] = \sum_{r=0}^{T_{\text{rem}}-1} (1 - q_{\text{rec}})^r = \frac{1 - (1 - q_{\text{rec}})^{T_{\text{rem}}}}{q_{\text{rec}}}$$
+一旦在第 $`j`$ 次编辑进入损坏状态 $`S_{\text{broken}}`$，由于后续 `pytest` 在语法解析阶段提前中止，模型不再获得业务断言反馈，只能盲目猜测错位缩进。设在无精准 Linter 定位下模型单步自行修复损坏态的概率为 $`q_{\text{rec}}`$，未修复而继续引入次生破坏（保持在 $`S_{\text{broken}}`$）的概率为 $`1 - q_{\text{rec}}`$。在有限剩余步数 $`T_{\text{rem}}`$ 内，滞留在损坏态的期望消耗步数为截断几何分布均值：
 
-当 $q_{\text{rec}}$ 较小（例如复杂缩进错位下 $q_{\text{rec}} \approx 0.15$）时，一次未拦截的语法错误平均浪费 $\approx 6.7$ 轮交互（同时把 6.7 轮报错日志塞满上下文，触发不可逆的轨迹崩盘）。
+```math
+\mathbb{E}[\Delta T_{\text{waste}}] = \sum_{r=0}^{T_{\text{rem}}-1} (1 - q_{\text{rec}})^r = \frac{1 - (1 - q_{\text{rec}})^{T_{\text{rem}}}}{q_{\text{rec}}}
+```
+
+
+当 $`q_{\text{rec}}`$ 较小（例如复杂缩进错位下 $`q_{\text{rec}} \approx 0.15`$）时，一次未拦截的语法错误平均浪费 $`\approx 6.7`$ 轮交互（同时把 6.7 轮报错日志塞满上下文，触发不可逆的轨迹崩盘）。
 
 **2. 带 Linter 原子回滚的 ACI 编辑系统（状态不变式守卫）**：
-设静态检测器（如 `flake8 --select=E9,F63,F7,F82`）对语法/致命错误的检出召回率为 $\eta \in (0, 1]$，对合法代码的误报率为 $\alpha \ll 1$。单次调用 `edit` 有三种互斥转移结果：
-- **合法落盘（Clean Commit）**：$p_{\text{clean}} = (1 - p_{\text{syn}})(1 - \alpha)$，转移至洁净新态 $s'$；
-- **拦截并原子回滚（Intercept & Rollback）**：$p_{\text{rej}} = p_{\text{syn}}\eta + (1 - p_{\text{syn}})\alpha$，强制保持洁净原态 $s$ 并即时返回错误行号与 diff；
-- **漏检逃逸（Corrupt Escape）**：$p_{\text{esc}} = p_{\text{syn}}(1 - \eta)$，损坏代码漏入磁盘。
+设静态检测器（如 `flake8 --select=E9,F63,F7,F82`）对语法/致命错误的检出召回率为 $`\eta \in (0, 1]`$，对合法代码的误报率为 $`\alpha \ll 1`$。单次调用 `edit` 有三种互斥转移结果：
+- **合法落盘（Clean Commit）**：$`p_{\text{clean}} = (1 - p_{\text{syn}})(1 - \alpha)`$，转移至洁净新态 $`s'`$；
+- **拦截并原子回滚（Intercept & Rollback）**：$`p_{\text{rej}} = p_{\text{syn}}\eta + (1 - p_{\text{syn}})\alpha`$，强制保持洁净原态 $`s`$ 并即时返回错误行号与 diff；
+- **漏检逃逸（Corrupt Escape）**：$`p_{\text{esc}} = p_{\text{syn}}(1 - \eta)`$，损坏代码漏入磁盘。
 
 由于被拦截的尝试会严格保持在原洁净态重试，直到发生一次落盘事件（Clean Commit 或 Corrupt Escape）为止，单次编辑最终成功落盘所需的期望交互步数服从几何分布：
 
-$$\mathbb{E}[\tau_{\text{commit}}] = \frac{1}{1 - p_{\text{rej}}} = \frac{1}{p_{\text{clean}} + p_{\text{esc}}}$$
+```math
+\mathbb{E}[\tau_{\text{commit}}] = \frac{1}{1 - p_{\text{rej}}} = \frac{1}{p_{\text{clean}} + p_{\text{esc}}}
+```
+
 
 而在最终落盘的条件下，该次落盘属于漏检损坏代码的条件概率（单次有效编辑的逃逸风险）为：
 
-$$p_{\text{cond-esc}} = P(\text{Corrupt} \mid \text{Committed}) = \frac{p_{\text{esc}}}{p_{\text{clean}} + p_{\text{esc}}} = \frac{p_{\text{syn}}(1 - \eta)}{(1 - p_{\text{syn}})(1 - \alpha) + p_{\text{syn}}(1 - \eta)}$$
+```math
+p_{\text{cond-esc}} = P(\text{Corrupt} \mid \text{Committed}) = \frac{p_{\text{esc}}}{p_{\text{clean}} + p_{\text{esc}}} = \frac{p_{\text{syn}}(1 - \eta)}{(1 - p_{\text{syn}})(1 - \alpha) + p_{\text{syn}}(1 - \eta)}
+```
 
-由此得出带 Linter 原子回滚护栏时，完成 $m$ 次落盘编辑后工作区被语法污染的严格上界：
 
-$$P_{\text{corrupt}}^{\text{lint}}(m) = 1 - \left(1 - p_{\text{cond-esc}}\right)^m \approx m \cdot \frac{p_{\text{syn}}(1 - \eta)}{1 - p_{\text{syn}}}$$
+由此得出带 Linter 原子回滚护栏时，完成 $`m`$ 次落盘编辑后工作区被语法污染的严格上界：
+
+```math
+P_{\text{corrupt}}^{\text{lint}}(m) = 1 - \left(1 - p_{\text{cond-esc}}\right)^m \approx m \cdot \frac{p_{\text{syn}}(1 - \eta)}{1 - p_{\text{syn}}}
+```
+
 
 #### 数值算账
 
-代入 2024 年 GPT-4 Turbo 在真实仓库行号编辑中的经验参数：$p_{\text{syn}} = 0.12$（约每 8 次多行编辑出现 1 次缩进或闭合失误）、完整修复需 $m = 5$ 次编辑、Python `flake8` 对致命语法/缩进/未定义名错误的召回率 $\eta = 0.90$、误报率 $\alpha = 0.01$：
+代入 2024 年 GPT-4 Turbo 在真实仓库行号编辑中的经验参数：$`p_{\text{syn}} = 0.12`$（约每 8 次多行编辑出现 1 次缩进或闭合失误）、完整修复需 $`m = 5`$ 次编辑、Python `flake8` 对致命语法/缩进/未定义名错误的召回率 $`\eta = 0.90`$、误报率 $`\alpha = 0.01`$：
 - **无 Linter 裸编辑**：
-  $$P_{\text{corrupt}}^{\text{no-lint}}(5) = 1 - (1 - 0.12)^5 = 1 - 0.5277 = \mathbf{47.23\%}$$
+
+```math
+P_{\text{corrupt}}^{\text{no-lint}}(5) = 1 - (1 - 0.12)^5 = 1 - 0.5277 = \mathbf{47.23\%}
+```
+
   将近一半的长程修复任务在完成 5 次编辑前就会至少一次把仓库改到无法编译/解析！
 - **内置 Linter 原子回滚**：
-  - 拦截率 $p_{\text{rej}} = 0.12 \times 0.90 + 0.88 \times 0.01 = 0.1168$；
-  - 期望落盘步数 $\mathbb{E}[\tau_{\text{commit}}] = \frac{1}{1 - 0.1168} = \mathbf{1.132\ \text{turns}}$（5 次编辑总共仅多花 $5 \times 0.132 = 0.66$ 步，几乎零额外成本！）；
-  - 单次落盘条件逃逸率 $p_{\text{cond-esc}} = \frac{0.12 \times 0.10}{0.88 \times 0.99 + 0.012} = \frac{0.012}{0.8832} \approx \mathbf{1.359\%}$；
-  - 5 次编辑累计污染概率 $P_{\text{corrupt}}^{\text{lint}}(5) = 1 - (1 - 0.01359)^5 \approx \mathbf{6.61\%}$。
+  - 拦截率 $`p_{\text{rej}} = 0.12 \times 0.90 + 0.88 \times 0.01 = 0.1168`$；
+  - 期望落盘步数 $`\mathbb{E}[\tau_{\text{commit}}] = \frac{1}{1 - 0.1168} = \mathbf{1.132\ \text{turns}}`$（5 次编辑总共仅多花 $`5 \times 0.132 = 0.66`$ 步，几乎零额外成本！）；
+  - 单次落盘条件逃逸率 $`p_{\text{cond-esc}} = \frac{0.12 \times 0.10}{0.88 \times 0.99 + 0.012} = \frac{0.012}{0.8832} \approx \mathbf{1.359\%}`$；
+  - 5 次编辑累计污染概率 $`P_{\text{corrupt}}^{\text{lint}}(5) = 1 - (1 - 0.01359)^5 \approx \mathbf{6.61\%}`$。
 
 **核心结论**：仅用平均 **+0.66 步** 的同步 Linter 重试微成本，就将长程多编辑轨迹的 AST 损坏概率从 **47.23% 压低至 6.61%（风险锐降 7.1 倍）**——这正是论文 Table 3 中移除 Linter 后 SWE-bench Lite 解决率直接暴跌 **-3.0pp**（18.0% → 15.0%）的数学本质。
 
-### 2.5 最优视窗大小 $W^*$ 的信息-注意力折中方程（解释倒 U 型曲线）
+### 2.5 最优视窗大小 $`W^*`$ 的信息-注意力折中方程（解释倒 U 型曲线）
 
 SWE-agent 论文中一个极具启发性的反直觉实证结果是：**文件浏览窗口既不能太小（30 行 → 14.3%，跌 3.7pp），也不能太大（全文件 → 12.7%，跌 5.3pp），100 行处（18.0%）存在明显的倒 U 型极值点**。下面通过变分求极值严格导出这一规律。
 
-单次文件查看步的信息获取效用 $J(W)$ 由两个相互拮抗的物理因子决定：
-1. **单视窗语义闭包覆盖率 $C_{\text{sem}}(W)$**：真实 Python 仓库中，定位一个 Bug 往往需要同时看清目标函数签名、局部变量定义与核心分支块。设此类最小局部语义单元的长度近似服从均值为 $\bar{L}_{\text{fn}}$ 的指数分布，则窗口宽度 $W$ 一次完整包络目标语义单元（避免额外 `scroll_down` 跳步导致跨轮割裂记忆）的概率为：
-   $$C_{\text{sem}}(W) = 1 - \exp\left(-\frac{W}{\bar{L}_{\text{fn}}}\right)$$
-2. **窗口内注意力保真因子 $P_{\text{focus}}(W)$**：由 2.3 节 Softmax 稀释公式，视窗每增大 1 行，窗口内的非相关代码行线性增加，设归一化注意力稀释系数为 $\beta > 0$，则模型精确锁定目标编辑行号的聚焦效率按反比例衰减：
-   $$P_{\text{focus}}(W) = \frac{1}{1 + \beta W}$$
+单次文件查看步的信息获取效用 $`J(W)`$ 由两个相互拮抗的物理因子决定：
+1. **单视窗语义闭包覆盖率 $`C_{\text{sem}}(W)`$**：真实 Python 仓库中，定位一个 Bug 往往需要同时看清目标函数签名、局部变量定义与核心分支块。设此类最小局部语义单元的长度近似服从均值为 $`\bar{L}_{\text{fn}}`$ 的指数分布，则窗口宽度 $`W`$ 一次完整包络目标语义单元（避免额外 `scroll_down` 跳步导致跨轮割裂记忆）的概率为：
+
+```math
+C_{\text{sem}}(W) = 1 - \exp\left(-\frac{W}{\bar{L}_{\text{fn}}}\right)
+```
+
+2. **窗口内注意力保真因子 $`P_{\text{focus}}(W)`$**：由 2.3 节 Softmax 稀释公式，视窗每增大 1 行，窗口内的非相关代码行线性增加，设归一化注意力稀释系数为 $`\beta > 0`$，则模型精确锁定目标编辑行号的聚焦效率按反比例衰减：
+
+```math
+P_{\text{focus}}(W) = \frac{1}{1 + \beta W}
+```
+
 
 将两者相乘得到单步视窗综合认知效用函数：
 
-$$J(W) = \frac{1 - e^{-W / \bar{L}_{\text{fn}}}}{1 + \beta W}$$
+```math
+J(W) = \frac{1 - e^{-W / \bar{L}_{\text{fn}}}}{1 + \beta W}
+```
 
-对 $W$ 求一阶导数并令 $\frac{dJ}{dW} = 0$：
 
-$$\frac{dJ}{dW} = \frac{\frac{1}{\bar{L}_{\text{fn}}} e^{-W / \bar{L}_{\text{fn}}}(1 + \beta W) - \beta\left(1 - e^{-W / \bar{L}_{\text{fn}}}\right)}{(1 + \beta W)^2} = 0$$
+对 $`W`$ 求一阶导数并令 $`\frac{dJ}{dW} = 0`$：
 
-化简分子，将含 $e^{-W / \bar{L}_{\text{fn}}}$ 项移至同侧：
+```math
+\frac{dJ}{dW} = \frac{\frac{1}{\bar{L}_{\text{fn}}} e^{-W / \bar{L}_{\text{fn}}}(1 + \beta W) - \beta\left(1 - e^{-W / \bar{L}_{\text{fn}}}\right)}{(1 + \beta W)^2} = 0
+```
 
-$$e^{-W^* / \bar{L}_{\text{fn}}} \left(\frac{1 + \beta W^*}{\bar{L}_{\text{fn}}} + \beta\right) = \beta \implies e^{W^* / \bar{L}_{\text{fn}}} = 1 + \frac{1 + \beta W^*}{\beta \bar{L}_{\text{fn}}}$$
 
-由于右侧关于 $W^*$ 为线性增函数、左侧为严格凸指数增函数，且在 $W = 0$ 处左侧 $1 < 1 + \frac{1}{\beta \bar{L}_{\text{fn}}}$，因此**必然存在唯一正全局极大值点 $W^* > 0$**（严格倒 U 型曲线）。
+化简分子，将含 $`e^{-W / \bar{L}_{\text{fn}}}`$ 项移至同侧：
+
+```math
+e^{-W^* / \bar{L}_{\text{fn}}} \left(\frac{1 + \beta W^*}{\bar{L}_{\text{fn}}} + \beta\right) = \beta \implies e^{W^* / \bar{L}_{\text{fn}}} = 1 + \frac{1 + \beta W^*}{\beta \bar{L}_{\text{fn}}}
+```
+
+
+由于右侧关于 $`W^*`$ 为线性增函数、左侧为严格凸指数增函数，且在 $`W = 0`$ 处左侧 $`1 < 1 + \frac{1}{\beta \bar{L}_{\text{fn}}}`$，因此**必然存在唯一正全局极大值点 $`W^* > 0`$**（严格倒 U 型曲线）。
 
 #### 数值算账
 
-取 Python 开源项目典型方法与周边上下文均值 $\bar{L}_{\text{fn}} = 45$ 行，注意力半衰尺度 $1/\beta = 250$ 行（即 $\beta = 0.004\ \text{line}^{-1}$，与单文件 250 行以上显著稀释吻合）：
-- 令 $x = W / 45$，参数 $c = \beta \bar{L}_{\text{fn}} = 0.18$，超越方程化为 $e^x = 1 + \frac{1 + 0.18x}{0.18} = 6.5556 + x$。
-- 数值迭代求解：$x = 2.10 \Rightarrow e^{2.10} = 8.166 < 8.656$；$x = 2.16 \Rightarrow e^{2.16} = 8.671 < 8.716$；精确解 $x^* \approx 2.1658$，由此得理论最优视窗：
-  $$W^* = 45 \times 2.1658 \approx \mathbf{97.5\ \text{lines}}$$
-  与 SWE-agent 经验设定的 **100 行** 惊人吻合！
-- 对比三档视窗的理论综合效用 $J(W)$：
-  - $W = 30$ 行：$J(30) = \frac{1 - e^{-30/45}}{1 + 0.12} = \frac{0.4866}{1.12} = \mathbf{0.434}$ （过窄，函数体被腰斩，迫使频繁滚动）；
-  - $W = 100$ 行：$J(100) = \frac{1 - e^{-100/45}}{1 + 0.40} = \frac{0.8916}{1.40} = \mathbf{0.637}$ （**全局极值甜点区**）；
-  - $W = 1{,}000$ 行（典型全文件）：$J(1000) = \frac{1 - e^{-22.2}}{1 + 4.00} = \frac{1.000}{5.00} = \mathbf{0.200}$ （语义覆盖饱和，但 80% 注意力被无关代码淹没！）。
+取 Python 开源项目典型方法与周边上下文均值 $`\bar{L}_{\text{fn}} = 45`$ 行，注意力半衰尺度 $`1/\beta = 250`$ 行（即 $`\beta = 0.004\ \text{line}^{-1}`$，与单文件 250 行以上显著稀释吻合）：
+- 令 $`x = W / 45`$，参数 $`c = \beta \bar{L}_{\text{fn}} = 0.18`$，超越方程化为 $`e^x = 1 + \frac{1 + 0.18x}{0.18} = 6.5556 + x`$。
+- 数值迭代求解：$`x = 2.10 \Rightarrow e^{2.10} = 8.166 < 8.656`$；$`x = 2.16 \Rightarrow e^{2.16} = 8.671 < 8.716`$；精确解 $`x^* \approx 2.1658`$，由此得理论最优视窗：
 
-理论曲线 $J(100) > J(30) > J(1000)$ 完整且定量地解释了原论文 Table 3 中 **18.0% > 14.3% > 12.7%** 的非单调排序。
+```math
+W^* = 45 \times 2.1658 \approx \mathbf{97.5\ \text{lines}}
+```
+
+  与 SWE-agent 经验设定的 **100 行** 惊人吻合！
+- 对比三档视窗的理论综合效用 $`J(W)`$：
+  - $`W = 30`$ 行：$`J(30) = \frac{1 - e^{-30/45}}{1 + 0.12} = \frac{0.4866}{1.12} = \mathbf{0.434}`$ （过窄，函数体被腰斩，迫使频繁滚动）；
+  - $`W = 100`$ 行：$`J(100) = \frac{1 - e^{-100/45}}{1 + 0.40} = \frac{0.8916}{1.40} = \mathbf{0.637}`$ （**全局极值甜点区**）；
+  - $`W = 1{,}000`$ 行（典型全文件）：$`J(1000) = \frac{1 - e^{-22.2}}{1 + 4.00} = \frac{1.000}{5.00} = \mathbf{0.200}`$ （语义覆盖饱和，但 80% 注意力被无关代码淹没！）。
+
+理论曲线 $`J(100) > J(30) > J(1000)`$ 完整且定量地解释了原论文 Table 3 中 **18.0% > 14.3% > 12.7%** 的非单调排序。
 
 ### 2.6 历史观测折叠与 KV Prefix Cache 的联合成本方程（2025–2026 核心工程拐点）
 
 在 2024 年 5 月 SWE-agent 论文发表时，主流 API（如早期 `gpt-4-1106-preview`）尚未普及显式 Prompt Prefix Caching（按 0.1x 折扣计费历史前缀）。因此论文采用滑动窗口 `LastNObservations(k=5)` 直接改写旧消息，能立竿见影节省 80%+ 输入费用。但到了 2025–2026 年，Anthropic `cache_control`、OpenAI Automatic Prompt Caching 与 vLLM/SGLang RadixAttention 成为标配，**滑动窗口折叠与 Prefix Cache 之间爆发了致命的结构性冲突**。
 
-下面精确推导三种历史管理策略在 $T$ 轮交互下的**等效全价输入 Token 成本 $C_{\text{eq}}(T)$**（设单步新增完整内容 $w = u + v$，折叠占位 $v_0$，Cache Read 折扣 $\gamma = 0.10$，Cache Write 倍率 $\gamma_w = 1.25$，为简洁假设 $T > k$）：
+下面精确推导三种历史管理策略在 $`T`$ 轮交互下的**等效全价输入 Token 成本 $`C_{\text{eq}}(T)`$**（设单步新增完整内容 $`w = u + v`$，折叠占位 $`v_0`$，Cache Read 折扣 $`\gamma = 0.10`$，Cache Write 倍率 $`\gamma_w = 1.25`$，为简洁假设 $`T > k`$）：
 
 1. **策略 A：`LastNObservations(k)` 滑动折叠（前缀每步漂移）**
-   在第 $t > k + 1$ 步，位于位置 $t - 1 - k$ 的观测被由 $v$ 改写为 $v_0$。因此，只有索引 $[0, t - 2 - k]$ 之前的折叠前缀保持字节一致（可命中 Prefix Cache，按 $\gamma$ 计费）；从位置 $t - 1 - k$ 开始的**全部最近 $k$ 轮完整观测与动作**都位于突变点之后，**Prefix Cache 命中率归零（按原价 1.0 或写缓存倍率 $\gamma_w$ 重新计费与重新 Prefill！）**：
-   - 第 $t$ 步（$t > k$）稳定可缓存前缀长度：$P_t^{(A)} = S_0 + (t - 1 - k)(u + v_0)$；
-   - 第 $t$ 步缓存失效需全价重算的尾部后缀长度：$U_t^{(A)} = k(u + v) + v_0$（近似记为 $k w$）；
-   - 单步等效计费 Token 为 $\gamma P_t^{(A)} + 1.0 \cdot U_t^{(A)}$（未开启写缓存倍率，按标准重算算）。对 $t = 1 \dots T$ 求和（近似主项）：
-     $$C_{\text{eq}}^{(A)}(T) \approx T \gamma S_0 + \frac{\gamma}{2}(T - k)^2 (u + v_0) + (T - k) k (u + v) + \sum_{t=1}^{k} \left[S_0 + (t-1)(u+v)\right]$$
-   注意第三项 $(T - k) k (u + v)$：由于每一步都在失效点之后，**最近 $k=5$ 轮高达数千 Token 的观测在每一轮都被全价重复计费与重复计算 Prefill**！
+   在第 $`t > k + 1`$ 步，位于位置 $`t - 1 - k`$ 的观测被由 $`v`$ 改写为 $`v_0`$。因此，只有索引 $`[0, t - 2 - k]`$ 之前的折叠前缀保持字节一致（可命中 Prefix Cache，按 $`\gamma`$ 计费）；从位置 $`t - 1 - k`$ 开始的**全部最近 $`k`$ 轮完整观测与动作**都位于突变点之后，**Prefix Cache 命中率归零（按原价 1.0 或写缓存倍率 $`\gamma_w`$ 重新计费与重新 Prefill！）**：
+   - 第 $`t`$ 步（$`t > k`$）稳定可缓存前缀长度：$`P_t^{(A)} = S_0 + (t - 1 - k)(u + v_0)`$；
+   - 第 $`t`$ 步缓存失效需全价重算的尾部后缀长度：$`U_t^{(A)} = k(u + v) + v_0`$（近似记为 $`k w`$）；
+   - 单步等效计费 Token 为 $`\gamma P_t^{(A)} + 1.0 \cdot U_t^{(A)}`$（未开启写缓存倍率，按标准重算算）。对 $`t = 1 \dots T`$ 求和（近似主项）：
+
+```math
+C_{\text{eq}}^{(A)}(T) \approx T \gamma S_0 + \frac{\gamma}{2}(T - k)^2 (u + v_0) + (T - k) k (u + v) + \sum_{t=1}^{k} \left[S_0 + (t-1)(u+v)\right]
+```
+
+   注意第三项 $`(T - k) k (u + v)`$：由于每一步都在失效点之后，**最近 $`k=5`$ 轮高达数千 Token 的观测在每一轮都被全价重复计费与重复计算 Prefill**！
 
 2. **策略 B：纯 Append-Only + `CacheControl` 断点（前缀 100% 稳定）**
-   从不修改任何历史消息，每一步历史前缀 $L_{t-1} = S_0 + (t - 1)w$ 全部 100% 命中 Prefix Cache（仅按 $\gamma = 0.10$ 计费），每步仅新追加的 1 轮消息 $w = u + v$ 按 $\gamma_w = 1.25$ 写入缓存（首轮 $S_0$ 写一次缓存）：
-   $$C_{\text{eq}}^{(B)}(T) = \gamma_w S_0 + (T - 1)\gamma S_0 + \gamma_w (T - 1) w + \gamma w \frac{(T - 1)(T - 2)}{2}$$
+   从不修改任何历史消息，每一步历史前缀 $`L_{t-1} = S_0 + (t - 1)w`$ 全部 100% 命中 Prefix Cache（仅按 $`\gamma = 0.10`$ 计费），每步仅新追加的 1 轮消息 $`w = u + v`$ 按 $`\gamma_w = 1.25`$ 写入缓存（首轮 $`S_0`$ 写一次缓存）：
 
-3. **策略 C：2025–2026 工业界最优——周期性检查点压缩（Epoch Compaction，每 $M$ 轮压缩一次）**
-   在每个长度为 $M$（例如 $M = 12$ 轮）的 Epoch 内严格保持 Append-Only（100% 享受 $\gamma = 0.10$ 缓存读折扣），仅在跨越 Epoch 边界时将上一周期总结为紧凑摘要 $S_{\text{sum}}$（如 600 tokens）重建一次缓存前缀，既避免策略 A 每步击穿缓存的 $k w$ 重复重算，又彻底消灭策略 B 在超长程（$T > 50$）下的 $O(T^2)$ 尾部通胀与上下文失焦！
+```math
+C_{\text{eq}}^{(B)}(T) = \gamma_w S_0 + (T - 1)\gamma S_0 + \gamma_w (T - 1) w + \gamma w \frac{(T - 1)(T - 2)}{2}
+```
 
-#### 数值算账（验证策略 A 与策略 B 的精确交叉拐点 $T^*$）
 
-代入真实生产参数：$S_0 = 2{,}000,\ u = 250,\ v = 1{,}500\ (w = 1{,}750),\ v_0 = 25,\ k = 5,\ \gamma = 0.10,\ \gamma_w = 1.25$，考察 $T = 30$ 轮（典型中等难度 Bug 修复任务）：
+3. **策略 C：2025–2026 工业界最优——周期性检查点压缩（Epoch Compaction，每 $`M`$ 轮压缩一次）**
+   在每个长度为 $`M`$（例如 $`M = 12`$ 轮）的 Epoch 内严格保持 Append-Only（100% 享受 $`\gamma = 0.10`$ 缓存读折扣），仅在跨越 Epoch 边界时将上一周期总结为紧凑摘要 $`S_{\text{sum}}`$（如 600 tokens）重建一次缓存前缀，既避免策略 A 每步击穿缓存的 $`k w`$ 重复重算，又彻底消灭策略 B 在超长程（$`T > 50`$）下的 $`O(T^2)`$ 尾部通胀与上下文失焦！
+
+#### 数值算账（验证策略 A 与策略 B 的精确交叉拐点 $`T^*`$）
+
+代入真实生产参数：$`S_0 = 2{,}000,\ u = 250,\ v = 1{,}500\ (w = 1{,}750),\ v_0 = 25,\ k = 5,\ \gamma = 0.10,\ \gamma_w = 1.25`$，考察 $`T = 30`$ 轮（典型中等难度 Bug 修复任务）：
 - **策略 A（`LastNObservations(5)` 滑动折叠，即使已开缓存但被前缀突变击穿）**：
-  - 前 5 轮（$t=1\dots5$，尚未折叠，可视作 Append-only 建缓存）：首轮写 $2{,}000 \times 1.25 = 2{,}500$，后 4 轮新写 $4 \times 1750 \times 1.25 = 8{,}750$，读历史缓存 $0.1 \times (4 \times 2000 + 6 \times 1750) = 1{,}850$，前 5 轮小计 $= 13{,}100$；
-  - 后 25 轮（$t=6\dots30$）：每轮必须全价重算位于突变点后的 5 轮完整观测 $5 \times 1{,}750 + 25 = 8{,}775$ tokens（25 轮重算 $= 25 \times 8{,}775 = 219{,}375$），外加折叠前缀缓存读 $0.1 \times \sum_{j=0}^{24}(2000 + 275j) = 0.1 \times (50000 + 82500) = 13{,}250$；
-  - **策略 A 总等效计费 Token**：$13{,}100 + 219{,}375 + 13{,}250 = \mathbf{245{,}725}$ tokens（若完全无缓存，策略 A 裸计费更高达 **376,975** tokens）。
+  - 前 5 轮（$`t=1\dots5`$，尚未折叠，可视作 Append-only 建缓存）：首轮写 $`2{,}000 \times 1.25 = 2{,}500`$，后 4 轮新写 $`4 \times 1750 \times 1.25 = 8{,}750`$，读历史缓存 $`0.1 \times (4 \times 2000 + 6 \times 1750) = 1{,}850`$，前 5 轮小计 $`= 13{,}100`$；
+  - 后 25 轮（$`t=6\dots30`$）：每轮必须全价重算位于突变点后的 5 轮完整观测 $`5 \times 1{,}750 + 25 = 8{,}775`$ tokens（25 轮重算 $`= 25 \times 8{,}775 = 219{,}375`$），外加折叠前缀缓存读 $`0.1 \times \sum_{j=0}^{24}(2000 + 275j) = 0.1 \times (50000 + 82500) = 13{,}250`$；
+  - **策略 A 总等效计费 Token**：$`13{,}100 + 219{,}375 + 13{,}250 = \mathbf{245{,}725}`$ tokens（若完全无缓存，策略 A 裸计费更高达 **376,975** tokens）。
 - **策略 B（Append-Only + `CacheControl` 断点）**：
-  - 系统提示成本：$1.25 \times 2{,}000 + 29 \times 0.10 \times 2{,}000 = 2{,}500 + 5{,}800 = 8{,}300$；
-  - 每轮增量写缓存成本：$29 \times 1.25 \times 1{,}750 = 63{,}437.5$；
-  - 历史增量读缓存成本：$0.10 \times 1{,}750 \times \frac{29 \times 28}{2} = 175 \times 406 = 71{,}050$；
-  - **策略 B 总等效计费 Token**：$8{,}300 + 63{,}437.5 + 71{,}050 = \mathbf{142{,}787.5}$ tokens！
+  - 系统提示成本：$`1.25 \times 2{,}000 + 29 \times 0.10 \times 2{,}000 = 2{,}500 + 5{,}800 = 8{,}300`$；
+  - 每轮增量写缓存成本：$`29 \times 1.25 \times 1{,}750 = 63{,}437.5`$；
+  - 历史增量读缓存成本：$`0.10 \times 1{,}750 \times \frac{29 \times 28}{2} = 175 \times 406 = 71{,}050`$；
+  - **策略 B 总等效计费 Token**：$`8{,}300 + 63{,}437.5 + 71{,}050 = \mathbf{142{,}787.5}`$ tokens！
 
-**震撼结论**：在 $T = 30$ 轮时，**保留全部历史观测的 Append-Only + Prefix Cache 策略（142.8k 等效 tokens）反而比折叠历史的 `LastNObservations(5)`（245.7k 等效 tokens）便宜 41.9%，且首字延迟 TTFT 大幅降低**！将策略 B 的第 $t$ 步边际成本 $\Delta C_t^{(B)} = \gamma S_0 + \gamma(t - 2)w + \gamma_w w$ 与策略 A 的第 $t$ 步边际成本 $\Delta C_t^{(A)} = \gamma S_0 + \gamma(t - 1 - k)(u + v_0) + k w + v_0$ 联立（注意 $w - u - v_0 = v - v_0 = 1{,}475$），解得二者单步边际成本反转的精确临界步数：
+**震撼结论**：在 $`T = 30`$ 轮时，**保留全部历史观测的 Append-Only + Prefix Cache 策略（142.8k 等效 tokens）反而比折叠历史的 `LastNObservations(5)`（245.7k 等效 tokens）便宜 41.9%，且首字延迟 TTFT 大幅降低**！将策略 B 的第 $`t`$ 步边际成本 $`\Delta C_t^{(B)} = \gamma S_0 + \gamma(t - 2)w + \gamma_w w`$ 与策略 A 的第 $`t`$ 步边际成本 $`\Delta C_t^{(A)} = \gamma S_0 + \gamma(t - 1 - k)(u + v_0) + k w + v_0`$ 联立（注意 $`w - u - v_0 = v - v_0 = 1{,}475`$），解得二者单步边际成本反转的精确临界步数：
 
-$$t_{\text{margin}}^* = \frac{(k - \gamma_w + 2\gamma)w + v_0 - \gamma(1 + k)(u + v_0)}{\gamma(v - v_0)} = \frac{6{,}772.5}{147.5} \approx \mathbf{45.92\ (\text{即第 } 46\ \text{轮})}$$
+```math
+t_{\text{margin}}^* = \frac{(k - \gamma_w + 2\gamma)w + v_0 - \gamma(1 + k)(u + v_0)}{\gamma(v - v_0)} = \frac{6{,}772.5}{147.5} \approx \mathbf{45.92\ (\text{即第 } 46\ \text{轮})}
+```
 
-而计入前 45 轮累计节省的成本红利后，累计总成本的精确交叉拐点高达 **$T^* = 86$ 轮**（第 86 轮时策略 A 累计 $829{,}175$ tokens，策略 B 累计 $830{,}187.5$ tokens）！这也完美解释了为何 SWE-agent 1.0 官方文档特别标注“`last_n_observations` 会破坏 Prompt Caching”，以及 2025–2026 年 Claude Code 全面转向“**Append-Only + CacheControl 断点 + 触达上下文阈值时整段周期 Compaction**”的根本数学动因。
+
+而计入前 45 轮累计节省的成本红利后，累计总成本的精确交叉拐点高达 **$`T^* = 86`$ 轮**（第 86 轮时策略 A 累计 $`829{,}175`$ tokens，策略 B 累计 $`830{,}187.5`$ tokens）！这也完美解释了为何 SWE-agent 1.0 官方文档特别标注“`last_n_observations` 会破坏 Prompt Caching”，以及 2025–2026 年 Claude Code 全面转向“**Append-Only + CacheControl 断点 + 触达上下文阈值时整段周期 Compaction**”的根本数学动因。
 
 ---
 
@@ -343,7 +433,7 @@ $$t_{\text{margin}}^* = \frac{(k - \gamma_w + 2\gamma)w + v_0 - \gamma(1 + k)(u 
 2. **多文件深度跨模块重构下的“100 行隧道视野（Tunnel Vision）”**：
    经典 `open` 原语一次仅维护单个当前打开文件的 100 行窗口。面对需要同时比对接口定义（`.h`/`.pyi`）、实现文件与多处调用方的复杂重构任务，模型必须在多个文件间反复 `open` 切换，且旧窗口内容在 5 轮后会被折叠，极易丢失跨文件签名一致性。
 3. **绝对行号编辑（`edit start:end`）对微位移的极端脆弱性**：
-   行号区间替换要求模型精准数出起止行号。一旦代码包含大量相似空行或连续多轮修改，即便提供了显式行号，LLM 仍容易产生 $\pm 1\text{–}2$ 行的 Off-by-one 误差，进而截断相邻语句。2024 下半年起，Anthropic 用基于唯一上下文片段匹配的 `str_replace`（精确字符串替换）证明了**语义内容锚定在可靠性上全面碾压绝对行号锚定**。
+   行号区间替换要求模型精准数出起止行号。一旦代码包含大量相似空行或连续多轮修改，即便提供了显式行号，LLM 仍容易产生 $`\pm 1\text{–}2`$ 行的 Off-by-one 误差，进而截断相邻语句。2024 下半年起，Anthropic 用基于唯一上下文片段匹配的 `str_replace`（精确字符串替换）证明了**语义内容锚定在可靠性上全面碾压绝对行号锚定**。
 4. **滑动观测折叠与 Prefix Caching 的经济性反转**：
    如 2.6 节严格证明，在支持 0.1x 缓存读折扣的 2025–2026 推理基础设施上，每轮改写前部消息的 `LastNObservations` 会在 1–75 轮区间内因持续击穿 KV Prefix Cache 而导致**费用更贵、TTFT 更慢**，必须升级为“Append-Only + 周期性检查点压缩”。
 5. **有状态伪终端（Stateful PTY / `pexpect`）的脆弱性**：
@@ -359,13 +449,13 @@ SWE-agent 官方仓库经历了从 **NeurIPS 2024 论文经典版（v0.7 系列�
 
 | 论文核心机制 / 数学算子 | NeurIPS 2024 经典版路径（v0.7） | 现代模块化架构路径（SWE-agent 1.0+） | 核心函数 / 类与工程职责 |
 | :--- | :--- | :--- | :--- |
-| **有界文件浏览算子** $\Phi_{\text{view}}(F, c, W=100)$ | `config/commands/defaults.sh` | `tools/windowed/bin/open`, `goto`, `scroll_up`, `scroll_down` | 维护当前打开文件与中心行指针，格式化输出带绝对行号的 100 行窗口及上下剩余行数提示 |
-| **内置 Linter 原子回滚算子** $\mathcal{T}_{\text{lint}}(s_t, a_t^{\text{edit}})$ | `config/commands/edit_linting.sh` | `tools/windowed/bin/edit` 与 `tools/edit_anthropic/bin/str_replace_editor` | 先备份原文件，写入替换片段后调用 `flake8` 检查致命语法/缩进错误；失败则 `cp` 原子恢复原文件并输出行级错误 diff |
-| **有界搜索摘要算子** $\Phi_{\text{search}}(Q, K_{\max}=50)$ | `config/commands/defaults.sh` (`search_dir`, `search_file`, `find_file`) | `tools/search/bin/search_dir`, `search_file`, `find_file` | 封装 `grep`/`find`，按文件统计匹配次数；匹配文件/条目超 50 时拦截展开并提示细化搜索词 |
-| **历史观测折叠算子** $\Phi_{\text{hist}}(\mathcal{H}_t, k=5)$ | `sweagent/agent/history_processors.py`（早期内嵌于 `agents.py`） | `sweagent/agent/history_processors.py` (`LastNObservations`, `CacheControlHistoryProcessor`) | `LastNObservations` 将超过近 $n$ 轮的旧环境观测替换为 `"Old environment output: (n lines omitted)"`；`CacheControlHistoryProcessor` 注入 Anthropic Prompt Caching 断点 |
-| **动作空间解析与强类型校验** $\mathcal{A}_{\text{ACI}}$ | `sweagent/agent/commands.py` | `sweagent/tools/commands.py` (`Command`, `Argument`) & `sweagent/tools/parsing.py` | 基于 Pydantic 定义工具签名、参数类型与文档字符串，支持 `thought_action` 与原生 `function_calling` 解析 |
-| **POMDP 策略主循环与预算熔断** $(B_{\text{cost}}, T_{\max})$ | `sweagent/agent/agents.py` (`Agent.run`, `step`) | `sweagent/agent/agents.py` (`AbstractAgent`, `DefaultAgent`, `ShellAgent`) | 串联历史处理器、LLM 采样、动作解析、环境执行、费用/步数硬上限检查与 `submit` 终态判定 |
-| **Docker 隔离沙箱与静默输出护栏** $\mathcal{E}_{\text{ACI}}$ | `sweagent/environment/swe_env.py` (`SWEEnv`) | `sweagent/environment/swe_env.py` (`SWEEnv` 封装 `SWE-ReX` Deployment) | 启动隔离 Docker 容器、注入 `PAGER=cat`/`GIT_PAGER=cat`、单命令 `execution_timeout` 熔断、空输出注入显式成功提示并抽取 `git diff` |
+| **有界文件浏览算子** $`\Phi_{\text{view}}(F, c, W=100)`$ | `config/commands/defaults.sh` | `tools/windowed/bin/open`, `goto`, `scroll_up`, `scroll_down` | 维护当前打开文件与中心行指针，格式化输出带绝对行号的 100 行窗口及上下剩余行数提示 |
+| **内置 Linter 原子回滚算子** $`\mathcal{T}_{\text{lint}}(s_t, a_t^{\text{edit}})`$ | `config/commands/edit_linting.sh` | `tools/windowed/bin/edit` 与 `tools/edit_anthropic/bin/str_replace_editor` | 先备份原文件，写入替换片段后调用 `flake8` 检查致命语法/缩进错误；失败则 `cp` 原子恢复原文件并输出行级错误 diff |
+| **有界搜索摘要算子** $`\Phi_{\text{search}}(Q, K_{\max}=50)`$ | `config/commands/defaults.sh` (`search_dir`, `search_file`, `find_file`) | `tools/search/bin/search_dir`, `search_file`, `find_file` | 封装 `grep`/`find`，按文件统计匹配次数；匹配文件/条目超 50 时拦截展开并提示细化搜索词 |
+| **历史观测折叠算子** $`\Phi_{\text{hist}}(\mathcal{H}_t, k=5)`$ | `sweagent/agent/history_processors.py`（早期内嵌于 `agents.py`） | `sweagent/agent/history_processors.py` (`LastNObservations`, `CacheControlHistoryProcessor`) | `LastNObservations` 将超过近 $`n`$ 轮的旧环境观测替换为 `"Old environment output: (n lines omitted)"`；`CacheControlHistoryProcessor` 注入 Anthropic Prompt Caching 断点 |
+| **动作空间解析与强类型校验** $`\mathcal{A}_{\text{ACI}}`$ | `sweagent/agent/commands.py` | `sweagent/tools/commands.py` (`Command`, `Argument`) & `sweagent/tools/parsing.py` | 基于 Pydantic 定义工具签名、参数类型与文档字符串，支持 `thought_action` 与原生 `function_calling` 解析 |
+| **POMDP 策略主循环与预算熔断** $`(B_{\text{cost}}, T_{\max})`$ | `sweagent/agent/agents.py` (`Agent.run`, `step`) | `sweagent/agent/agents.py` (`AbstractAgent`, `DefaultAgent`, `ShellAgent`) | 串联历史处理器、LLM 采样、动作解析、环境执行、费用/步数硬上限检查与 `submit` 终态判定 |
+| **Docker 隔离沙箱与静默输出护栏** $`\mathcal{E}_{\text{ACI}}`$ | `sweagent/environment/swe_env.py` (`SWEEnv`) | `sweagent/environment/swe_env.py` (`SWEEnv` 封装 `SWE-ReX` Deployment) | 启动隔离 Docker 容器、注入 `PAGER=cat`/`GIT_PAGER=cat`、单命令 `execution_timeout` 熔断、空输出注入显式成功提示并抽取 `git diff` |
 
 ### 4.2 最小可运行验真代码 1：SWE-agent ACI 五大核心原语忠实引擎
 
@@ -681,9 +771,9 @@ if __name__ == "__main__":
 ### 4.3 最小可运行验真代码 2：PyTorch 注意力信噪比退化、Linter 逃逸蒙特卡洛与 Prefix Cache 拐点验真
 
 以下 Python 3.11 + PyTorch 2.x 脚本对第二章的全部核心数学模型进行**端到端数值等价性验真**：
-1. 利用真实缩放点积注意力张量（`torch.matmul` + `torch.softmax`）量化对比裸 Shell（高噪声上下文）与 ACI（有界上下文）在核心代码证据上的注意力概率质量 $P_{\text{sig}}$，验证与闭式解析下界的高度吻合；
+1. 利用真实缩放点积注意力张量（`torch.matmul` + `torch.softmax`）量化对比裸 Shell（高噪声上下文）与 ACI（有界上下文）在核心代码证据上的注意力概率质量 $`P_{\text{sig}}`$，验证与闭式解析下界的高度吻合；
 2. 跑 50,000 次蒙特卡洛多编辑轨迹仿真，验证无 Linter 与带 Linter 原子回滚的 AST 污染概率和期望编辑步数严格吻合第 2.4 节解析公式；
-3. 数值求解第 2.5 节最优视窗超越方程并复现倒 U 型曲线（100 行 > 30 行 > 1,000 行），同时计算第 2.6 节 `LastNObservations(5)` 与 `CacheControl` Append-Only 策略在 $T = 30$ 轮下的真实计费等效 Token 与成本反转拐点 $T^*$。
+3. 数值求解第 2.5 节最优视窗超越方程并复现倒 U 型曲线（100 行 > 30 行 > 1,000 行），同时计算第 2.6 节 `LastNObservations(5)` 与 `CacheControl` Append-Only 策略在 $`T = 30`$ 轮下的真实计费等效 Token 与成本反转拐点 $`T^*`$。
 
 ```python
 from __future__ import annotations
@@ -878,7 +968,7 @@ SWE-agent（NeurIPS 2024）点燃的并非一个孤立框架，而是一整个�
 这绝非对 SWE-agent 论文的否定，而是揭示了 Agent 系统工程中最深刻的一条演化定律——**模型能力—接口约束前沿面（Capability–Constraint Frontier）定律**：
 
 1. **接口护栏的本质是“对基座模型能力短板的确定性补偿”**：
-   2024 年初的 `gpt-4-1106-preview` 与 `claude-3-opus` 尚未经过大规模多轮 Agentic RL（智能体强化学习）训练，它们在“主动给 `grep` 加 `| head -n 50`”、“修改大文件前先备份验证语法”、“维持精确缩进”等操作上失误率极高（$p_{\text{syn}} \approx 0.12$）。此时 SWE-agent 的强约束 ACI 相当于给模型戴上精密机械外骨骼，把不可控的高方差 CLI 压缩成低方差安全沙盒。
+   2024 年初的 `gpt-4-1106-preview` 与 `claude-3-opus` 尚未经过大规模多轮 Agentic RL（智能体强化学习）训练，它们在“主动给 `grep` 加 `| head -n 50`”、“修改大文件前先备份验证语法”、“维持精确缩进”等操作上失误率极高（$`p_{\text{syn}} \approx 0.12`$）。此时 SWE-agent 的强约束 ACI 相当于给模型戴上精密机械外骨骼，把不可控的高方差 CLI 压缩成低方差安全沙盒。
 2. **当基座模型通过 Agentic RL 内化了 ACI 原则后，重型自定义状态机反成负累**：
    Anthropic 在 *Building Effective Agents*（2024.12）中明确指出：**打造优秀 ACI 需要投入与 HCI 同等的心血，团队在 SWE-bench 上优化工具定义的时间甚至超过了优化 Prompt 本身**。例如，他们发现模型在切换工作目录后频频写错相对路径，仅通过把工具契约改为“强制绝对路径”，错误率便瞬间归零；同样，将行号编辑改为唯一字符串锚定 `str_replace`，彻底消除了跨步编辑的行号偏移。
    到了 2025–2026 年，新一代前沿模型（经过数百万条真实仓库轨迹 RL 后训练）已经把 **ACI 五大原则内化为了自身策略先验**——模型会自发使用 `rg -l` / `sed -n '1,100p'` 做有界探索，自发跑 `py_compile` / `ruff` 做编辑后自检，自发构造最小复现脚本。此时，2024 年那种要求模型学习专有语法（如 `scroll_down`、`edit 42:58 ... end_of_edit`）的重型有状态外壳，反而引入了三重负外部性：
@@ -929,7 +1019,7 @@ flowchart TD
 - **权衡 1（编辑原语选型）**：强模型首选 **`str_replace`（要求 `old_str` 在目标文件唯一匹配）** 或 **Unified Diff Patch**，彻底根治行号漂移；若使用自研 7B–32B 垂类代码模型（精确复述 20 行原代码易漏字符），则保留**行号区间编辑 + Tree-sitter 同步原子回滚**反而是更高收益的选择。
 - **权衡 2（超长命令输出处理——截断 vs 落盘句柄）**：经典 SWE-agent 截断超限输出可能丢失尾部关键 traceback。2026 年大厂最佳实践是**头尾保留 + 完整落盘指针**：stdout 超过阈值（如 8,000 chars）时，向模型返回“前 1,500 chars + 后 2,500 chars + 完整日志临时文件路径 `/tmp/cmd_out_17.log`”，模型按需用 `rg` 精准抽查，零信息硬损且零上下文爆炸。
 - **权衡 3（单主会话 vs Subagent 隔离）**：仓库级探索（读 20 个无关文件只为找 1 个调用点）是主会话上下文污染的最大源头。将“代码定位/依赖溯源”剥离给只读 Subagent 执行，Subagent 消耗 40k tokens 噪声后仅向主会话返回 800 tokens 的精炼文件行号清单，主会话保持极高信噪比且 Prefix Cache 永不失焦。
-- **权衡 4（成本预算与死循环熔断）**：严禁仅靠固定美元上限（如 4.00 USD）兜底！生产必须前置**语义停滞检测器（Stall / Loop Detector）**：连续 3 轮触发同类 Linter 报错、连续 3 轮执行语义重复命令、或 `git diff` 哈希出现 $A \to B \to A$ 震荡时，立刻注入反思干预提示或提前熔断交还人工/降级策略，单月可为万级并发集群节省 25%–40% 无效推理算力。
+- **权衡 4（成本预算与死循环熔断）**：严禁仅靠固定美元上限（如 4.00 USD）兜底！生产必须前置**语义停滞检测器（Stall / Loop Detector）**：连续 3 轮触发同类 Linter 报错、连续 3 轮执行语义重复命令、或 `git diff` 哈希出现 $`A \to B \to A`$ 震荡时，立刻注入反思干预提示或提前熔断交还人工/降级策略，单月可为万级并发集群节省 25%–40% 无效推理算力。
 
 ---
 
@@ -943,11 +1033,11 @@ flowchart TD
 - **底层考察逻辑**：考察候选人是否真正理解 Transformer 注意力机制的物理稀释本质、能否区隔“模型声称支持的最大位置编码长度”与“高信噪比多步推理有效长度”，以及是否具备建立定量权衡模型而非盲从营销参数的能力。
 - **三层递进连环追问与 Staff 级满分回答**：
   - **第一层追问（机理与建模）**：*为什么 30 行和全文件都不如 100 行？能不能定量说清楚？*
-    - **Staff 满分回答**：这本质上是**局部语义完整性覆盖率**与**Softmax 注意力稀释惩罚**的乘积优化问题。真实 Python 仓库里单个目标函数连同其局部变量与周边调用上下文的典型长度均值约 40–50 行。窗口缩到 30 行时，单屏覆盖完整函数体的概率跌破 50%，模型被迫花费大量轮次 `scroll_down` 拼接代码，既额外消耗步数/美元预算，又把同一函数的逻辑割裂在多轮历史中；反之，放开到全文件（常见 800–2,000 行，10k–25k tokens）时，虽然语义覆盖趋近 100%，但由 Softmax 注意力归一化公式 $P_{\text{sig}} = \frac{1}{1 + (L_{\text{noise}}/L_{\text{sig}})e^{-\Delta s}}$ 可知，分母随无关代码行线性膨胀，有效 Bug 区域的注意力概率质量暴跌数倍，且叠加了 10 倍以上的 KV Cache 显存与 Prefill 延迟，结果从 18.0% 砸回 12.7%。两者折中方程的理论极值点 $W^*$ 恰好落在 95–105 行区间。
+    - **Staff 满分回答**：这本质上是**局部语义完整性覆盖率**与**Softmax 注意力稀释惩罚**的乘积优化问题。真实 Python 仓库里单个目标函数连同其局部变量与周边调用上下文的典型长度均值约 40–50 行。窗口缩到 30 行时，单屏覆盖完整函数体的概率跌破 50%，模型被迫花费大量轮次 `scroll_down` 拼接代码，既额外消耗步数/美元预算，又把同一函数的逻辑割裂在多轮历史中；反之，放开到全文件（常见 800–2,000 行，10k–25k tokens）时，虽然语义覆盖趋近 100%，但由 Softmax 注意力归一化公式 $`P_{\text{sig}} = \frac{1}{1 + (L_{\text{noise}}/L_{\text{sig}})e^{-\Delta s}}`$ 可知，分母随无关代码行线性膨胀，有效 Bug 区域的注意力概率质量暴跌数倍，且叠加了 10 倍以上的 KV Cache 显存与 Prefill 延迟，结果从 18.0% 砸回 12.7%。两者折中方程的理论极值点 $`W^*`$ 恰好落在 95–105 行区间。
   - **第二层追问（反推 1M 长上下文时代）**：*现在 2026 年旗舰模型都号称 1M Context、大海捞针 99% 召回，是不是就可以无脑 `cat` 整文件了？*
     - **Staff 满分回答**：**绝对不能！** 这里有两个致命混淆必须拆开。第一，“大海捞针（NIAH）”测的是浅层键值对检索，而软件工程修 Bug 是**多跳符号推理 + 精确编辑生成**；大量长上下文推理基准证明，即便在 1M 上下文模型上，输入一旦超过 64k–128k 有效噪声，复杂多步推理与精确代码修改的准确率仍会显著衰减（有效推理窗口远小于物理位置编码窗口）。第二，算系统账：在多轮交互（30–50 轮）里，如果你每看一个 2,000 行大文件就往上下文塞 25k tokens，看 8 个文件就是 200k tokens，即使有 0.1x Prefix Cache，单次并发请求在 70B/百 B 级集群上的 KV Cache 显存占用依然暴涨 10 倍，TTFT 延迟和集群显存并发吞吐（Goodput）直接崩盘。
   - **第三层追问（2026 工业界演进方案）**：*那 2026 年做超大仓库 Coding Agent，视窗到底该怎么设计才比 SWE-agent 原版固定 100 行更优？*
-    - **Staff 满分回答**：演进为 **“语义边界感知的可变有界视窗 + 两级浏览”**。第一，**默认读页放大到 200–300 行但绝不放开无界**：随 2025–2026 模型注意力抗噪能力提升，$\beta$ 系数减小，理论最优窗口 $W^*$ 从 100 行温和右移到 200–300 行（带 `offset` 与 `limit` 显式参数），仍对超大文件（如 5,000 行自动生成文件）设硬截断阈值；第二，**先骨架后血肉（AST Outline / Filemap）**：对超过 500 行的文件，先输出类与函数签名目录（类似 SWE-agent 1.0 的 `filemap` 或 LSP `documentSymbol`），让模型精准按函数起止行读取完整语义块，既杜绝 30 行/100 行硬切函数体的割裂感，又绝不向主上下文倾倒无界垃圾。
+    - **Staff 满分回答**：演进为 **“语义边界感知的可变有界视窗 + 两级浏览”**。第一，**默认读页放大到 200–300 行但绝不放开无界**：随 2025–2026 模型注意力抗噪能力提升，$`\beta`$ 系数减小，理论最优窗口 $`W^*`$ 从 100 行温和右移到 200–300 行（带 `offset` 与 `limit` 显式参数），仍对超大文件（如 5,000 行自动生成文件）设硬截断阈值；第二，**先骨架后血肉（AST Outline / Filemap）**：对超过 500 行的文件，先输出类与函数签名目录（类似 SWE-agent 1.0 的 `filemap` 或 LSP `documentSymbol`），让模型精准按函数起止行读取完整语义块，既杜绝 30 行/100 行硬切函数体的割裂感，又绝不向主上下文倾倒无界垃圾。
 - **常见误解排雷**：切忌回答“因为 GPT-4 Turbo 上下文只有 128k 装不下全文件，换 1M 模型就不需要有界视窗了”——1,500 行单文件仅 18k tokens，远未撑爆 128k 物理上限，全文件暴跌 -5.3pp 的根本主因是**注意力稀释与多轮累计通胀**，而非物理窗口装不下！
 
 ---
@@ -958,7 +1048,7 @@ flowchart TD
 - **底层考察逻辑**：考察候选人对不同编辑协议误差模型的洞察、对不同编程语言构建体系延迟特性的工程把控，以及拆分“同步轻门禁 vs 异步重校验”的系统架构能力。
 - **三层递进连环追问与 Staff 级满分回答**：
   - **第一层追问（编辑原语误差本质）**：*`edit start:end` 和 `str_replace(old_str, new_str)` 相比，底层抗错机制究竟差在哪？*
-    - **Staff 满分回答**：二者对应两种完全不同的寻址机制——**绝对位置寻址（Positional Addressing）** vs **内容哈希/上下文寻址（Content-Addressed Anchoring）**。行号编辑的问题在于**非幂等且全局耦合**：文件前面只要增删 1 行，后面所有历史认知里的行号全部失效；更糟的是，如果模型把结束行号数错 1 行（比如把 `58` 写成 `59`），`edit 50:59` 不会报错，而是静默吃掉第 59 行的关键代码（例如一个 `return` 语句），连语法检查 `flake8` 都完全放行！而 `str_replace` 要求 `old_str` 在文件中**精确且唯一匹配**（匹配数 $= 0$ 或 $\ge 2$ 均原子拒绝应用），天然具备**强局部校验和（Checksum）属性**：哪怕行号早已漂移，只要周边 3–5 行语义锚点不变就能零偏移精准命中，从根源上消灭了 Off-by-one 静默删行灾难。
+    - **Staff 满分回答**：二者对应两种完全不同的寻址机制——**绝对位置寻址（Positional Addressing）** vs **内容哈希/上下文寻址（Content-Addressed Anchoring）**。行号编辑的问题在于**非幂等且全局耦合**：文件前面只要增删 1 行，后面所有历史认知里的行号全部失效；更糟的是，如果模型把结束行号数错 1 行（比如把 `58` 写成 `59`），`edit 50:59` 不会报错，而是静默吃掉第 59 行的关键代码（例如一个 `return` 语句），连语法检查 `flake8` 都完全放行！而 `str_replace` 要求 `old_str` 在文件中**精确且唯一匹配**（匹配数 $`= 0`$ 或 $`\ge 2`$ 均原子拒绝应用），天然具备**强局部校验和（Checksum）属性**：哪怕行号早已漂移，只要周边 3–5 行语义锚点不变就能零偏移精准命中，从根源上消灭了 Off-by-one 静默删行灾难。
   - **第二层追问（多语言同步延迟难题）**：*在千万行 C++/Rust/TypeScript 仓库里，`flake8` 那套 100ms 同步原子回滚根本跑不动 `bazel build` 或 `tsc`，你怎么设计门禁？*
     - **Staff 满分回答**：严禁把重型全仓类型检查/链接塞进编辑事务的同步路径！大厂标准解法是**三级异步分级门禁流水线**：
       - **L0 毫秒级同步原子门禁（<20ms，阻塞落盘）**：基于 **Tree-sitter 增量解析器**（纯内存、支持 C++/Go/Java/TS/Rust/Python 40+ 语言），仅做单文件词法与语法树完整性检查（括号闭合、非法 Token、Python 缩进错误）。一旦出现 `ERROR` 节点，**直接原子回滚拒绝落盘**，以极低延迟保住 SWE-agent 论文的核心状态不变式；
@@ -966,7 +1056,7 @@ flowchart TD
       - **L2 秒级/分钟级异步构建与定向单测**：由模型在完成一组跨文件原子修改后主动触发增量构建目标（如 `go test ./pkg/auth/...`）。
   - **第三层追问（跨文件修改中间态悖论）**：*你刚才提到 L1 不轻易硬回滚，为什么跨文件重构时强同步类型回滚反而是灾难？*
     - **Staff 满分回答**：这叫**多文件编辑的事务边界错配**。假设我要把一个核心函数签名从 `foo(a)` 改成 `foo(a, b)`，涉及修改 `interface.go` 和 3 个调用方文件。如果在改完 `interface.go` 的那一刻，Linter/编译器因为另外 3 个文件还没改而报类型错误并强制原子回滚 `interface.go`，那么模型永远无法跨越中间不一致态（死锁！）。因此，**单文件同步原子回滚只适合单文件局部封闭的语法不变量（Syntax Invariant）**；跨文件语义/类型不变量（Semantic Invariant）必须放在“多文件编辑事务组（Transaction Group）”或延迟诊断层检查，并配合 `git stash` / 快照回退机制兜底。
-- **常见误解排雷**：不要认为“Linter 越严越好、把 mypy/eslint 全部规则都做成强回滚”——把代码风格告警（如行长超 88 字符、未使用 import）做成强回滚，会把 $\alpha$（误报回滚率）拉高到 30% 以上，导致模型在风格洁癖里疯狂重试浪费预算，必须严格限定在**语法破坏致命错误子集**（正如 SWE-agent 仅用 `flake8 --select=E9,F63,F7,F82`）。
+- **常见误解排雷**：不要认为“Linter 越严越好、把 mypy/eslint 全部规则都做成强回滚”——把代码风格告警（如行长超 88 字符、未使用 import）做成强回滚，会把 $`\alpha`$（误报回滚率）拉高到 30% 以上，导致模型在风格洁癖里疯狂重试浪费预算，必须严格限定在**语法破坏致命错误子集**（正如 SWE-agent 仅用 `flake8 --select=E9,F63,F7,F82`）。
 
 ---
 
@@ -976,10 +1066,10 @@ flowchart TD
 - **底层考察逻辑**：考察候选人是否真正具备 AI Infra + Agent 系统跨层联合优化视角（从 Prompt 组织直通推理引擎 RadixAttention / Prefix Cache 计费与 KV 复用机制），能算出精确数学拐点并给出工业界帕累托最优架构。
 - **三层递进连环追问与 Staff 级满分回答**：
   - **第一层追问（冲突根因与临界拐点）**：*为什么滑动折叠会打穿 Prefix Cache？具体多少轮以内全保留反而更省钱？*
-    - **Staff 满分回答**：KV Prefix Cache（无论是商业 API 的 `cache_control` 还是自建 vLLM/SGLang 的 RadixAttention）严格要求**从 Token 0 到缓存断点的前缀字节级完全一致**。`LastNObservations(k=5)` 在第 $t > 5$ 步时，把处于历史中间位置的第 $t - 5$ 轮长观测改写成单行占位符——这就导致每次请求在位置 $t - 5$ 处发生前缀分叉，突变点之后紧跟着的最近 5 轮完整观测（往往占 7,000–10,000 tokens）**每一轮缓存命中率都是 0%，每一轮都要全价重算 Prefill！** 按典型参数（单轮新增 $w=1{,}750$ tokens、Cache 读折扣 $\gamma=0.10$、写倍率 $\gamma_w=1.25$）精算，在 30 轮时 Append-Only + `cache_control` 等效计费仅 142.8k tokens，反而比滑动折叠的 245.7k 便宜 **41.9%**；直到单步边际拐点 $t_{\text{margin}}^* \approx 46$ 轮之后，Append-Only 的单步成本才反超滑动折叠，累计总成本更是要到 **$T^* = 86$ 轮**才真正交叉。
+    - **Staff 满分回答**：KV Prefix Cache（无论是商业 API 的 `cache_control` 还是自建 vLLM/SGLang 的 RadixAttention）严格要求**从 Token 0 到缓存断点的前缀字节级完全一致**。`LastNObservations(k=5)` 在第 $`t > 5`$ 步时，把处于历史中间位置的第 $`t - 5`$ 轮长观测改写成单行占位符——这就导致每次请求在位置 $`t - 5`$ 处发生前缀分叉，突变点之后紧跟着的最近 5 轮完整观测（往往占 7,000–10,000 tokens）**每一轮缓存命中率都是 0%，每一轮都要全价重算 Prefill！** 按典型参数（单轮新增 $`w=1{,}750`$ tokens、Cache 读折扣 $`\gamma=0.10`$、写倍率 $`\gamma_w=1.25`$）精算，在 30 轮时 Append-Only + `cache_control` 等效计费仅 142.8k tokens，反而比滑动折叠的 245.7k 便宜 **41.9%**；直到单步边际拐点 $`t_{\text{margin}}^* \approx 46`$ 轮之后，Append-Only 的单步成本才反超滑动折叠，累计总成本更是要到 **$`T^* = 86`$ 轮**才真正交叉。
   - **第二层追问（50+ 轮超长程任务的帕累托最优解法）**：*既然 40 轮以后全保留不仅贵，而且噪声多了也会注意力稀释掉点，那 50–100 轮超长任务怎么办？*
     - **Staff 满分回答**：采用 **“三级协同上下文工程”** 取代逐轮滑动删改：
-      1. **Epoch 周期性检查点压缩（Periodic / Threshold Compaction）**：以 $M \approx 15\text{–}25$ 轮或上下文触达软水位线（如 48k–64k tokens）为一个 Epoch。**在 Epoch 内部绝对禁止改写任何历史消息（严格 Append-Only）**，配合 2–3 个滑动移动的 `cache_control` 尾断点吃满 95%+ 的 KV Prefix Cache 命中率；触及水位线时，一次性调用摘要器将整个过往 Epoch 压缩为结构化工作记忆快照（已排查文件、已验证假设、当前 Diff 状态、未解报错），重建一次干净前缀开启新 Epoch。这样把“每步破缓存”的 $O(T \cdot k)$ 惩罚降成每 $M$ 步仅一次 $O(1)$ 重建！
+      1. **Epoch 周期性检查点压缩（Periodic / Threshold Compaction）**：以 $`M \approx 15\text{–}25`$ 轮或上下文触达软水位线（如 48k–64k tokens）为一个 Epoch。**在 Epoch 内部绝对禁止改写任何历史消息（严格 Append-Only）**，配合 2–3 个滑动移动的 `cache_control` 尾断点吃满 95%+ 的 KV Prefix Cache 命中率；触及水位线时，一次性调用摘要器将整个过往 Epoch 压缩为结构化工作记忆快照（已排查文件、已验证假设、当前 Diff 状态、未解报错），重建一次干净前缀开启新 Epoch。这样把“每步破缓存”的 $`O(T \cdot k)`$ 惩罚降成每 $`M`$ 步仅一次 $`O(1)`$ 重建！
       2. **高频大噪声任务下沉至只读 Subagent**：全仓搜索、依赖链追踪、长日志分析这类产生一次性垃圾观测的脏活全部交给独立 Subagent，主会话只追加极短的结构化结论，天然延缓主会话触达压缩水位线。
       3. **外部化状态板（Externalized Scratchpad / Task State）**：把长期计划、受影响文件清单持久化到受管内存/文件，压缩重建时无损注入系统尾部，杜绝压缩后的“计划失忆”。
   - **第三层追问（自建推理引擎层面协同）**：*如果我们不是调外部 API，而是用自研模型 + SGLang/vLLM 自建集群跑海量 Coding Agent，还能做什么底层协同优化？*
@@ -1023,10 +1113,10 @@ flowchart TD
       - **冷启动与磁盘空间优化**：十万级并发绝不能每次 `git clone` 几 GB 仓库！采用 **OverlayFS / Copy-on-Write（CoW）卷快照 + 预构建环境镜像池（Warm Pool）**：基础镜像按仓库+Commit 维度做只读底层（Lowerdir），每个 Agent 实例启动仅挂载毫秒级可写上层（Upperdir），单任务磁盘增量仅数 MB，实例启动 P99 压进 500ms 以内。
   - **第三层追问（状态原子回滚与死循环熔断器设计）**：*如果模型在第 22 轮把仓库改得一团糟想回退到第 15 轮，或者陷入无效死循环狂烧钱，系统层怎么兜底？*
     - **Staff 满分回答**：建立**轻量 Git/CoW 检查点栈 + 多维熔断器**：
-      - **毫秒级状态回滚**：Harness 在每次实质性编辑动作前，在独立隔离索引中自动记录轻量树对象快照（`git write-tree` 不污染工作区可见 commit 历史，仅毫秒级生成 40 字节 SHA-1 句柄）或 OverlayFS 快照，使 Agent 或系统编排器能在任意轮次 $O(1)$ 无损回滚至历史任意干净节点（也是实现 Best-of-N Tree Search / MCTS 分支探索的底层前提）。
+      - **毫秒级状态回滚**：Harness 在每次实质性编辑动作前，在独立隔离索引中自动记录轻量树对象快照（`git write-tree` 不污染工作区可见 commit 历史，仅毫秒级生成 40 字节 SHA-1 句柄）或 OverlayFS 快照，使 Agent 或系统编排器能在任意轮次 $`O(1)`$ 无损回滚至历史任意干净节点（也是实现 Best-of-N Tree Search / MCTS 分支探索的底层前提）。
       - **四维死循环熔断器（Multi-Signal Circuit Breaker）**：
         1. **命令/动作指纹去重**：计算归一化 `(tool_name, args_hash)`，完全一致动作连续出现 2 次或窗口内超 3 次即阻断并注入强制换思路提示；
-        2. **状态震荡检测**：追踪每步编辑后 `git write-tree` 哈希序列，检出 $H_t = H_{t-2}$ 的往复拉锯震荡立刻告警；
+        2. **状态震荡检测**：追踪每步编辑后 `git write-tree` 哈希序列，检出 $`H_t = H_{t-2}`$ 的往复拉锯震荡立刻告警；
         3. **连续无进展报错计数**：连续 4 轮均触发 Linter 拦截或相同栈顶 `ErrorType + File:Line` 报错，触发策略升级（如切换更强推理模型“救火”一次）或提前优雅止损；
         4. **三层硬配额**：单命令 Wall-Clock 超时（如 120s）+ 单轨迹总步数/总 Token/总美元硬封顶 + 租户级 QPS 与并发容器配额隔离，确保任何单点死循环都不会引发雪崩。
 - **常见误解排雷**：切忌以为“给 `subprocess.run` 传了 `timeout=60` 就能防止进程挂起”——如果不配合 `start_new_session=True` + `os.killpg` 杀掉整个进程组，主 Shell 进程被杀后其拉起的后台子进程（如残留测试服务器）依然会死死占用 stdout 管道，导致主调度器在 `communicate()` 阶段永久阻塞泄漏 Worker 线程！

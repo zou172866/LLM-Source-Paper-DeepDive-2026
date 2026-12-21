@@ -5,7 +5,7 @@
 > - **arXiv ID / 官方开源仓**：`arXiv:2505.06120`；官方代码仓 `microsoft/lost_in_conversation`；官方数据集 `datasets/microsoft/lost_in_conversation`；OpenReview 论坛编号 `VKGTGGcwl6`
 > - **发表年份与 Venue**：ICLR 2026 Outstanding Paper（arXiv 首发 2025 年 5 月 9 日，2026 年获评 ICLR Outstanding Paper 杰出论文奖）
 > - **适用岗位**：Track C Agent / 多轮对话评测 / 对话系统架构师 / Post-Training 多轮对齐算法工程师
-> - **30 秒核心贡献电梯回答**：主流大模型基准测试几乎全在“单轮、全量信息（Fully-Specified）”的实验室设定下跑分，而真实用户遵循语言学“最小努力原则”，习惯在多轮对话中渐进式补充需求（Underspecified）。本文提出 **Sharded Instructions（分片指令）** 大规模多轮仿真评测协议，在 6 大生成任务（Code、Database、Actions、Math、Data-to-Text、Summary）、15 款开源与闭源前沿模型（含 `GPT-4.1`、`Gemini 2.5 Pro`、`Claude 3.7 Sonnet`、`o3`、`DeepSeek-R1`）上运行超 200,000 场模拟对话，发现**所有模型从单轮切到多轮均出现平均 39% 的剧烈掉点**——将掉点解耦为最优上限**能力（Aptitude, $A^{90}$）仅微降约 16%**，而轨迹波动**不可靠度（Unreliability, $U_{10}^{90}$）暴增 112% 以上**；即便是仅 2 轮的轻微拆分、深度思考推理模型或把温度压到 $T=0$ 均无法免疫。论文进一步定位四大失效机理：**过早尝试完整作答（Premature Answer Attempts）**、**回答膨胀污染上下文（Answer Bloat）**、**中间轮遗忘（Loss-in-Middle-Turns）**与**过度冗长（Over-Verbosity）**，并证明在被污染线程尾部追加 `Recap`/`Snowball` 仅能局部挽救，真正有效的工程出路是**规范整合（Spec Consolidation）+ 上下文回滚分叉（Time-Travel Fork）**及模型原生多轮可靠性后训练。
+> - **30 秒核心贡献电梯回答**：主流大模型基准测试几乎全在“单轮、全量信息（Fully-Specified）”的实验室设定下跑分，而真实用户遵循语言学“最小努力原则”，习惯在多轮对话中渐进式补充需求（Underspecified）。本文提出 **Sharded Instructions（分片指令）** 大规模多轮仿真评测协议，在 6 大生成任务（Code、Database、Actions、Math、Data-to-Text、Summary）、15 款开源与闭源前沿模型（含 `GPT-4.1`、`Gemini 2.5 Pro`、`Claude 3.7 Sonnet`、`o3`、`DeepSeek-R1`）上运行超 200,000 场模拟对话，发现**所有模型从单轮切到多轮均出现平均 39% 的剧烈掉点**——将掉点解耦为最优上限**能力（Aptitude, $`A^{90}`$）仅微降约 16%**，而轨迹波动**不可靠度（Unreliability, $`U_{10}^{90}`$）暴增 112% 以上**；即便是仅 2 轮的轻微拆分、深度思考推理模型或把温度压到 $`T=0`$ 均无法免疫。论文进一步定位四大失效机理：**过早尝试完整作答（Premature Answer Attempts）**、**回答膨胀污染上下文（Answer Bloat）**、**中间轮遗忘（Loss-in-Middle-Turns）**与**过度冗长（Over-Verbosity）**，并证明在被污染线程尾部追加 `Recap`/`Snowball` 仅能局部挽救，真正有效的工程出路是**规范整合（Spec Consolidation）+ 上下文回滚分叉（Time-Travel Fork）**及模型原生多轮可靠性后训练。
 
 ---
 
@@ -23,13 +23,13 @@
 
 在 Laban 等人之前，社区已经提出了 MT-Bench、MT-Bench-101、MT-Eval、BotChat、MINT、BFCL v3 Multi-Turn 等多轮对话评测集。然而本文一针见血地指出，前代多轮评测存在三个致命盲区，使其系统性地**高估了模型的多轮真实能力**：
 
-1. **情景式独立子任务假设（Episodic Multi-Turn Fallacy）**：MT-Bench 等榜单虽然包含多轮，但第 $t$ 轮往往引入一个相对独立的子任务（如第 1 轮写文章、第 2 轮改写成诗歌或翻译），各轮可近似独立打分（Decomposable Subtasks）。这类评测只考察了浅层的“指代回溯”，并未考察模型在多轮中**持续融合跨轮约束、动态推翻早期错误假设并全局重构单一复杂解**的能力。本文第 7.3 节用德英文档翻译（WMT 2019）作为阴性对照实验证明：只要任务具备可逐轮追加分解的 Episodic 结构，模型在多轮下几乎零掉点。
+1. **情景式独立子任务假设（Episodic Multi-Turn Fallacy）**：MT-Bench 等榜单虽然包含多轮，但第 $`t`$ 轮往往引入一个相对独立的子任务（如第 1 轮写文章、第 2 轮改写成诗歌或翻译），各轮可近似独立打分（Decomposable Subtasks）。这类评测只考察了浅层的“指代回溯”，并未考察模型在多轮中**持续融合跨轮约束、动态推翻早期错误假设并全局重构单一复杂解**的能力。本文第 7.3 节用德英文档翻译（WMT 2019）作为阴性对照实验证明：只要任务具备可逐轮追加分解的 Episodic 结构，模型在多轮下几乎零掉点。
 2. **单轮与多轮缺乏严格受控同源对照（No Controlled Single-to-Multi Comparison）**：过往多轮基准通常单独构造全新题目，与单轮基准题库不重合，因此无法回答“同一道题，从单轮全量输入变成多轮渐进输入，到底掉了多少分？掉分是因为题难了、改写丢信息了，还是多轮交互本身摧毁了模型？”
-3. **均值掩盖方差的标量评测盲区（Scalar Mean Blindness）**：传统榜单只汇报单次或少量采样的平均分 $\overline{P}$（或仅衡量上限的 `Pass@k`），完全忽视了对话系统在随机采样温度 $T=1.0$ 下的**跨轨迹可靠性（Reliability）**。如果一个模型在某道题上 6 次满分、4 次零分，平均分 60% 与“稳定拿 60 分”截然不同——前者意味着用户随时可能遭遇灾难性跑偏，且一旦跑偏便陷入不可逆的上下文泥潭。
+3. **均值掩盖方差的标量评测盲区（Scalar Mean Blindness）**：传统榜单只汇报单次或少量采样的平均分 $`\overline{P}`$（或仅衡量上限的 `Pass@k`），完全忽视了对话系统在随机采样温度 $`T=1.0`$ 下的**跨轨迹可靠性（Reliability）**。如果一个模型在某道题上 6 次满分、4 次零分，平均分 60% 与“稳定拿 60 分”截然不同——前者意味着用户随时可能遭遇灾难性跑偏，且一旦跑偏便陷入不可逆的上下文泥潭。
 
 ### 1.3 Sharded Instructions 协议与三方仿真架构总览
 
-为彻底打穿上述瓶颈，本文提出了一套**可控、可扩展、与单轮同源对齐的分片仿真框架（Sharded Simulation）**。核心思想是将成熟单轮基准的高质量完整指令 $q$，通过四步半自动化流水线无损拆解为一组原子信息分片（Shards）$q' = [s_1, s_2, \dots, s_k]$，随后在同一道题上平行运行五种信息披露节奏（`Full`、`Concat`、`Sharded`、`Recap`、`Snowball`），并对每组 `(模型, 题目, 仿真模式)` 重复采样 $N=10$ 次，最终在 15 款模型、600 道精校分片题上产出 **200,000+ 场完整多轮对话轨迹**（总算力与 API 成本约 5,000 美元）。
+为彻底打穿上述瓶颈，本文提出了一套**可控、可扩展、与单轮同源对齐的分片仿真框架（Sharded Simulation）**。核心思想是将成熟单轮基准的高质量完整指令 $`q`$，通过四步半自动化流水线无损拆解为一组原子信息分片（Shards）$`q' = [s_1, s_2, \dots, s_k]`$，随后在同一道题上平行运行五种信息披露节奏（`Full`、`Concat`、`Sharded`、`Recap`、`Snowball`），并对每组 `(模型, 题目, 仿真模式)` 重复采样 $`N=10`$ 次，最终在 15 款模型、600 道精校分片题上产出 **200,000+ 场完整多轮对话轨迹**（总算力与 API 成本约 5,000 美元）。
 
 下面这幅 Mermaid 架构图完整勾勒了本文从单轮指令无损分片、三方闭环仿真引擎到五大信息披露模式与退化因果链的端到端系统拓扑：
 
@@ -78,24 +78,24 @@ flowchart TD
 
 | 符号 | 类型 / 量纲 | 精确定义 |
 | :--- | :--- | :--- |
-| $q, Y_q^*$ | 文本指令 / 目标解 | 原始单轮全量指令及其标准正确答案（可为可执行代码、SQL 结果集、API AST 或数值/参考摘要） |
-| $I(q) = [\mathcal{I}, (c_1, \dots, c_m)]$ | 原子内容单元集合（ACUs） | $\mathcal{I}$ 为顶层任务主意图，$(c_1, \dots, c_m)$ 为在给定 $\mathcal{I}$ 下唯一决定 $Y_q^*$ 的充分约束条件集 |
-| $q' = [s_1, s_2, \dots, s_k]$ | 分片序列（长度 $k \ge 3$） | 与 $q$ 语义等价的分片指令集，其中 $s_1 = \mathcal{I}_q$，其余 $s_{2..k}$ 去语境化且顺序无关 |
-| $\rho(\mathbf{s}_{2..k})$ | 对称群 $S_{k-1}$ 中的置换算子 | 对除首片 $s_1$ 外的剩余 $k-1$ 个分片施加任意排列 |
-| $M, N$ | 正整数（本论文 $M=600, N=10$） | $M$ 为题库指令总数（或某任务子集题数），$N$ 为单道指令在同一条件下的独立仿真次数（温度实验 $N=20$） |
-| $S_{i,j} \in [0, 100]$ | 标量得分（无量纲百分制） | 第 $i$ 道指令在第 $j$ 次独立仿真结束时的最终任务得分；二值任务映射为 $\{0, 100\}$，连续任务映射为 $[0, 100]$ |
-| $S_i = \{S_{i,1}, \dots, S_{i,N}\}$ | 得分多重集（大小 $N$） | 固定 `(模型, 指令 i, 仿真模式)` 的全部重复采样得分，其升序次序统计量记为 $S_{i,(1)} \le \dots \le S_{i,(N)}$ |
-| $\overline{P}_i, A_i^{90}, U_{i,10}^{90}, R_{i,10}^{90}$ | 百分制标量（$[0, 100]$） | 分别为单题平均分、能力（90 分位数）、不可靠度（90–10 分位距）、可靠度（$100 - U_{i,10}^{90}$） |
-| $\tau_t = (x_0, u_1, y_1, \dots, u_t, y_t)$ | Token 序列（长度 $L(\tau_t)$） | 第 $t$ 轮结束时的完整对话轨迹，$x_0$ 为 System Prompt，$u_r$ 为用户增量发言，$y_r$ 为助手回复 |
-| $L(u_r), L(y_r)$ | 正整数（Token 或字符数） | 第 $r$ 轮用户消息与助手回复的长度；回答膨胀比定义为 $\gamma_{\text{bloat}}(t) = L_{\text{ext}}(y_t) / L_{\text{ext}}(y_{\text{full}})$ |
+| $`q, Y_q^*`$ | 文本指令 / 目标解 | 原始单轮全量指令及其标准正确答案（可为可执行代码、SQL 结果集、API AST 或数值/参考摘要） |
+| $`I(q) = [\mathcal{I}, (c_1, \dots, c_m)]`$ | 原子内容单元集合（ACUs） | $`\mathcal{I}`$ 为顶层任务主意图，$`(c_1, \dots, c_m)`$ 为在给定 $`\mathcal{I}`$ 下唯一决定 $`Y_q^*`$ 的充分约束条件集 |
+| $`q' = [s_1, s_2, \dots, s_k]`$ | 分片序列（长度 $`k \ge 3`$） | 与 $`q`$ 语义等价的分片指令集，其中 $`s_1 = \mathcal{I}_q`$，其余 $`s_{2..k}`$ 去语境化且顺序无关 |
+| $`\rho(\mathbf{s}_{2..k})`$ | 对称群 $`S_{k-1}`$ 中的置换算子 | 对除首片 $`s_1`$ 外的剩余 $`k-1`$ 个分片施加任意排列 |
+| $`M, N`$ | 正整数（本论文 $`M=600, N=10`$） | $`M`$ 为题库指令总数（或某任务子集题数），$`N`$ 为单道指令在同一条件下的独立仿真次数（温度实验 $`N=20`$） |
+| $`S_{i,j} \in [0, 100]`$ | 标量得分（无量纲百分制） | 第 $`i`$ 道指令在第 $`j`$ 次独立仿真结束时的最终任务得分；二值任务映射为 $`\{0, 100\}`$，连续任务映射为 $`[0, 100]`$ |
+| $`S_i = \{S_{i,1}, \dots, S_{i,N}\}`$ | 得分多重集（大小 $`N`$） | 固定 `(模型, 指令 i, 仿真模式)` 的全部重复采样得分，其升序次序统计量记为 $`S_{i,(1)} \le \dots \le S_{i,(N)}`$ |
+| $`\overline{P}_i, A_i^{90}, U_{i,10}^{90}, R_{i,10}^{90}`$ | 百分制标量（$`[0, 100]`$） | 分别为单题平均分、能力（90 分位数）、不可靠度（90–10 分位距）、可靠度（$`100 - U_{i,10}^{90}`$） |
+| $`\tau_t = (x_0, u_1, y_1, \dots, u_t, y_t)`$ | Token 序列（长度 $`L(\tau_t)`$） | 第 $`t`$ 轮结束时的完整对话轨迹，$`x_0`$ 为 System Prompt，$`u_r`$ 为用户增量发言，$`y_r`$ 为助手回复 |
+| $`L(u_r), L(y_r)`$ | 正整数（Token 或字符数） | 第 $`r`$ 轮用户消息与助手回复的长度；回答膨胀比定义为 $`\gamma_{\text{bloat}}(t) = L_{\text{ext}}(y_t) / L_{\text{ext}}(y_{\text{full}})`$ |
 
 ### 2.2 分片指令公理体系与能力—不可靠度分解推导
 
 #### 1. 分片指令的五大数学公理与信息保真门禁
 
-论文 Appendix B 利用原子内容单元（Atomic Content Units, ACU）对分片指令的合法性给出了严格的形式化公理。任意原始单轮指令 $q$ 映射到其语义表示 $I(q) = [\mathcal{I}, (c_1, \dots, c_m)]$，满足语义不变性：对任意改写 $q''$，只要 $I(q'') = I(q)$，其目标解必然等价，即 $Y_{q''}^* = Y_q^*$。合法分片 $q' = [s_1, \dots, s_k]$ 必须同时满足五条公理：
+论文 Appendix B 利用原子内容单元（Atomic Content Units, ACU）对分片指令的合法性给出了严格的形式化公理。任意原始单轮指令 $`q`$ 映射到其语义表示 $`I(q) = [\mathcal{I}, (c_1, \dots, c_m)]`$，满足语义不变性：对任意改写 $`q''`$，只要 $`I(q'') = I(q)`$，其目标解必然等价，即 $`Y_{q''}^* = Y_q^*`$。合法分片 $`q' = [s_1, \dots, s_k]`$ 必须同时满足五条公理：
 
-$$
+```math
 \begin{aligned}
 \text{(P1 信息守恒)} &\quad I(q') = I(q), \\
 \text{(P2 首片主意图)} &\quad \mathcal{I}_{q'} = \mathcal{I}_q \;\land\; s_1 = \mathcal{I}_q, \\
@@ -103,70 +103,90 @@ $$
 \text{(P4 极大化分片)} &\quad k \to \max \text{ s.t. 每片仅引入单一原子约束}, \\
 \text{(P5 最小变换)} &\quad \operatorname{dist}_{\text{sem}}\big([s_1, \dots, s_k],\, I(q)\big) \to \min.
 \end{aligned}
-$$
+```
 
-为了在工程上可检验地落实 **P1（不丢信息）** 与 **P3（去语境化乱序等价）**，论文 Appendix C 设计了 Step 3 自动化统计门禁：对每对候选 $(q, q')$ 分别执行 $N=10$ 次 `Full`、`Concat`（按原序拼接分片）与 `Shuffle-Concat`（固定 $s_1$ 后随机置换 $s_{2..k}$ 再拼接），要求同时满足：
 
-$$
+为了在工程上可检验地落实 **P1（不丢信息）** 与 **P3（去语境化乱序等价）**，论文 Appendix C 设计了 Step 3 自动化统计门禁：对每对候选 $`(q, q')`$ 分别执行 $`N=10`$ 次 `Full`、`Concat`（按原序拼接分片）与 `Shuffle-Concat`（固定 $`s_1`$ 后随机置换 $`s_{2..k}`$ 再拼接），要求同时满足：
+
+```math
 \overline{P}_{\textsc{Concat}}(q') \ge 0.8\,\overline{P}_{\textsc{Full}}(q) \quad \text{且} \quad \overline{P}_{\textsc{Shuffle-Concat}}(q') \ge 0.8\,\overline{P}_{\textsc{Full}}(q).
-$$
+```
+
 
 若任一条件不满足，则判定分片过程发生语义丢失或跨分片指代依赖未剥离，直接打回或淘汰。这一步数学约束的价值在于**彻底切断了混淆变量**：在主实验中，15 款模型的 `Concat / Full` 平均保持率高达 **95.1%**（头部模型如 `Claude 3.7 Sonnet`、`Gemini 2.5 Pro` 甚至达 `100.4%` 与 `100.1%`），从而在统计因果上锁定了 `Sharded` 的 39% 暴跌完全源于**多轮欠规格化交互动力学**，而非分片改写造成的文本损毁。
 
-#### 2. 核心三维指标 $\overline{P}$、$A^{90}$、$U_{10}^{90}$ 的精确定义与次序统计量推导
+#### 2. 核心三维指标 $`\overline{P}`$、$`A^{90}`$、$`U_{10}^{90}`$ 的精确定义与次序统计量推导
 
-固定某模型与仿真模式，对第 $i$ 道指令运行 $N$ 次独立随机采样得到得分集合 $S_i = \{S_{i,1}, \dots, S_{i,N}\}$。论文 Section 4.2 定义三大指标（先在单题粒度计算，再跨题库 $M$ 道题取算术平均，注意**绝非**先跨题平均再算分位数）：
+固定某模型与仿真模式，对第 $`i`$ 道指令运行 $`N`$ 次独立随机采样得到得分集合 $`S_i = \{S_{i,1}, \dots, S_{i,N}\}`$。论文 Section 4.2 定义三大指标（先在单题粒度计算，再跨题库 $`M`$ 道题取算术平均，注意**绝非**先跨题平均再算分位数）：
 
-$$
+```math
 \overline{P}_i = \frac{1}{N} \sum_{j=1}^{N} S_{i,j}, \qquad A_i^{90} = \operatorname{percentile}_{90}(S_i), \qquad U_{i,10}^{90} = \operatorname{percentile}_{90}(S_i) - \operatorname{percentile}_{10}(S_i),
-$$
+```
 
-以及互补的可靠度定义 $R_{i,10}^{90} = 100 - U_{i,10}^{90}$，语料库级汇总指标为：
 
-$$
+以及互补的可靠度定义 $`R_{i,10}^{90} = 100 - U_{i,10}^{90}`$，语料库级汇总指标为：
+
+```math
 \overline{P} = \frac{1}{M}\sum_{i=1}^{M}\overline{P}_i, \qquad A = \frac{1}{M}\sum_{i=1}^{M} A_i^{90}, \qquad U = \frac{1}{M}\sum_{i=1}^{M} U_{i,10}^{90}.
-$$
+```
 
-**关键统计学推演（为何 $U_{10}^{90}$ 在二值任务上对退化极其敏感）**：
-考察 6 大任务中的 4 个二值执行任务（Code、Database、Actions、Math），其单次得分 $S_{i,j} \in \{0, 100\}$ 服从伯努利分布 $S_{i,j} = 100 \cdot Z_{i,j}$，$Z_{i,j} \stackrel{\text{i.i.d.}}{\sim} \operatorname{Bernoulli}(p_i)$，令成功次数 $K_i = \sum_{j=1}^{N} Z_{i,j} \sim \operatorname{Binomial}(N, p_i)$。
 
-在默认 $N=10$ 次仿真下，采用标准线性插值分位数（NumPy / PyTorch `quantile` 默认 `linear` 口径：索引位置 $h_q = q(N-1)$，对于 $N=10$ 有 $h_{0.9} = 8.1$ 落在第 9 与第 10 个升序样本之间，$h_{0.1} = 0.9$ 落在第 1 与第 2 个升序样本之间；若采用离散 `lower/nearest` 秩口经，$h_{0.9}$ 对应 $S_{(9)}$，$h_{0.1}$ 对应 $S_{(2)}$）：
+**关键统计学推演（为何 $`U_{10}^{90}`$ 在二值任务上对退化极其敏感）**：
+考察 6 大任务中的 4 个二值执行任务（Code、Database、Actions、Math），其单次得分 $`S_{i,j} \in \{0, 100\}`$ 服从伯努利分布 $`S_{i,j} = 100 \cdot Z_{i,j}`$，$`Z_{i,j} \stackrel{\text{i.i.d.}}{\sim} \operatorname{Bernoulli}(p_i)`$，令成功次数 $`K_i = \sum_{j=1}^{N} Z_{i,j} \sim \operatorname{Binomial}(N, p_i)`$。
+
+在默认 $`N=10`$ 次仿真下，采用标准线性插值分位数（NumPy / PyTorch `quantile` 默认 `linear` 口径：索引位置 $`h_q = q(N-1)`$，对于 $`N=10`$ 有 $`h_{0.9} = 8.1`$ 落在第 9 与第 10 个升序样本之间，$`h_{0.1} = 0.9`$ 落在第 1 与第 2 个升序样本之间；若采用离散 `lower/nearest` 秩口经，$`h_{0.9}`$ 对应 $`S_{(9)}`$，$`h_{0.1}`$ 对应 $`S_{(2)}`$）：
 
 1. **按线性插值分位数（精确连续口径）**：
-   记升序序列 $S_{(1)} \le \dots \le S_{(10)}$（0-indexed 为 $s_0 \le \dots \le s_9$），则：
-   $$
+   记升序序列 $`S_{(1)} \le \dots \le S_{(10)}`$（0-indexed 为 $`s_0 \le \dots \le s_9`$），则：
+
+```math
    \operatorname{percentile}_{90}(S_i) = 0.9\, s_8 + 0.1\, s_9, \qquad \operatorname{percentile}_{10}(S_i) = 0.1\, s_0 + 0.9\, s_1.
-   $$
-   将其用成功次数 $K_i \in \{0, 1, \dots, 10\}$ 显式分段写出：
-   - 当 $K_i = 0$（全败）：$A_i^{90} = 0,\; P_{10} = 0 \implies U_i = 0$；
-   - 当 $K_i = 1$（10 胜 1）：仅 $s_9 = 100$，$A_i^{90} = 10,\; P_{10} = 0 \implies U_i = 10$；
-   - 当 $2 \le K_i \le 8$（非极端混合区）：$s_8 = s_9 = 100$ 且 $s_0 = s_1 = 0$，因此 **$A_i^{90} = 100,\; P_{10} = 0 \implies U_i = 100$**；
-   - 当 $K_i = 9$（10 胜 9）：仅 $s_0 = 0, s_1 = 100$，$A_i^{90} = 100,\; P_{10} = 90 \implies U_i = 10$；
-   - 当 $K_i = 10$（全胜）：$A_i^{90} = 100,\; P_{10} = 100 \implies U_i = 0$。
+```
+
+   将其用成功次数 $`K_i \in \{0, 1, \dots, 10\}`$ 显式分段写出：
+   - 当 $`K_i = 0`$（全败）：$`A_i^{90} = 0,\; P_{10} = 0 \implies U_i = 0`$；
+   - 当 $`K_i = 1`$（10 胜 1）：仅 $`s_9 = 100`$，$`A_i^{90} = 10,\; P_{10} = 0 \implies U_i = 10`$；
+   - 当 $`2 \le K_i \le 8`$（非极端混合区）：$`s_8 = s_9 = 100`$ 且 $`s_0 = s_1 = 0`$，因此 **$`A_i^{90} = 100,\; P_{10} = 0 \implies U_i = 100`$**；
+   - 当 $`K_i = 9`$（10 胜 9）：仅 $`s_0 = 0, s_1 = 100`$，$`A_i^{90} = 100,\; P_{10} = 90 \implies U_i = 10`$；
+   - 当 $`K_i = 10`$（全胜）：$`A_i^{90} = 100,\; P_{10} = 100 \implies U_i = 0`$。
 
 2. **推导期望解析解**：由二项分布概率质量函数直接得到单题的理论期望能力与期望不可靠度：
 
-$$
+```math
 \mathbb{E}[A_i^{90}] = 100\Big[1 - (1 - p_i)^{10} - 0.9 \cdot 10\, p_i(1 - p_i)^9\Big] = 100\Big[1 - (1 - p_i)^9(1 + 8 p_i)\Big],
-$$
+```
 
-$$
+
+```math
 \mathbb{E}[U_{i,10}^{90}] = 100\Big[1 - (1 - p_i)^{10} - p_i^{10} - 9\, p_i(1 - p_i)^9 - 9\, p_i^9(1 - p_i)\Big] = 100\Big[1 - (1 - p_i)^9(1 + 8p_i) - p_i^9(9 - 8p_i)\Big].
-$$
+```
+
 
 **从这组解析公式立刻能看穿论文最震撼的数学真相**：
-- 当单轮 `Full` 下某道题的真实成功率 $p_i = 0.98$ 时，$(1 - p_i) = 0.02$，$p_i^9(9-8p_i) = 0.8337 \times 1.16 = 0.9671$，于是 $\mathbb{E}[A_i^{90}] \approx 100.0$，$\mathbb{E}[U_{i,10}^{90}] \approx \mathbf{3.3}$！模型既聪明又稳如泰山。
-- 一旦切到多轮 `Sharded`，同一道题成功率跌到 $p_i = 0.60$（仍保留超过一半的概率做对！）：代入公式得 $(1 - 0.6)^9(1 + 4.8) = 0.000262 \times 5.8 = 0.0015$，$0.6^9(9 - 4.8) = 0.01008 \times 4.2 = 0.0423$，于是：
-  $$\mathbb{E}[\overline{P}_i] = 60.0, \qquad \mathbb{E}[A_i^{90}] = \mathbf{99.85} \text{（几乎零下降！）}, \qquad \mathbb{E}[U_{i,10}^{90}] = \mathbf{95.62} \text{（激增 29 倍！）}.$$
-- **一般有界分布的普适上下界**：即使对于连续评分任务（BLEU 或 Summary Joint Score，$S_{i,j} \in [0, 100]$），由 $S_{(1)} \ge 0$、$S_{(N)} \le 100$ 及单调性立即可证对任意 $i$ 均有：
-  $$0.1 \cdot 0 + 0.8 \cdot P_{10} + 0.1 \cdot A^{90} \le \overline{P}_i \le 0.1 \cdot P_{10} + 0.8 \cdot A^{90} + 0.1 \cdot 100,$$
-  代入 $P_{10} = A^{90} - U_{10}^{90}$ 整理得精确夹逼定理：
-  $$0.9\, A^{90} - 0.8\, U_{10}^{90} \le \overline{P}_i \le 0.9\, A^{90} - 0.1\, U_{10}^{90} + 10.$$
-  这说明：**只要 $A^{90}$ 变化不大，平均分 $\overline{P}$ 的剧烈下坠必然且只能由 $U_{10}^{90}$ 的爆炸式扩张驱动**；同时也完美解释了 Appendix E 中三个经典对比矩阵为何均产出 $\overline{P}=60\%$ 却对应截然不同的诊断结论：
-  - **基准 `Full`**（9 题 10/10 全对，1 题 0/10 全错）：$\overline{P} = 90\%,\; A = 90\%,\; U = 0\%$；
-  - **情景 1（纯能力下降）**（6 题 10/10 全对，4 题 0/10 全错）：$\overline{P} = 60\%,\; A = 60\%,\; U = 0\%$；
-  - **情景 2（纯不可靠度崩塌）**（3 题 6/10 对、6 题 7/10 对、1 题 0/10 错，即 9 题进入混合区）：$\overline{P} = 60\%,\; A = 90\%,\; U = 90\%$；
-  - **情景 3（真实世界复合退化）**（3 题 10/10 全对，5 题 6/10 混合，2 题 0/10 全错）：$\overline{P} = 60\%,\; A = 80\%,\; U = 60\%$（能力仅降 10 个百分点，不可靠度暴涨 60 个百分点！）。
+- 当单轮 `Full` 下某道题的真实成功率 $`p_i = 0.98`$ 时，$`(1 - p_i) = 0.02`$，$`p_i^9(9-8p_i) = 0.8337 \times 1.16 = 0.9671`$，于是 $`\mathbb{E}[A_i^{90}] \approx 100.0`$，$`\mathbb{E}[U_{i,10}^{90}] \approx \mathbf{3.3}`$！模型既聪明又稳如泰山。
+- 一旦切到多轮 `Sharded`，同一道题成功率跌到 $`p_i = 0.60`$（仍保留超过一半的概率做对！）：代入公式得 $`(1 - 0.6)^9(1 + 4.8) = 0.000262 \times 5.8 = 0.0015`$，$`0.6^9(9 - 4.8) = 0.01008 \times 4.2 = 0.0423`$，于是：
+
+```math
+\mathbb{E}[\overline{P}_i] = 60.0, \qquad \mathbb{E}[A_i^{90}] = \mathbf{99.85} \text{（几乎零下降！）}, \qquad \mathbb{E}[U_{i,10}^{90}] = \mathbf{95.62} \text{（激增 29 倍！）}.
+```
+
+- **一般有界分布的普适上下界**：即使对于连续评分任务（BLEU 或 Summary Joint Score，$`S_{i,j} \in [0, 100]`$），由 $`S_{(1)} \ge 0`$、$`S_{(N)} \le 100`$ 及单调性立即可证对任意 $`i`$ 均有：
+
+```math
+0.1 \cdot 0 + 0.8 \cdot P_{10} + 0.1 \cdot A^{90} \le \overline{P}_i \le 0.1 \cdot P_{10} + 0.8 \cdot A^{90} + 0.1 \cdot 100,
+```
+
+  代入 $`P_{10} = A^{90} - U_{10}^{90}`$ 整理得精确夹逼定理：
+
+```math
+0.9\, A^{90} - 0.8\, U_{10}^{90} \le \overline{P}_i \le 0.9\, A^{90} - 0.1\, U_{10}^{90} + 10.
+```
+
+  这说明：**只要 $`A^{90}`$ 变化不大，平均分 $`\overline{P}`$ 的剧烈下坠必然且只能由 $`U_{10}^{90}`$ 的爆炸式扩张驱动**；同时也完美解释了 Appendix E 中三个经典对比矩阵为何均产出 $`\overline{P}=60\%`$ 却对应截然不同的诊断结论：
+  - **基准 `Full`**（9 题 10/10 全对，1 题 0/10 全错）：$`\overline{P} = 90\%,\; A = 90\%,\; U = 0\%`$；
+  - **情景 1（纯能力下降）**（6 题 10/10 全对，4 题 0/10 全错）：$`\overline{P} = 60\%,\; A = 60\%,\; U = 0\%`$；
+  - **情景 2（纯不可靠度崩塌）**（3 题 6/10 对、6 题 7/10 对、1 题 0/10 错，即 9 题进入混合区）：$`\overline{P} = 60\%,\; A = 90\%,\; U = 90\%`$；
+  - **情景 3（真实世界复合退化）**（3 题 10/10 全对，5 题 6/10 混合，2 题 0/10 全错）：$`\overline{P} = 60\%,\; A = 80\%,\; U = 60\%`$（能力仅降 10 个百分点，不可靠度暴涨 60 个百分点！）。
 
 ### 2.3 退化机理的动力学数学建模（机制剖析）
 
@@ -174,53 +194,57 @@ $$
 
 #### 1. 轨迹耦合与自条件锚定（Premature Commitment & Context Pollution）
 
-在多轮分片对话中，第 $t$ 轮结束时已披露的用户信息集合为 $\mathcal{S}_t \subsetneq I(q)$（$t < k$），剩余隐含约束的缺失条件熵为 $H(I(q) \mid \mathcal{S}_t) > 0$。当待测助手在第 $t_0 \ll k$ 轮过早触发 `answer_attempt` 时，自回归解码器必须对其未知参数空间隐式采样一组猜测假设 $\hat{z}_{t_0} \sim p_\theta(z \mid \mathcal{S}_{t_0})$，并生成完整代码/SQL/推理链 $y_{t_0}$ 写入对话上下文 $\tau_{t_0}$。
+在多轮分片对话中，第 $`t`$ 轮结束时已披露的用户信息集合为 $`\mathcal{S}_t \subsetneq I(q)`$（$`t < k`$），剩余隐含约束的缺失条件熵为 $`H(I(q) \mid \mathcal{S}_t) > 0`$。当待测助手在第 $`t_0 \ll k`$ 轮过早触发 `answer_attempt` 时，自回归解码器必须对其未知参数空间隐式采样一组猜测假设 $`\hat{z}_{t_0} \sim p_\theta(z \mid \mathcal{S}_{t_0})`$，并生成完整代码/SQL/推理链 $`y_{t_0}`$ 写入对话上下文 $`\tau_{t_0}`$。
 
-随后在第 $t > t_0$ 轮，新分片 $u_t$ 抵达。由于标准 Transformer 的 Causal Self-Attention 在条件概率分解中将历史所有 Token（包括模型自己早先瞎猜出的错误 $y_{t_0}, \dots, y_{t-1}$）与用户真实约束 $u_1, \dots, u_t$ 放入**同一共享 KV 缓存池**，下一步生成概率服从：
+随后在第 $`t > t_0`$ 轮，新分片 $`u_t`$ 抵达。由于标准 Transformer 的 Causal Self-Attention 在条件概率分解中将历史所有 Token（包括模型自己早先瞎猜出的错误 $`y_{t_0}, \dots, y_{t-1}`$）与用户真实约束 $`u_1, \dots, u_t`$ 放入**同一共享 KV 缓存池**，下一步生成概率服从：
 
-$$
+```math
 p_\theta(y_t \mid x_0, u_1, y_1, \dots, u_t) = \prod_{n=1}^{L(y_t)} p_\theta\Big(y_{t,n} \;\Big|\; x_0,\; \underbrace{u_1, \dots, u_t}_{\text{真实用户分片 } L_{\text{user}}(t)},\; \underbrace{y_1, \dots, y_{t-1}}_{\text{自生成历史污染 } L_{\text{asst}}(t)},\; y_{t,<n}\Big).
-$$
+```
 
-定义第 $t$ 轮输入上下文中的**有效用户信噪比（User-Signal Context Ratio）**：
 
-$$
+定义第 $`t`$ 轮输入上下文中的**有效用户信噪比（User-Signal Context Ratio）**：
+
+```math
 \eta_{\text{user}}(t) = \frac{\sum_{r=1}^{t} L(u_r)}{\sum_{r=1}^{t} L(u_r) + \sum_{r=1}^{t-1} L(y_r)}.
-$$
+```
 
-由于分片仿真中用户极其简洁（$L(u_r) \approx 12\text{–}25$ tokens），而助手一旦过早尝试完整作答并发生 **Answer Bloat**（逐轮修补而不删旧假设，论文 Appendix F.2 观测到末轮答案膨胀 **+20% 至 +300%**），假设基础回复长 $L_0 = 250$ tokens、每轮膨胀因子 $\beta = 1.25$，则在 $t=5$ 轮时：
-- 累计用户有效约束仅 $5 \times 20 = 100$ tokens；
-- 累计助手历史回复高达 $250 \sum_{r=0}^{3} 1.25^r = 250 \times 5.766 \approx 1,441$ tokens；
-- 真实用户信噪比 $\eta_{\text{user}}(5) = \frac{100}{100 + 1441} \approx \mathbf{6.5\%}$！超过 **93%** 的对话上下文已被模型自己的过时猜测和膨胀代码占据！
+
+由于分片仿真中用户极其简洁（$`L(u_r) \approx 12\text{–}25`$ tokens），而助手一旦过早尝试完整作答并发生 **Answer Bloat**（逐轮修补而不删旧假设，论文 Appendix F.2 观测到末轮答案膨胀 **+20% 至 +300%**），假设基础回复长 $`L_0 = 250`$ tokens、每轮膨胀因子 $`\beta = 1.25`$，则在 $`t=5`$ 轮时：
+- 累计用户有效约束仅 $`5 \times 20 = 100`$ tokens；
+- 累计助手历史回复高达 $`250 \sum_{r=0}^{3} 1.25^r = 250 \times 5.766 \approx 1,441`$ tokens；
+- 真实用户信噪比 $`\eta_{\text{user}}(5) = \frac{100}{100 + 1441} \approx \mathbf{6.5\%}`$！超过 **93%** 的对话上下文已被模型自己的过时猜测和膨胀代码占据！
 - 更致命的是**推理模型放大效应**：论文 Section 6.1 实测显示，`o3` 与 `DeepSeek-R1` 的可见输出平均比非推理模型长 **33%**，导致自条件污染更重，因此额外增加 Test-Time Compute 不仅无法救场，反而引入更多“自我说服式”错误假设，使 `o3`（64.1%）与 `DeepSeek-R1`（60.8%）在多轮下同样遭遇 ~36%–39% 的重创。
 
 #### 2. 多轮 Attention 位置偏置与中间轮遗忘（Loss-in-Middle-Turns）
 
-结合标准 RoPE 长程衰减与注意力汇聚（Attention Sink / Primacy）及近因偏置（Recency），第 $r$ 轮用户分片 $u_r$ 在第 $t$ 轮解码时获得的归一化注意力权重近似满足 U 型分布：
+结合标准 RoPE 长程衰减与注意力汇聚（Attention Sink / Primacy）及近因偏置（Recency），第 $`r`$ 轮用户分片 $`u_r`$ 在第 $`t`$ 轮解码时获得的归一化注意力权重近似满足 U 型分布：
 
-$$
+```math
 w_{\text{turn}}(r \mid t) = \frac{\exp\big(\phi_{\text{prim}}(r) + \phi_{\text{rec}}(t - r) - \kappa_{\text{bloat}} \cdot \text{dist}_{\text{tok}}(r, t)\big)}{\sum_{j=1}^{t} \exp\big(\phi_{\text{prim}}(j) + \phi_{\text{rec}}(t - j) - \kappa_{\text{bloat}} \cdot \text{dist}_{\text{tok}}(j, t)\big)},
-$$
+```
 
-其中 $\text{dist}_{\text{tok}}(r, t) = \sum_{j=r}^{t-1}\big(L(u_{j+1}) + L(y_j)\big)$ 是中间相隔的 Token 距离。当 Answer Bloat 导致 $L(y_j)$ 急剧拉长时，中间轮次（$r \in \{2, 3, \dots, t-2\}$）既失去了首轮 $r=1$ 的 Attention Sink 锚定优势，又因被厚重的错误助手回复推离当前生成位置而丧失近因优势。论文 Appendix F.3 在 8 轮 Summary of a Haystack 上的真实引用归因矩阵完美印证了这一 U 型谷底：**第 8 轮摘要中，来自第 8 轮文档的引用占比高达 20%，而来自第 2、3 轮文档的引用跌至 8%（相差 150%）**。
 
-#### 3. 低温失效与多轮微扰混沌放大（Why $T=0$ Fails in Multi-Turn）
+其中 $`\text{dist}_{\text{tok}}(r, t) = \sum_{j=r}^{t-1}\big(L(u_{j+1}) + L(y_j)\big)`$ 是中间相隔的 Token 距离。当 Answer Bloat 导致 $`L(y_j)`$ 急剧拉长时，中间轮次（$`r \in \{2, 3, \dots, t-2\}`$）既失去了首轮 $`r=1`$ 的 Attention Sink 锚定优势，又因被厚重的错误助手回复推离当前生成位置而丧失近因优势。论文 Appendix F.3 在 8 轮 Summary of a Haystack 上的真实引用归因矩阵完美印证了这一 U 型谷底：**第 8 轮摘要中，来自第 8 轮文档的引用占比高达 20%，而来自第 2、3 轮文档的引用跌至 8%（相差 150%）**。
 
-为何在单轮 `Full` 下把助手温度降至 `AT=0.0` 能把 `GPT-4o` 的不可靠度 $U_{10}^{90}$ 从 `17.8` 猛压 **84.3%** 至 `2.8`，而在多轮 `Sharded` 下即使把 `AT=0.0` 且 `UT=0.0` 双双归零，`U_{10}^{90}` 依然顽固停留在 `29.7`（`GPT-4o-mini` 更停留在 `30.5`）？
+#### 3. 低温失效与多轮微扰混沌放大（Why $`T=0`$ Fails in Multi-Turn）
 
-论文 Appendix N 揭示了硬件级底层原因：现代大语言模型推理引擎（GPU 矩阵乘异步归约、FP16/BF16 非结合律 $(a+b)+c \neq a+(b+c)$、连续批处理 Dynamic Batching 导致的张量尺寸变化及 MoE Top-K 路由边界抖动）会在 Logits 上引入量级极小的数值扰动 $\delta \sim 10^{-4}\text{–}10^{-3}$。当 Top-1 与 Top-2 候选词 Logit 间距 $\Delta z = z_{(1)} - z_{(2)} < 2|\delta|$ 时，即使贪心解码 $T=0$ 也会发生 Token 翻转（设单 Token 翻转概率为 $\epsilon_{\text{fp}}$）。
+为何在单轮 `Full` 下把助手温度降至 `AT=0.0` 能把 `GPT-4o` 的不可靠度 $`U_{10}^{90}`$ 从 `17.8` 猛压 **84.3%** 至 `2.8`，而在多轮 `Sharded` 下即使把 `AT=0.0` 且 `UT=0.0` 双双归零，`U_{10}^{90}` 依然顽固停留在 `29.7`（`GPT-4o-mini` 更停留在 `30.5`）？
+
+论文 Appendix N 揭示了硬件级底层原因：现代大语言模型推理引擎（GPU 矩阵乘异步归约、FP16/BF16 非结合律 $`(a+b)+c \neq a+(b+c)`$、连续批处理 Dynamic Batching 导致的张量尺寸变化及 MoE Top-K 路由边界抖动）会在 Logits 上引入量级极小的数值扰动 $`\delta \sim 10^{-4}\text{–}10^{-3}`$。当 Top-1 与 Top-2 候选词 Logit 间距 $`\Delta z = z_{(1)} - z_{(2)} < 2|\delta|`$ 时，即使贪心解码 $`T=0`$ 也会发生 Token 翻转（设单 Token 翻转概率为 $`\epsilon_{\text{fp}}`$）。
 
 比较单轮与多轮的误差传播动力学：
-- **单轮独立轨迹**：仅有一轮单向生成 $H_1$ 个 Token，且问题条件完整（低条件熵，关键答案 Token 的 Logit Margin $\Delta z$ 极大），轻微措辞分叉不改变最终核心逻辑，整体失效率约 $p_{\text{fail}}^{\text{single}} \propto \epsilon_{\text{fp}} \cdot H_{\text{crit}}$。
-- **多轮双边耦合反馈回路**：早期轮次信息残缺（高熵 $\implies$ 极多语义等价分叉点具有极小 Logit Margin $\Delta z \approx 0$），一旦在第 1 轮出现哪怕 **1 个 Token 的风格/假设分叉**（例如助手多问一句还是直接给出假设代码），该分叉会立刻作为输入喂给 `User Simulator`，触发不同的分片披露顺序与改写措辞，再回喂给助手放大后续 Answer Bloat。设每轮有效交互分叉敏感 Token 数为 $H_{\text{eff}}$、状态放大倍数为 $\lambda > 1$，经过 $K$ 轮反馈后轨迹偏离概率迅速饱和：
+- **单轮独立轨迹**：仅有一轮单向生成 $`H_1`$ 个 Token，且问题条件完整（低条件熵，关键答案 Token 的 Logit Margin $`\Delta z`$ 极大），轻微措辞分叉不改变最终核心逻辑，整体失效率约 $`p_{\text{fail}}^{\text{single}} \propto \epsilon_{\text{fp}} \cdot H_{\text{crit}}`$。
+- **多轮双边耦合反馈回路**：早期轮次信息残缺（高熵 $`\implies`$ 极多语义等价分叉点具有极小 Logit Margin $`\Delta z \approx 0`$），一旦在第 1 轮出现哪怕 **1 个 Token 的风格/假设分叉**（例如助手多问一句还是直接给出假设代码），该分叉会立刻作为输入喂给 `User Simulator`，触发不同的分片披露顺序与改写措辞，再回喂给助手放大后续 Answer Bloat。设每轮有效交互分叉敏感 Token 数为 $`H_{\text{eff}}`$、状态放大倍数为 $`\lambda > 1`$，经过 $`K`$ 轮反馈后轨迹偏离概率迅速饱和：
 
-$$
+```math
 P_{\text{div}}(K) = 1 - \prod_{r=1}^{K} \big(1 - \epsilon_{\text{fp}}^{(r)}\big)^{\lambda^{r-1} H_{\text{eff}}} \approx 1 - \exp\!\left(- H_{\text{eff}}\,\bar{\epsilon}_{\text{fp}} \frac{\lambda^K - 1}{\lambda - 1}\right).
-$$
+```
 
-**数值代入验算**：取单轮微小硬件翻转率 $\bar{\epsilon}_{\text{fp}} = 5\times 10^{-4}$、敏感决策点 $H_{\text{eff}} = 60$：
-- 单轮（$K=1$）：$P_{\text{div}}(1) = 1 - e^{-0.03} \approx \mathbf{2.96\%}$（高度吻合 Table 3 中 `GPT-4o Full (AT=0)` 的 $U = \mathbf{2.8}$！）；
-- 多轮（$K=5$，状态耦合放大因子 $\lambda = 1.6$）：有效累计指数放大 $\frac{1.6^5 - 1}{0.6} = 15.81$ 倍，代入得 $P_{\text{div}}(5) = 1 - e^{-0.03 \times 15.81} = 1 - e^{-0.474} \approx \mathbf{37.8\%}$，与 Table 3 中双零温 `AT=0, UT=0` 下依然高达 **29.7%–30.5%** 的不可靠度同量级！这从数学上彻底击碎了“生产环境把 `temperature=0` 就能解决 Agent 多轮不稳定”的工程幻觉。
+
+**数值代入验算**：取单轮微小硬件翻转率 $`\bar{\epsilon}_{\text{fp}} = 5\times 10^{-4}`$、敏感决策点 $`H_{\text{eff}} = 60`$：
+- 单轮（$`K=1`$）：$`P_{\text{div}}(1) = 1 - e^{-0.03} \approx \mathbf{2.96\%}`$（高度吻合 Table 3 中 `GPT-4o Full (AT=0)` 的 $`U = \mathbf{2.8}`$！）；
+- 多轮（$`K=5`$，状态耦合放大因子 $`\lambda = 1.6`$）：有效累计指数放大 $`\frac{1.6^5 - 1}{0.6} = 15.81`$ 倍，代入得 $`P_{\text{div}}(5) = 1 - e^{-0.03 \times 15.81} = 1 - e^{-0.474} \approx \mathbf{37.8\%}`$，与 Table 3 中双零温 `AT=0, UT=0` 下依然高达 **29.7%–30.5%** 的不可靠度同量级！这从数学上彻底击碎了“生产环境把 `temperature=0` 就能解决 Agent 多轮不稳定”的工程幻觉。
 
 ### 2.4 论文关键实测指标与 Token/KV 复杂度手算验真
 
@@ -228,25 +252,33 @@ $$
 
 1. **全量 15 模型平均性能保持率与掉点验算（Table 1）**：
    取 Table 1 最后一列（`Sharded / Full` 百分比跨 6 任务均值）全部 15 个模型数值：
-   $$\frac{62.5 + 50.5 + 52.4 + 56.2 + 64.2 + 61.7 + 60.4 + 66.1 + 64.1 + 65.9 + 60.8 + 57.9 + 65.8 + 61.8 + 64.5}{15} = \frac{914.8}{15} = \mathbf{60.99\%}.$$
-   由此精确推导出全局平均退化幅度：$60.99\% - 100\% = \mathbf{-39.01\%}$（与论文摘要报道的 **-39%** 精确一致）。而 `Concat / Full` 跨 15 模型均值：
-   $$\frac{91.6 + 86.5 + 91.6 + 93.0 + 93.2 + 99.0 + 97.3 + 91.0 + 98.1 + 100.4 + 103.6 + 94.5 + 99.3 + 97.9 + 100.1}{15} = \frac{1437.1}{15} = \mathbf{95.81\%}$$
+
+```math
+\frac{62.5 + 50.5 + 52.4 + 56.2 + 64.2 + 61.7 + 60.4 + 66.1 + 64.1 + 65.9 + 60.8 + 57.9 + 65.8 + 61.8 + 64.5}{15} = \frac{914.8}{15} = \mathbf{60.99\%}.
+```
+
+   由此精确推导出全局平均退化幅度：$`60.99\% - 100\% = \mathbf{-39.01\%}`$（与论文摘要报道的 **-39%** 精确一致）。而 `Concat / Full` 跨 15 模型均值：
+
+```math
+\frac{91.6 + 86.5 + 91.6 + 93.0 + 93.2 + 99.0 + 97.3 + 91.0 + 98.1 + 100.4 + 103.6 + 94.5 + 99.3 + 97.9 + 100.1}{15} = \frac{1437.1}{15} = \mathbf{95.81\%}
+```
+
    （论文正文引用 95.1% 为按全样本/任务聚合口径，两者高度一致，验证分片改写本身几乎无损）。
 
 2. **纠偏策略挽回率（Gap Recovery Rate）与上下文复杂度验算（Table 2）**：
-   定义多轮掉点缺口 $\Delta_{\text{gap}} = \overline{P}_{\textsc{Full}} - \overline{P}_{\textsc{Sharded}}$，某策略 $X$ 的缺口挽回率 $\text{GRR}(X) = \frac{\overline{P}_X - \overline{P}_{\textsc{Sharded}}}{\Delta_{\text{gap}}}$。代入 Table 2（Code/Database/Actions/Math 4 任务均值）：
-   - **GPT-4o**：`Full = 93.0`，`Concat = 90.9`，`Sharded = 59.1`（$\Delta_{\text{gap}} = 33.9$ 分）：
-     - `Snowball = 65.3` $\implies \text{GRR}(\textsc{Snowball}) = \frac{65.3 - 59.1}{33.9} = \mathbf{18.3\%}$（与论文 Section 7.1 所述“缓解 15%–20% 退化”严丝合缝！）；
-     - `Recap = 76.6` $\implies \text{GRR}(\textsc{Recap}) = \frac{76.6 - 59.1}{33.9} = \mathbf{51.6\%}$（仍落后 `Full` 16.4 分、落后 `Concat` 14.3 分！）；
-     - **Clean Time-Travel Fork（等价于清空污染助手回复后的 `Concat = 90.9`）**：$\text{GRR}(\textsc{Fork}) = \frac{90.9 - 59.1}{33.9} = \mathbf{93.8\%}$！比同轮次内追加 `Recap` 凭空多赚 **+14.3 分**！
-   - **GPT-4o-mini**：`Full = 86.8`，`Concat = 84.4`，`Sharded = 50.4`（$\Delta_{\text{gap}} = 36.4$ 分）：
-     - `Snowball = 61.8` $\implies \text{GRR} = \mathbf{31.3\%}$；`Recap = 66.5` $\implies \text{GRR} = \mathbf{44.2\%}$；而 Clean Fork (`Concat = 84.4`) 挽回率高达 **93.4%**！
+   定义多轮掉点缺口 $`\Delta_{\text{gap}} = \overline{P}_{\textsc{Full}} - \overline{P}_{\textsc{Sharded}}`$，某策略 $`X`$ 的缺口挽回率 $`\text{GRR}(X) = \frac{\overline{P}_X - \overline{P}_{\textsc{Sharded}}}{\Delta_{\text{gap}}}`$。代入 Table 2（Code/Database/Actions/Math 4 任务均值）：
+   - **GPT-4o**：`Full = 93.0`，`Concat = 90.9`，`Sharded = 59.1`（$`\Delta_{\text{gap}} = 33.9`$ 分）：
+     - `Snowball = 65.3` $`\implies \text{GRR}(\textsc{Snowball}) = \frac{65.3 - 59.1}{33.9} = \mathbf{18.3\%}`$（与论文 Section 7.1 所述“缓解 15%–20% 退化”严丝合缝！）；
+     - `Recap = 76.6` $`\implies \text{GRR}(\textsc{Recap}) = \frac{76.6 - 59.1}{33.9} = \mathbf{51.6\%}`$（仍落后 `Full` 16.4 分、落后 `Concat` 14.3 分！）；
+     - **Clean Time-Travel Fork（等价于清空污染助手回复后的 `Concat = 90.9`）**：$`\text{GRR}(\textsc{Fork}) = \frac{90.9 - 59.1}{33.9} = \mathbf{93.8\%}`$！比同轮次内追加 `Recap` 凭空多赚 **+14.3 分**！
+   - **GPT-4o-mini**：`Full = 86.8`，`Concat = 84.4`，`Sharded = 50.4`（$`\Delta_{\text{gap}} = 36.4`$ 分）：
+     - `Snowball = 61.8` $`\implies \text{GRR} = \mathbf{31.3\%}`$；`Recap = 66.5` $`\implies \text{GRR} = \mathbf{44.2\%}`$；而 Clean Fork (`Concat = 84.4`) 挽回率高达 **93.4%**！
 
-3. **不同纠偏架构的 Prefill Token 开销对比**（设 $K$ 轮对话，单分片长 $\bar{L}_u$，单轮助手膨胀均长 $\bar{L}_a \gg \bar{L}_u$）：
-   - **原生 `Sharded` 末轮输入长度**：$L_{\text{sharded}} = K \bar{L}_u + (K-1)\bar{L}_a$（全量污染）；
-   - **`Snowball` 累计用户 Token 膨胀**：第 $t$ 轮用户消息重复前 $t$ 片，整个对话累计用户 Token 呈二次方增长 $\sum_{t=1}^{K} t \bar{L}_u = \frac{K(K+1)}{2}\bar{L}_u = O(K^2 \bar{L}_u)$，且仍叠加 $(K-1)\bar{L}_a$ 污染助手回复；
-   - **`Recap` 末轮输入长度**：$L_{\text{recap}} = 2 K \bar{L}_u + K \bar{L}_a$（上下文最长、依然保留全部 $K \bar{L}_a$ 错误锚定 KV Cache！）；
-   - **Time-Travel Fork（规范编译后新建纯净分支）**：$L_{\text{fork}} = K \bar{L}_u$（**彻底清零 $K \bar{L}_a$ 污染 Token，长度骤降 80%–90%，同时准确率反超 Recap +14.3 至 +17.9 分！**）。
+3. **不同纠偏架构的 Prefill Token 开销对比**（设 $`K`$ 轮对话，单分片长 $`\bar{L}_u`$，单轮助手膨胀均长 $`\bar{L}_a \gg \bar{L}_u`$）：
+   - **原生 `Sharded` 末轮输入长度**：$`L_{\text{sharded}} = K \bar{L}_u + (K-1)\bar{L}_a`$（全量污染）；
+   - **`Snowball` 累计用户 Token 膨胀**：第 $`t`$ 轮用户消息重复前 $`t`$ 片，整个对话累计用户 Token 呈二次方增长 $`\sum_{t=1}^{K} t \bar{L}_u = \frac{K(K+1)}{2}\bar{L}_u = O(K^2 \bar{L}_u)`$，且仍叠加 $`(K-1)\bar{L}_a`$ 污染助手回复；
+   - **`Recap` 末轮输入长度**：$`L_{\text{recap}} = 2 K \bar{L}_u + K \bar{L}_a`$（上下文最长、依然保留全部 $`K \bar{L}_a`$ 错误锚定 KV Cache！）；
+   - **Time-Travel Fork（规范编译后新建纯净分支）**：$`L_{\text{fork}} = K \bar{L}_u`$（**彻底清零 $`K \bar{L}_a`$ 污染 Token，长度骤降 80%–90%，同时准确率反超 Recap +14.3 至 +17.9 分！**）。
 
 ---
 
@@ -256,7 +288,7 @@ $$
 
 ### 3.1 主实验全景复盘：15 款前沿模型 × 6 大生成任务（Table 1 原貌）
 
-主实验覆盖 OpenAI、Anthropic、Google、Meta、AI2、Microsoft、DeepSeek、Cohere 共 8 大模型家族 15 款模型（均在默认温度 $T=1.0$、非推理模型 `max_tokens=1000`、推理模型 `max_tokens=10000` 下对每题跑 $N=10$ 次；`OLMo-2-13B` 与 `Phi-4` 因上下文窗口受限未跑 20 文档超长 Summary 任务，标为 `-`）：
+主实验覆盖 OpenAI、Anthropic、Google、Meta、AI2、Microsoft、DeepSeek、Cohere 共 8 大模型家族 15 款模型（均在默认温度 $`T=1.0`$、非推理模型 `max_tokens=1000`、推理模型 `max_tokens=10000` 下对每题跑 $`N=10`$ 次；`OLMo-2-13B` 与 `Phi-4` 因上下文窗口受限未跑 20 文档超长 Summary 任务，标为 `-`）：
 
 | 模型（简写） | 版本 / 推理类型 | Full: Code / DB / Act / D2T / Math / Sum | Concat: Code / DB / Act / D2T / Math / Sum | Sharded: Code / DB / Act / D2T / Math / Sum | Concat / Full (%) | Sharded / Full (%) |
 | :--- | :--- | :--- | :--- | :--- | :---: | :---: |
@@ -286,8 +318,8 @@ $$
 ### 3.2 核心机理消融：能力/不可靠度解耦、渐进分片与四大根因实证
 
 #### 1. 能力 vs. 不可靠度与渐进分片（Gradual Sharding, Section 6.2–6.3）
-- **核心解耦结果**：跨 15 款模型汇总，从 `Full` 切到 `Sharded` 时，**能力 $A^{90}$ 平均仅微降 16%**，而**不可靠度 $U_{10}^{90}$ 暴增 112%（翻倍有余）**！更惊人的是单轮与多轮规律的反转：在单轮 `Full/Concat` 中，强模型（高 $A^{90}$）天然更可靠（低 $U_{10}^{90}$）；但在多轮 `Sharded` 中，**所有 15 款模型的不可靠度趋同并锁死在极高平台**——同一道题最好一次仿真与最差一次仿真平均相差约 **50 个百分点**！
-- **2 轮即雪崩（Gradual Sharding 消融，Appendix K）**：为反驳“每轮只给 1 片太极端、太对抗”的质疑，作者从 Code/Math/Data-to-Text 抽取 31 道 8 分片原题，用 `GPT-4o` 将每道题合并改写为从 1 片（Concat）到 8 片共 8 种粒度（$31 \times 8 = 248$ 题），固定底层难度并在 `GPT-4o` 与 `GPT-4o-mini` 上各跑 10 次。结果显示：**从 1 片变到 2 片（仅仅拆成两轮对话！）的瞬间，不可靠度就出现阶跃式暴涨，而从 2 片继续拆到 8 片反而变化平缓！** 结论极其残酷：只要存在欠规格化且跨度 $\ge 2$ 轮，Lost-in-Conversation 就会被瞬间触发，信息拆分粒度并不是主因，“一次性全量说清”与“分成多轮”之间存在相变断崖。
+- **核心解耦结果**：跨 15 款模型汇总，从 `Full` 切到 `Sharded` 时，**能力 $`A^{90}`$ 平均仅微降 16%**，而**不可靠度 $`U_{10}^{90}`$ 暴增 112%（翻倍有余）**！更惊人的是单轮与多轮规律的反转：在单轮 `Full/Concat` 中，强模型（高 $`A^{90}`$）天然更可靠（低 $`U_{10}^{90}`$）；但在多轮 `Sharded` 中，**所有 15 款模型的不可靠度趋同并锁死在极高平台**——同一道题最好一次仿真与最差一次仿真平均相差约 **50 个百分点**！
+- **2 轮即雪崩（Gradual Sharding 消融，Appendix K）**：为反驳“每轮只给 1 片太极端、太对抗”的质疑，作者从 Code/Math/Data-to-Text 抽取 31 道 8 分片原题，用 `GPT-4o` 将每道题合并改写为从 1 片（Concat）到 8 片共 8 种粒度（$`31 \times 8 = 248`$ 题），固定底层难度并在 `GPT-4o` 与 `GPT-4o-mini` 上各跑 10 次。结果显示：**从 1 片变到 2 片（仅仅拆成两轮对话！）的瞬间，不可靠度就出现阶跃式暴涨，而从 2 片继续拆到 8 片反而变化平缓！** 结论极其残酷：只要存在欠规格化且跨度 $`\ge 2`$ 轮，Lost-in-Conversation 就会被瞬间触发，信息拆分粒度并不是主因，“一次性全量说清”与“分成多轮”之间存在相变断崖。
 
 #### 2. 根因一：过早尝试完整作答（Premature Answer Attempts, Table 6）
 作者对 Code 与 Math（其余 4 任务模型几乎总在第 1 轮就强行作答，缺乏分布方差）的全部仿真轨迹按“首次出现 `answer_attempt` 时的对话进度”分为 5 个区间（`0–20%` 最早至 `80–100%` 最晚），得出压倒性单调趋势：
@@ -334,7 +366,7 @@ $$
 
 **残酷的工程现实**：`Recap` 虽然挽回了一半左右的掉点，但它依赖一个**现实中不存在的“上帝视角”假设**——系统必须提前知道哪一轮是用户的“最后一轮”；即便拥有这种理想特权，`Recap` 仍落后于干净单轮 `Concat` 高达 **14.3–17.9 分**（原因在于被污染的历史助手回复仍滞留在上下文中）。而现实可用的在线策略 `Snowball` 仅挽回 **15%–31%** 的缺口，且以用户 Token 平方级暴涨为代价。
 
-#### 2. 温度扫描消融（Table 3，40 题 × 20 仿真，汇报不可靠度 $U_{10}^{90}$，越低越可靠）
+#### 2. 温度扫描消融（Table 3，40 题 × 20 仿真，汇报不可靠度 $`U_{10}^{90}`$，越低越可靠）
 
 | 仿真条件 | 4o-mini (AT=1.0) | 4o-mini (AT=0.5) | 4o-mini (AT=0.0) | 4o (AT=1.0) | 4o (AT=0.5) | 4o (AT=0.0) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -363,7 +395,7 @@ $$
 
 基于此阴性对照，论文提炼出触发 Lost-in-Conversation 的**三条充要边界条件（Task Vulnerability Triad）**：
 1. **生成式而非判别式（Generative & Iterative Refinement）**：涉及自由长文本/代码/结构化表达式的编辑与重写，而非封闭集分类或抽取式 QA；
-2. **多约束高规格复杂度（Multi-Specification Complexity）**：任务必须包含足够多的显式独立条件（$k \ge 3$），简单指令（如“写一个算 $1+1$ 的 Python 函数”）不存在欠规格化空间；
+2. **多约束高规格复杂度（Multi-Specification Complexity）**：任务必须包含足够多的显式独立条件（$`k \ge 3`$），简单指令（如“写一个算 $`1+1`$ 的 Python 函数”）不存在欠规格化空间；
 3. **全局不可分解性（Non-Decomposable Global Coupling，最核心边界！）**：新揭示的一个分片会**牵一发而动全身地改写整个既有解的结构**（如 SQL 多表条件、Python 边界约束、多参数联动 API），而非像逐句翻译那样只需把新内容“追加（Append）”到历史答案末尾即可。
 
 同时必须清醒认识到本文的三重研究局限（Section 9）：（1）自动仿真器保证不跑题、不带情绪放弃、且末轮必定凑齐全部信息，因此 **39% 掉点大概率是真实人机对话退化幅度的下界（Underestimate）**；（2）聚焦分析型确定性任务，创意写作（Creative Writing）尚待验证；（3）仅覆盖英文纯文本，中文及多模态交互（图像/代码截图+多轮文字纠偏）的多轮退化幅度往往更剧烈。
@@ -381,17 +413,17 @@ $$
 | **统一实验并发调度与断点续跑** | `run_simulations.py` :: `run_simulation()`, `ThreadPoolExecutor`, `get_run_counts()` | 扫描 `logs/` 下已有 JSONL 记录，按 `(conv_type, task, assistant_model, dataset_fn)` 计算剩余待跑配额 `N_runs - run_counts[task_id]`，支持自定义 `assistant_temperature` 与 `user_temperature`（命名后缀 `-at{AT}-ut{UT}`）并多线程并发压测。 |
 | **单轮基线（Full / Concat / Shuffle-Concat）** | `simulator_full.py` :: `ConversationSimulatorFull.run()` | 仅调用一次 `generate([system, user])`；依据 `run_concat` 与 `run_shuffle_concat` 分发至 `task.populate_concat_prompt()` 或 `populate_fully_specific_prompt()`。**源码级洞察 #1**：`simulator_full.py` 第 34 行对 `self.sample["shards"]` 原地执行 `random.shuffle()`，并在 `populate_concat_prompt` 中按任务约定拼接，而推理模型（`o1`/`o3`/`deepseek-r1`）在此将 `max_tokens` 放宽至 `16000`（普通模型 `1000`）。 |
 | **分片多轮核心仿真循环（Sharded）** | `simulator_sharded.py` :: `ConversationSimulatorSharded.run()` | 维护统一 `self.trace` 列表，将真实对话消息（`system`/`user`/`assistant`）与审计日志（`role: "log"`，记录 `shard_revealed`、`system-verification`、`answer-evaluation`）交错存放；每次发给待测模型前通过 `utils.py` :: `extract_conversation()` 过滤掉全部 `log` 节点；推理模型 `max_assistant_tokens` 设为 `10000`；满足 `is_correct == True` 或所有分片耗尽（`len(revealed_shard_ids) == len(shards)`）时终止。 |
-| **用户仿真器（User Simulator）** | `user_agent.py` :: `UserAgent.generate_response()` | 精修类任务（`translation`/`summary`/`data2text`）走确定性模板 `task.populate_sharded_prompt(sample, num_user_msgs)`（零 LLM 仿真误差）；其余 4 类任务首轮直接吐出 `shards[0]`（零 API 成本），第 $2 \dots k$ 轮将 `CONVERSATION_SO_FAR`、`SHARDS_REVEALED`、`SHARDS_NOT_REVEALED` 填入 `prompts/user_agent.txt`，调用 `GPT-4o-mini` 输出 JSON `{"response": str, "shard_id": int}`（支持返回 `-1` 表示助手问了无关问题，拒绝泄片）。 |
+| **用户仿真器（User Simulator）** | `user_agent.py` :: `UserAgent.generate_response()` | 精修类任务（`translation`/`summary`/`data2text`）走确定性模板 `task.populate_sharded_prompt(sample, num_user_msgs)`（零 LLM 仿真误差）；其余 4 类任务首轮直接吐出 `shards[0]`（零 API 成本），第 $`2 \dots k`$ 轮将 `CONVERSATION_SO_FAR`、`SHARDS_REVEALED`、`SHARDS_NOT_REVEALED` 填入 `prompts/user_agent.txt`，调用 `GPT-4o-mini` 输出 JSON `{"response": str, "shard_id": int}`（支持返回 `-1` 表示助手问了无关问题，拒绝泄片）。 |
 | **7 类策略分类器 & 4 模答案抽取器** | `system_agent.py` :: `SystemAgent.verify_system_response()`, `extract_answer()` | `verify_system_response()` 以 `temperature=0.0` 仅截断最近一轮对话（`only_last_turn=True`）送审 7 类策略分类；精修类任务直接短路返回 `answer_attempt`。`extract_answer()` 支持 4 种抽取模式：`full_response`（摘要/表格/翻译）、`task_specific`（如 `TaskCode` 抽最后一个 Markdown 代码块的最后函数定义）、`gen`（Math）、以及最精巧的 `prefix_suffix`——要求抽取模型输出 `prefix [...] suffix`，随后用 `find(prefix)` 与 `rfind(suffix)` 做**严格原文子串切片**，并校验 `extracted_answer in assistant_response`，失败最多重试 3 次，杜绝抽取器篡改或“帮模型改错”。 |
 | **离线全量汇总纠偏（Recap）** | `simulator_recap.py` :: `RecapSimulator.run_recap_sample()` | **源码级洞察 #2（为何 Recap 仍输 Concat 14.3 分的铁证！）**：第 34 行直接 `recap_trace = sharded_trace.copy()`，完整保留了此前所有被污染的错误助手回复，仅在末尾追加一条 `Just to recapitulate, the entire task is: [[SAMPLE_TEXT]]`。被污染的 KV Cache 未被清除！此外第 44 行仅对 `o1-` 设 `max_tokens=3000`，其余为 `1000`。 |
-| **在线滚雪球纠偏（Snowball）** | `simulator_snowball.py` :: `ConversationSimulatorSnowball.run()` | 维护 `user_response_history` 列表收集用户仿真器历轮**口语化复述文本**（非原始分片），从第 2 轮起以 `"Just to reiterate,\n{HINTS_SO_FAR}\n\nAlso,\n\n{LAST_HINT}"` 覆盖当轮用户发言，同样保留全部历史助手发言，导致上下文呈 $O(K^2 \bar{L}_u + K \bar{L}_a)$ 膨胀。 |
+| **在线滚雪球纠偏（Snowball）** | `simulator_snowball.py` :: `ConversationSimulatorSnowball.run()` | 维护 `user_response_history` 列表收集用户仿真器历轮**口语化复述文本**（非原始分片），从第 2 轮起以 `"Just to reiterate,\n{HINTS_SO_FAR}\n\nAlso,\n\n{LAST_HINT}"` 覆盖当轮用户发言，同样保留全部历史助手发言，导致上下文呈 $`O(K^2 \bar{L}_u + K \bar{L}_a)`$ 膨胀。 |
 | **任务抽象基类与注册工厂** | `task_base.py` :: `Task(ABC)`；`tasks/tasks.py` :: `get_task()` | 定义 `generate_system_prompt()`、`populate_fully_specific_prompt()`、`populate_concat_prompt()`、`evaluator_function()` 等统一契约，通过工厂模式无缝插拔 `TaskCode`、`TaskDatabase`、`TaskActions`、`TaskMath`、`TaskData2Text`、`TaskSummary`、`TaskTranslation` 7 大任务。**源码级洞察 #3**：官方 README 明确提示 `TaskCode` 的执行评测依赖 Unix 信号超时，在 Windows 上需替换隔离进程沙箱；`TaskDatabase` 需将 `<5GB` Spider 测试库放至 `data/spider/databases/`。 |
 
 ### 4.2 最小可运行忠实实现与验真（Python 3.11 + PyTorch 2.x）
 
 下面给出两段**完全独立、零外部 API 依赖、可在本机 Python 3.11 + PyTorch 2.x 直接运行并通过全部数值与行为断言**的工程实现代码：
-1. **代码一**：完整忠实复现论文的 **三维指标张量引擎（$\overline{P}, A^{90}, U_{10}^{90}$）+ Appendix E 情景验真 + 6 模多轮仿真协议（`Full` / `Concat` / `Shuffle-Concat` / `Sharded` / `Recap` / `Snowball` + `Time-Travel Fork`）+ `prefix_suffix` 严格抽取器**；
-2. **代码二**：基于 PyTorch 原生 Causal Self-Attention 与 RoPE 位置编码构建的 **多轮上下文污染诊断引擎（Attention Dilution + Loss-in-Middle-Turns U 型曲线 + $T=0$ 浮点微扰混沌级联 + 信息熵门控澄清控制器）**。
+1. **代码一**：完整忠实复现论文的 **三维指标张量引擎（$`\overline{P}, A^{90}, U_{10}^{90}`$）+ Appendix E 情景验真 + 6 模多轮仿真协议（`Full` / `Concat` / `Shuffle-Concat` / `Sharded` / `Recap` / `Snowball` + `Time-Travel Fork`）+ `prefix_suffix` 严格抽取器**；
+2. **代码二**：基于 PyTorch 原生 Causal Self-Attention 与 RoPE 位置编码构建的 **多轮上下文污染诊断引擎（Attention Dilution + Loss-in-Middle-Turns U 型曲线 + $`T=0`$ 浮点微扰混沌级联 + 信息熵门控澄清控制器）**。
 
 #### 代码一：Sharded 评测协议、三维统计分解与六模式仿真器忠实实现
 
@@ -754,7 +786,7 @@ if __name__ == "__main__":
     print("[Pass 4] All 7-mode Sharded/Recap/Snowball/Time-Travel-Fork behavioral assertions PASSED.")
 ```
 
-#### 代码二：PyTorch 2.x 多轮注意力污染、中间轮遗忘、$T=0$ 微扰混沌与熵门控澄清验真
+#### 代码二：PyTorch 2.x 多轮注意力污染、中间轮遗忘、$`T=0`$ 微扰混沌与熵门控澄清验真
 
 ```python
 import math
@@ -1039,7 +1071,7 @@ if __name__ == "__main__":
 
 ### 5.1 2025–2026 学术与工业双线演进全景
 
-Laban 等人的 ICLR 2026 Outstanding Paper 彻底改写了 2025 下半年至 2026 年大模型后训练与 Agent 系统工程的研发优先级——业界首次达成共识：**单轮 `Pass@1` 的军备竞赛已经边际递减，多轮可靠性（$U_{10}^{90} < 15$）与上下文工程（Context Engineering）才是决定 AI Agent 商业化生死的胜负手**。后续演进清晰分化为**模型原生后训练**与**Agent 运行时上下文工程**两大技术阵营：
+Laban 等人的 ICLR 2026 Outstanding Paper 彻底改写了 2025 下半年至 2026 年大模型后训练与 Agent 系统工程的研发优先级——业界首次达成共识：**单轮 `Pass@1` 的军备竞赛已经边际递减，多轮可靠性（$`U_{10}^{90} < 15`$）与上下文工程（Context Engineering）才是决定 AI Agent 商业化生死的胜负手**。后续演进清晰分化为**模型原生后训练**与**Agent 运行时上下文工程**两大技术阵营：
 
 1. **路线 A：模型原生多轮对齐（Post-Training Native Fixes）**
    - **视角非对称自蒸馏（*Found in Conversation / FiC*, Stanford `arXiv:2605.24432`）**：直击单轮/多轮落差的数学本质——将同一个模型自身作为**单轮全量教师（Full-View Teacher）**与**多轮分片学生（Multi-Turn Student）**，通过 View-Asymmetric Self-Distillation 逼迫多轮学生在不借助更强外部教师的前提下，学会在信息不足时主动澄清、并在信息齐备后还原自身单轮上限能力。
@@ -1047,7 +1079,7 @@ Laban 等人的 ICLR 2026 Outstanding Paper 彻底改写了 2025 下半年至 20
    - **协同多轮 RL（*CollabLLM* 等路线）**：直接把用户仿真器纳入在线 RL Rollout 环路，以多轮终端任务通过率与用户交互轮数效率作为联合回报优化对话策略，打破传统单轮 RLHF 训练出的“一问就急着长篇硬答”错配先验。
 
 2. **路线 B：2026 生产级 Agent 上下文工程（Agent Harness & Context Engineering）**
-   在基座模型原生多轮可靠性尚未完全达标（$U_{10}^{90} < 15$）之前，2026 年字节、阿里、腾讯及海外头部 Coding/Enterprise Agent（如 Cursor、Claude Code、LangGraph Checkpoint 架构、OpenAI Agents SDK）在生产线上全面转向三大核心工程范式：
+   在基座模型原生多轮可靠性尚未完全达标（$`U_{10}^{90} < 15`$）之前，2026 年字节、阿里、腾讯及海外头部 Coding/Enterprise Agent（如 Cursor、Claude Code、LangGraph Checkpoint 架构、OpenAI Agents SDK）在生产线上全面转向三大核心工程范式：
    - **Time-Travel Fork（时间旅行状态分叉 / Checkpointed Reset）**：抛弃把汇总贴在脏线程尾部的 `Recap`，当检测到多轮偏航或需求收敛完毕时，直接回滚状态机到无污染检查点（`t = 0` 系统提示），用结构化 **Spec Compiler** 把历史用户碎片编译为单份 `Concat` 级纯净规范开启新分支执行——以极小重构开销把 GPT-4o 级模型从 `59.1`（Sharded）/ `76.6`（Recap）一步拉回 `90.9`（Concat）。
    - **澄清—执行双阶段解耦与 Subagent 隔离（Clarifier–Executor Split）**：主控会话（Clarifier）严格限制输出长度（压制 Over-Verbosity 与 Answer Bloat），只负责提问收集约束并维护外置结构化 Working Memory（JSON/Markdown 需求槽位，根治 Loss-in-Middle-Turns）；一旦信息完备度跨过阈值，将干净的结构化规范一次性派发给**零历史污染的独立 Executor Subagent** 生成代码、SQL 或并行 Tool Calls！
    - **Prefix Caching 与 Context Reset 的成本—精度协同调度**：频繁 Fork 确实会破坏推理集群（vLLM/SGLang Automatic Prefix Caching）的动态历史 KV 复用，但只要把稳定的大体积上下文（数据库 Schema、API 工具定义、代码库摘要）**置顶锁死在 System Prefix**，把可变需求编译放在后缀 User Turn，Fork 依然能保持 **70%–90% 的 System Prefix KV Cache 命中率**，同时省去被清除的数千 Token 污染助手历史，端到端 TTFT 与 Token 费用反而比 `Recap`/`Snowball` **更低**！
@@ -1056,8 +1088,8 @@ Laban 等人的 ICLR 2026 Outstanding Paper 彻底改写了 2025 下半年至 20
 
 | 工程 / 算法治理路线 | 缺口挽回率（精度） | 不可靠度压降 | 推理 Token / 延迟开销 | Prefix KV Cache 命中率 | 落地周期与复杂度 | 2026 最适生产场景 |
 | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
-| **降温至 $T=0$（反面教材）** | 极低（几乎无效） | 极差（仍卡 ~30%） | 无新增 | 极高 | 极低（1 行参数） | **仅适用单轮确定性任务**；严禁单独用于多轮纠偏 |
-| **线程内 `Snowball` 逐轮复述** | 低（15%–31%） | 弱 | **高**（用户 Token $O(K^2)$ 膨胀） | 低（每轮改写破坏复用） | 低（Prompt 包装） | 仅适合极短（$\le 3$ 轮）无法改状态机的遗留 Chatbot |
+| **降温至 $`T=0`$（反面教材）** | 极低（几乎无效） | 极差（仍卡 ~30%） | 无新增 | 极高 | 极低（1 行参数） | **仅适用单轮确定性任务**；严禁单独用于多轮纠偏 |
+| **线程内 `Snowball` 逐轮复述** | 低（15%–31%） | 弱 | **高**（用户 Token $`O(K^2)`$ 膨胀） | 低（每轮改写破坏复用） | 低（Prompt 包装） | 仅适合极短（$`\le 3`$ 轮）无法改状态机的遗留 Chatbot |
 | **线程内 `Recap` 末轮汇总** | 中（44%–52%） | 中（污染残余拖累） | 中高（保留全量脏历史） | 高（纯追加） | 低–中（难判末轮） | 明确有“确认提交”按钮的表单式低风险对话 |
 | **Time-Travel Fork + Spec Compiler** | **极高（90%–94%）** | **极强（回归单轮基线）** | **最优**（剔除 80% 脏历史） | **中高**（System Prefix 全复用） | 中（需 Checkpoint 状态机） | **2026 Coding / NL2SQL / Data Agent 首选标配** |
 | **Clarifier–Executor Subagent 解耦** | **极高（~95%+）** | **极强（双保险）** | 低（Clarifier 极简短回复） | **高**（两阶段各自缓存） | 中高（多 Agent 编排 + 槽位协议） | 企业级复杂任务型 Copilot、高客单价审批/运维 Agent |
@@ -1096,19 +1128,19 @@ flowchart TD
 
 ### 第 1 组：指标体系与实验设计的统计严密性拷打
 
-- **面试官原题**：“我们内部评测多轮对话一直看平均分和 `Pass@5`，Laban 这篇 ICLR 2026 Outstanding Paper 专门拆出一个能力 $A^{90}$ 和不可靠度 $U_{10}^{90}$，是不是在造新词？而且他们把一道题拆成 8 片、每轮只给 1 片，这在真实产品里根本不会这么极端，结论会不会被严重夸大了？”
+- **面试官原题**：“我们内部评测多轮对话一直看平均分和 `Pass@5`，Laban 这篇 ICLR 2026 Outstanding Paper 专门拆出一个能力 $`A^{90}`$ 和不可靠度 $`U_{10}^{90}`$，是不是在造新词？而且他们把一道题拆成 8 片、每轮只给 1 片，这在真实产品里根本不会这么极端，结论会不会被严重夸大了？”
 - **底层考察点**：考察候选人是否真正吃透次序统计量分解、二值/连续任务通用性、控制变量法（`Concat` / `Gradual Sharding` / `Translation` 阴性对照），以及区分评测上限（`Pass@k`）与线上稳定性（`U_{10}^{90}` / `Pass^k`）的能力。
 - **3 层递进追问与 Staff 级高分回答**：
   1. **第一层（为何均值与 `Pass@k` 均会漏掉灾难）**：
-     - 均值 $\overline{P}$ 存在严重不可识别性（Appendix E 实证）：单轮 90% 跌到多轮 60%，可能是“能力掉了 30 分但依然稳健”（$A=60, U=0$），也可能是“能力仍是 90 分但每道题随机翻车”（$A=90, U=90$）。两者工程药方截然不同——前者要加领域知识与预训练，后者要治多轮上下文污染与过早作答。
-     - `Pass@5` 只测量“至少对 1 次”的上限（类似 $A^{90}$），在多轮场景下恰好极具欺骗性：当单题成功率从 `0.98` 暴跌到 `0.60` 时，`Pass@5` 仍有 $1 - 0.4^5 = \mathbf{98.98\%}$！而本文解析证明在 $N=10$ 下 $U_{10}^{90} = P_{90} - P_{10}$ 会瞬间从 `3.3` 飙升到 **`95.6`**，且天然兼容二值执行任务（Code/SQL/Actions/Math）与连续评分任务（BLEU/Summary Joint Score），比只能测二值任务的 `Pass^k` 适用面更广。
+     - 均值 $`\overline{P}`$ 存在严重不可识别性（Appendix E 实证）：单轮 90% 跌到多轮 60%，可能是“能力掉了 30 分但依然稳健”（$`A=60, U=0`$），也可能是“能力仍是 90 分但每道题随机翻车”（$`A=90, U=90`$）。两者工程药方截然不同——前者要加领域知识与预训练，后者要治多轮上下文污染与过早作答。
+     - `Pass@5` 只测量“至少对 1 次”的上限（类似 $`A^{90}`$），在多轮场景下恰好极具欺骗性：当单题成功率从 `0.98` 暴跌到 `0.60` 时，`Pass@5` 仍有 $`1 - 0.4^5 = \mathbf{98.98\%}`$！而本文解析证明在 $`N=10`$ 下 $`U_{10}^{90} = P_{90} - P_{10}`$ 会瞬间从 `3.3` 飙升到 **`95.6`**，且天然兼容二值执行任务（Code/SQL/Actions/Math）与连续评分任务（BLEU/Summary Joint Score），比只能测二值任务的 `Pass^k` 适用面更广。
   2. **第二层（反驳“极端拆片夸大论”的两组铁证）**：
      - 论文第 6.3 节专门做了 **Gradual Sharding 消融**（31 题 × 1 到 8 片 = 248 题，固定底层难度）：结果显示**从 1 片变到 2 片（仅仅两轮对话！）的瞬间，不可靠度就已经发生断崖式暴涨**，2 片到 8 片反而是平缓平台。也就是说哪怕用户只分两次把需求说完，模型照样迷路。
      - 相反，论文的 39% 反而是**真实线上退化的保守下界**：仿真器保证信息最终 100% 给全、永不跑题、永不带情绪中途放弃、且首片总给清主意图；真实用户（如 ChatBench 实证仅 34% 一次说清）还会随时改需求、用错术语、发牢骚，真实生产退化只会更惨。
   3. **第三层（边界条件反向追问：那为什么有些业务测多轮不掉点？）**：
      - 立刻切入论文第 7.3 节的**WMT 2019 德译英阴性对照（Table 4）**：`GPT-4o` 在 Full/Concat/Sharded 分别拿 `35.9 / 38.5 / 40.9`，不仅没跌还略涨！原因在于该任务是 **Episodic（可逐轮追加分解）** 的。真正会触发 Lost-in-Conversation 必须同时满足三条边界：生成式 + 多规格约束 + **全局不可分解耦合**（新约束会推翻旧答案整体结构，如 SQL 多表条件或代码架构约束）。如果你的业务多轮日志大多是独立 QA 追问，确实测不出 39% 掉点，但这不代表核心复杂 Agent 任务安全。
 - **高频踩坑排雷**：
-  - 踩坑 1：把 $A^{90}$ 和 $U_{10}^{90}$ 说成“先跨 600 道题算每题均分，再对 600 个题目分数取 90/10 分位数”——**大错特错**！那样算出来的是题目难度方差而不是模型采样不可靠度；必须是**单题内部 $N=10$ 次仿真算 $A_i^{90}, U_{i,10}^{90}$，再跨题求平均**。
+  - 踩坑 1：把 $`A^{90}`$ 和 $`U_{10}^{90}`$ 说成“先跨 600 道题算每题均分，再对 600 个题目分数取 90/10 分位数”——**大错特错**！那样算出来的是题目难度方差而不是模型采样不可靠度；必须是**单题内部 $`N=10`$ 次仿真算 $`A_i^{90}, U_{i,10}^{90}`$，再跨题求平均**。
   - 踩坑 2：漏提 `Concat` 基线（`95.1%` 保持率）和 Step-3 的 `0.8 * Full` 准入门禁，导致被面试官质疑“是不是你们改写分片丢信息了”。
 
 ---
@@ -1116,18 +1148,18 @@ flowchart TD
 ### 第 2 组：推理模型与零温度失效的底层机理深挖
 
 - **面试官原题**：“我们团队打算把复杂多轮 Agent 全量切到 `DeepSeek-R1` 或 `o3` 这类推理模型，同时把线上 `temperature` 锁死为 `0.0`，这样既有深度思考又能保证确定性，是不是就把多轮退化问题彻底解决了？”
-- **底层考察点**：考察候选人对论文两大最反直觉发现（推理模型同样暴跌、$T=0$ 不可靠度仍卡 30%）的机理洞察、硬件数值非确定性认知以及对 Test-Time Compute 局限性的判断。
+- **底层考察点**：考察候选人对论文两大最反直觉发现（推理模型同样暴跌、$`T=0`$ 不可靠度仍卡 30%）的机理洞察、硬件数值非确定性认知以及对 Test-Time Compute 局限性的判断。
 - **3 层递进追问与 Staff 级高分回答**：
   1. **第一层（用一手数字直接击碎双幻觉）**：
      - **推理模型照样重创**：Table 1 实测显示，`DeepSeek-R1` 单轮 Code 高达 `99.4`、`Concat/Full` 达 `103.6%`，但 `Sharded/Full` 骤降至 **`60.8%`**（Database 从 `92.1` 惨跌到 `31.5`）；`o3` 同样只有 **`64.1%`**（Code `86.4 → 53.0`，Database `92.0 → 35.4`），跌幅与非推理模型完全同量级。
      - **零温度无法救场**：Table 3（40 题 × 20 仿真）显示，把温度从 `1.0` 压到 `0.0` 在单轮 `Full` 下极有效（`GPT-4o` 不可靠度从 `17.8` 暴降 84% 至 `2.8`），但在多轮 `Sharded` 下，就算把**助手温度与用户温度双双归零（`AT=0, UT=0`）**，`GPT-4o` 不可靠度仍卡死在 **`29.7`**，`GPT-4o-mini` 卡死在 **`30.5`**！
-  2. **第二层（追问机理：为什么多思考反而没用？为什么 $T=0$ 还会抖 30%？）**：
+  2. **第二层（追问机理：为什么多思考反而没用？为什么 $`T=0`$ 还会抖 30%？）**：
      - **推理模型为何失效**：RLVR 训出来的 Test-Time Compute 本质是**单轮静态闭环内深搜**，并未在训练分布中优化“跨轮主动信息获取与假设撤回”。更糟的是，论文实测 `o3` 和 `R1` 的可见输出平均比普通模型长 **33%**，配合 Table 7 揭示的 Over-Verbosity 规律（5/6 任务回复越长掉点越狠），推理模型在首轮欠规格化时会生成更详尽、更具自我说服力的错误假设与膨胀代码，导致后续自我锚定更难挣脱。
-     - **$T=0$ 为何仍卡 30%**：现代 GPU 集群上 FP16/BF16 浮点加法不满足结合律，叠加 Continuous Batching 动态组批尺寸变动与 MoE Top-K 路由边界抖动，导致 Logits 存在 $10^{-4}\text{–}10^{-3}$ 级微扰（Appendix N）。单轮全量题条件充分、Logit Margin 宽，几乎不翻转；而多轮早期欠规格化处于高信息熵态，存在大量近零 Margin 分叉点，**哪怕第 1 轮出现 1 个 Token 的风格/假设翻转，就会通过双边对话反馈回路呈指数级 $\lambda^K$ 级联放大**，演变成完全不同的对话轨道与错解。
+     - **$`T=0`$ 为何仍卡 30%**：现代 GPU 集群上 FP16/BF16 浮点加法不满足结合律，叠加 Continuous Batching 动态组批尺寸变动与 MoE Top-K 路由边界抖动，导致 Logits 存在 $`10^{-4}\text{–}10^{-3}`$ 级微扰（Appendix N）。单轮全量题条件充分、Logit Margin 宽，几乎不翻转；而多轮早期欠规格化处于高信息熵态，存在大量近零 Margin 分叉点，**哪怕第 1 轮出现 1 个 Token 的风格/假设翻转，就会通过双边对话反馈回路呈指数级 $`\lambda^K`$ 级联放大**，演变成完全不同的对话轨道与错解。
   3. **第三层（落地反问：那推理模型在多轮 Agent 里到底该怎么用？）**：
      - 推理模型的真正正确用法不是放进前排直接和用户闲聊拉扯，而是**沉降到后端作为单轮纯净 Executor**！前排用轻量、低啰嗦度的模型做 **Clarifier**（短问收集约束、严禁抢答），需求收敛后经 Spec Compiler + Time-Travel Fork 打包成单轮 `Concat` 规范再喂给 `o3`/`R1`——利用 `R1` 在 `Concat/Full = 103.6%` 上逆天改命的单轮深度推理红利，同时 100% 避开它的多轮自污染短板！
 - **高频踩坑排雷**：
-  - 踩坑 1：把 $T=0$ 不稳定全归咎于“User Simulator 温度没归零”——忽略了 Table 3 专门做了 `AT=0.0, UT=0.0` 的双零温交叉网格，依然有 `29.7–30.5` 的不可靠度。
+  - 踩坑 1：把 $`T=0`$ 不稳定全归咎于“User Simulator 温度没归零”——忽略了 Table 3 专门做了 `AT=0.0, UT=0.0` 的双零温交叉网格，依然有 `29.7–30.5` 的不可靠度。
   - 踩坑 2：简单贬低推理模型“完全不能用”——缺乏 Staff 级架构视野，没有提出前排轻量 Clarifier + 后端干净单轮 Reasoning Executor 的异构协同架构。
 
 ---
@@ -1138,7 +1170,7 @@ flowchart TD
 - **底层考察点**：考察候选人是否看穿 `RecapSimulator` 源码级缺陷、是否懂推理引擎 KV Cache 复用机制（PagedAttention / RadixAttention Prefix Caching），以及能否做端到端系统级成本—精度量化账本。
 - **3 层递进追问与 Staff 级高分回答**：
   1. **第一层（源码级解剖为何 `Recap` 与 `Snowball` 有硬天花板）**：
-     - 翻看官方 `simulator_recap.py` 第 34 行就一目了然：`recap_trace = sharded_trace.copy()`，随后在末尾追加汇总消息。这意味着**所有早期错误假设和膨胀了 20%–300% 的脏助手回复仍原封不动躺在 KV Cache 里**！在 Causal Self-Attention 中，这些同源生成的长篇错误代码仍会抢占大量注意力权重（产生强烈的 Self-Conditioning 锚定效应），导致 `GPT-4o` 的 `Recap`（`76.6`）即便拥有“上帝视角知道哪轮是最后一轮”，依然比同等信息的纯净 `Concat`（`90.9`）低了整整 **14.3 分**！而在线可用的 `Snowball` 更是仅从 `59.1` 涨到 `65.3`（只挽回 18.3% 缺口），还让用户侧 Token 呈 $O(K^2)$ 平方级膨胀。
+     - 翻看官方 `simulator_recap.py` 第 34 行就一目了然：`recap_trace = sharded_trace.copy()`，随后在末尾追加汇总消息。这意味着**所有早期错误假设和膨胀了 20%–300% 的脏助手回复仍原封不动躺在 KV Cache 里**！在 Causal Self-Attention 中，这些同源生成的长篇错误代码仍会抢占大量注意力权重（产生强烈的 Self-Conditioning 锚定效应），导致 `GPT-4o` 的 `Recap`（`76.6`）即便拥有“上帝视角知道哪轮是最后一轮”，依然比同等信息的纯净 `Concat`（`90.9`）低了整整 **14.3 分**！而在线可用的 `Snowball` 更是仅从 `59.1` 涨到 `65.3`（只挽回 18.3% 缺口），还让用户侧 Token 呈 $`O(K^2)`$ 平方级膨胀。
   2. **第二层（破除“Time-Travel Fork 必毁 KV Cache”的工程误区）**：
      - 算一笔真实的推理账本！企业级 Coding/SQL/Tool-Use Agent 的上下文大头其实在**静态前缀**：System Prompt + 数据库全表 Schema / 几十个 API 工具定义 / 仓库目录骨架，通常占 **4,000–16,000 Tokens**；而动态多轮对话历史中，真实用户碎片加起来往往只有 **150–300 Tokens**，真正撑爆窗口的是模型自己反复试错膨胀出来的 **2,000–6,000 Tokens 脏助手输出**。
      - 因此设计 **Prefix-Stable Time-Travel Fork**：把静态 System Prompt、Schema、Tools 严丝合缝锁死在最顶层不可变 Prefix（Immutable Prefix），只把对话尾部回滚到 Prefix 边界，再挂载编译后的纯净 200-Token `Consolidated Spec`。结果是：
@@ -1146,7 +1178,7 @@ flowchart TD
        2. 尾部虽然放弃了脏历史的增量缓存，但待 Prefill 的新内容只有 ~200 Tokens（远小于原来不断追加的脏历史长度 + `Recap` 双倍重复），**端到端总 Prefill 计算量与显存 KV 占用反而大幅下降，且 Decode 阶段因为消除了 Answer Bloat（论文实证正确代码减少 27% 字符数），最烧钱的 Output Token 账单直接省近四分之一**！
   3. **第三层（线上触发 Fork 的精准策略与防误杀护栏）**：
      - 不能无脑每轮 Fork（用户若在做连续增量迭代修改且上版完全正确，保留干净上版更自然）。生产环境应采用**双触发机制**：
-       1. **阶段跃迁触发（Clarifier $\to$ Executor）**：澄清态收集满槽位转入执行态时强制 Clean Fork；
+       1. **阶段跃迁触发（Clarifier $`\to`$ Executor）**：澄清态收集满槽位转入执行态时强制 Clean Fork；
        2. **污染熔断触发（Verifier-Driven Rollback）**：当同一子任务连续 2 次单测/SQL 沙箱报错，或监控到抽取代码长度相对初版膨胀超 **1.4 倍**（Answer Bloat 探针报警），立即回滚到上一个 Verified Checkpoint，将历次报错根因压缩为一条简短的 `Negative Constraint` 写入新 Spec 后 Fork 重跑，彻底打破“越修越错”的死循环。
 - **高频踩坑排雷**：
   - 踩坑 1：把 `Recap` 与“新开窗口重新粘贴需求”混为一谈——没意识到论文里的 `Recap` 是在脏线程末尾追加，`Concat` 才是清理脏历史的纯净新开会话，两者差了整整 14–18 分！
@@ -1160,14 +1192,18 @@ flowchart TD
 - **底层考察点**：考察候选人对 2026 前沿多轮对齐方法（如 FiC 视角非对称自蒸馏、RLAAR 课程弃权奖励、轨迹级信用分配）的算法功底，以及处理经典 RL Reward Hacking 问题的实战经验。
 - **3 层递进追问与 Staff 级高分回答**：
   1. **第一层（为什么传统单轮 SFT / RLHF 反而造就了 Lost-in-Conversation？）**：
-     - 传统偏好数据（Helpful/Harmless）绝大多数来自单轮 Prompt，标注员天然偏好“详尽、面面俱到、立刻给完整可运行代码”的回复。这给模型注入了极强的**过度乐于助人先验（Over-Helpful Prior）**，导致面对欠规格化输入时，输出完整猜想解的奖励预期远高于只问一句简短反问。同时，单轮数据里完全缺失“发现自己 3 轮前猜错了假设 $\to$ 主动废弃旧代码块 $\to$ 全局推倒重构”的负样本纠偏演示。
+     - 传统偏好数据（Helpful/Harmless）绝大多数来自单轮 Prompt，标注员天然偏好“详尽、面面俱到、立刻给完整可运行代码”的回复。这给模型注入了极强的**过度乐于助人先验（Over-Helpful Prior）**，导致面对欠规格化输入时，输出完整猜想解的奖励预期远高于只问一句简短反问。同时，单轮数据里完全缺失“发现自己 3 轮前猜错了假设 $`\to`$ 主动废弃旧代码块 $`\to`$ 全局推倒重构”的负样本纠偏演示。
   2. **第二层（2026 两阶段原生根治方案：View-Asymmetric 自蒸馏 + RLAAR 课程 RL）**：
-     - **阶段一（冷启 SFT / FiC 自蒸馏，`arXiv:2605.24432` 范式）**：复用现有单轮高质量可验证题库，通过本文四步 Sharding 流水线批量合成十万级分片题。让模型自身在单轮 `Full` 视角生成高质量金标解与精确解耦的缺失约束清单（Teacher View），再构造多轮学生轨迹（Student View）：前 $1 \dots k-1$ 轮示范**极简高信息增益澄清（<50 字，严格克制 Answer Bloat）**，外加专门注入 20%–30% 的**“强制走偏后自我推倒重构”抗污染恢复轨迹**（故意在第 2 轮插入错误假设，训练第 4 轮彻底推翻而非打补丁），用 KL 正则自蒸馏对齐策略分布。
+     - **阶段一（冷启 SFT / FiC 自蒸馏，`arXiv:2605.24432` 范式）**：复用现有单轮高质量可验证题库，通过本文四步 Sharding 流水线批量合成十万级分片题。让模型自身在单轮 `Full` 视角生成高质量金标解与精确解耦的缺失约束清单（Teacher View），再构造多轮学生轨迹（Student View）：前 $`1 \dots k-1`$ 轮示范**极简高信息增益澄清（<50 字，严格克制 Answer Bloat）**，外加专门注入 20%–30% 的**“强制走偏后自我推倒重构”抗污染恢复轨迹**（故意在第 2 轮插入错误假设，训练第 4 轮彻底推翻而非打补丁），用 KL 正则自蒸馏对齐策略分布。
      - **阶段二（多轮 RLVR + RLAAR 混合奖励）**：接入轻量级确定性/LLM 用户仿真器在线 Rollout，采用基于结果可验证执行（单测/SQL/API）加过程约束的组相对策略优化（GRPO 变体）：
-       $$R(\tau) = R_{\text{verify}}(y_{\text{final}}) - \alpha_{\text{prem}} \cdot \mathbb{I}[\text{premature wrong attempt}] - \alpha_{\text{bloat}} \cdot \max\!\left(0,\, \frac{L(y_{\text{final}})}{L_{\text{full}}^*} - 1.15\right) - \alpha_{\text{turn}} \cdot \max(0, T_{\text{ask}} - T_{\text{budget}}).$$
+
+```math
+R(\tau) = R_{\text{verify}}(y_{\text{final}}) - \alpha_{\text{prem}} \cdot \mathbb{I}[\text{premature wrong attempt}] - \alpha_{\text{bloat}} \cdot \max\!\left(0,\, \frac{L(y_{\text{final}})}{L_{\text{full}}^*} - 1.15\right) - \alpha_{\text{turn}} \cdot \max(0, T_{\text{ask}} - T_{\text{budget}}).
+```
+
   3. **第三层（系统防住“十万个为什么”过度追问 Reward Hacking）**：
      - 必须把**反问/弃权奖励与条件可解性（Solvability）及信息增益（Information Gain）硬绑定**，绝不能给“只要提问题就加分”的静态奖励：
-       1. **全量单轮负对照混训（Full-Specified Anchor Batch）**：每个 RL Batch 强制混入 30%–40% 的 `Full / Concat` 已完备样本——在这些样本上如果模型还敢反问或拒答，直接给予重罚（$-1.0$），逼迫模型学会精确感知剩余条件熵 $H(I(q) \mid \mathcal{S}_t)$ 而非盲目追问；
+       1. **全量单轮负对照混训（Full-Specified Anchor Batch）**：每个 RL Batch 强制混入 30%–40% 的 `Full / Concat` 已完备样本——在这些样本上如果模型还敢反问或拒答，直接给予重罚（$`-1.0`$），逼迫模型学会精确感知剩余条件熵 $`H(I(q) \mid \mathcal{S}_t)`$ 而非盲目追问；
        2. **有效分片触发门槛（Marginal Information Gain Gate）**：借鉴 `UserAgent` 的 `shard_id == -1` 机制——只有当模型的澄清问题真正命中了尚未披露的关键缺失分片（触发有效增量信息），才免除轮次惩罚；若问出无关废话或重复追问（`shard_id == -1`），立即扣分；
        3. **预算上限与硬性收敛**：设澄清轮次软上限，逼迫模型优先选择能在 1 轮内聚合 2–3 个正交关键缺口的高效澄清，而不是碎嘴拆成 10 轮折磨用户。
 - **高频踩坑排雷**：
@@ -1183,19 +1219,19 @@ flowchart TD
 - **3 层递进追问与 Staff 级高分回答**：
   1. **第一层（照搬官方代码进大厂 CI/CD 的 4 个真实源码级暗坑）**：
      - **暗坑 1（沙箱安全与跨平台执行）**：官方 `TaskCode` 评测直接依赖 Unix `signal` 且未做强容器隔离，放进 CI 容易被恶意或死循环生成代码打挂评测机；必须替换为独立 Docker / Firecracker / nsjail 沙箱池，SQL 评测（Spider 类）需每次挂载只读快照或内存临时副本防止 `DROP/UPDATE` 脏写污染。
-     - **暗坑 2（单测预算与方差控制）**：全量 600 题 × 3 模式 × 10 轮重复 = 18,000 场对话（单模型成本约数百美元，15 模型 5,000 美元），放在每次 PR 门禁根本跑不起；必须做**两级分层评测**：PR 级用高区分度 60 题核心子集 × $N=5$ 跑快速冒烟（分钟级反馈），周度/发版级再跑全量 600+ 业务分片集 × $N=10$ 汇报正式 $(A^{90}, U_{10}^{90})$ 置信区间。
+     - **暗坑 2（单测预算与方差控制）**：全量 600 题 × 3 模式 × 10 轮重复 = 18,000 场对话（单模型成本约数百美元，15 模型 5,000 美元），放在每次 PR 门禁根本跑不起；必须做**两级分层评测**：PR 级用高区分度 60 题核心子集 × $`N=5`$ 跑快速冒烟（分钟级反馈），周度/发版级再跑全量 600+ 业务分片集 × $`N=10`$ 汇报正式 $`(A^{90}, U_{10}^{90})`$ 置信区间。
      - **暗坑 3（业务分布错配）**：论文 6 任务全是英文、分析型、无外部工具环境动态报错反馈；大厂生产环境必须把自有线上真实 Bad Case 日志（脱敏后）走一遍论文 Appendix C 的四步半自动 Sharding 流水线，额外增加**中文语境、用户中途改口（Requirement Drift / Contradiction）与 Tool Execution Error 多轮联调**三类高危业务分片模板。
      - **暗坑 4（抽取器静默失效与评测漂移）**：官方 `SystemAgent` 在 `prefix_suffix` 连续 3 次抽取失败后会默默返回空字符串 `""` 记 0 分，线上如果不单独监控 `extraction_failure_rate`，一旦新模型改变了 Markdown 排版风格，就会把格式变动误报成模型智商崩盘！
   2. **第二层（如何用硬核审计闭环向业务老板证明仿真器可信？）**：
      - 完整移植并强化论文 Appendix D（Table 5）的**五维人工金标抽检机制 + 双门禁自检**：
        1. **分片集上线前强制跑 Step-3 双门禁**：`Concat >= 0.85 * Full` 且 `Shuffle-Concat >= 0.85 * Full`（大厂生产建议比论文 0.80 再收紧），证明题库拆片无信息损耗、无隐藏顺序依赖；
-       2. **双指标监控评测器健康度**：每季度从线上评测日志分层抽检 100–200 场对话做盲审标注，死守 5 条红线——分片完整披露率 $\ge 95\%$、语境贴合率 $\ge 98\%$、策略分类准确率 $\ge 95\%$、答案抽取成功率 $\ge 97\%$、**对模型不利的误杀率（False-Negative Disfavor Rate）严格 $< 2\%$**；
+       2. **双指标监控评测器健康度**：每季度从线上评测日志分层抽检 100–200 场对话做盲审标注，死守 5 条红线——分片完整披露率 $`\ge 95\%`$、语境贴合率 $`\ge 98\%`$、策略分类准确率 $`\ge 95\%`$、答案抽取成功率 $`\ge 97\%`$、**对模型不利的误杀率（False-Negative Disfavor Rate）严格 $`< 2\%`$**；
        3. **固定评测器版本号与温度**：锁死 `User Simulator` 与 `Strategy Classifier` 的模型快照和固定种子，且严禁用待测模型同家族模型做裁判（避免 Self-Preference Bias）。
   3. **第三层（把评测基建升级为“上线准入 SLA 门禁”的终极形态）**：
      - 借鉴论文 Section 7.2 向模型厂商发出的三大呼吁，在大厂模型发版与 Prompt 变更评审中废除单一均分排行榜，推行**三维雷达准入 SLA**：
-       1. **单—多轮能力保真度**：$A_{\textsc{Sharded}}^{90} / A_{\textsc{Full}}^{90} \ge 0.90$；
-       2. **多轮可靠性硬红线**：在默认业务温度（如 $T=0.7\text{–}1.0$）下，$U_{10}^{90} < 15$（而非拿 $T=0$ 掩耳盗铃）；
-       3. **膨胀与抢答健康度**：额外监控 `Answer Bloat Ratio <= 1.20` 与 `Early-Turn Premature Attempt Rate`——一旦某版新模型或新 System Prompt 虽然把单轮均分刷高了 2 分，却把多轮 $U_{10}^{90}$ 拉高了 10 分或把代码膨胀率推高了 30%，CI 门禁直接一键红灯拦截，真正把“不迷失在多轮对话中”沉淀为大厂 AI 系统的核心工程护城河。
+       1. **单—多轮能力保真度**：$`A_{\textsc{Sharded}}^{90} / A_{\textsc{Full}}^{90} \ge 0.90`$；
+       2. **多轮可靠性硬红线**：在默认业务温度（如 $`T=0.7\text{–}1.0`$）下，$`U_{10}^{90} < 15`$（而非拿 $`T=0`$ 掩耳盗铃）；
+       3. **膨胀与抢答健康度**：额外监控 `Answer Bloat Ratio <= 1.20` 与 `Early-Turn Premature Attempt Rate`——一旦某版新模型或新 System Prompt 虽然把单轮均分刷高了 2 分，却把多轮 $`U_{10}^{90}`$ 拉高了 10 分或把代码膨胀率推高了 30%，CI 门禁直接一键红灯拦截，真正把“不迷失在多轮对话中”沉淀为大厂 AI 系统的核心工程护城河。
 - **高频踩坑排雷**：
   - 踩坑 1：只谈“换个更强的模型做 User Simulator”，忽略了**成本爆炸**（论文专门选低价 `GPT-4o-mini` 控住 20 万场仅 5,000 美元成本，并靠人工抽检证明有效率已达 97.8%）以及**版本漂移导致历史横评失效**的致命运维问题。
   - 踩坑 2：只监控最终得分不监控过程探针（抽取失败率、膨胀比、过早抢答率），导致线上掉点时沦为黑盒盲猜，无法秒级定位是模型退化、Prompt 写坏还是评测脚本抽风。

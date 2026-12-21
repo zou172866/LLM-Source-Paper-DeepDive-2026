@@ -16,7 +16,7 @@
 | 目标赛道 | 面试高频考察维度 | 必须倒背如流的核心源码模块 | 区分 P6/P7 与 P8/Staff 的分水岭 |
 | :--- | :--- | :--- | :--- |
 | **Track C：AI Agent 全栈（主战场）** | `StateGraph` 编译降维机制；`LastValue` vs `BinaryOperatorAggregate` 并发冲突；`interrupt()` 重放副作用治理；`Command(goto=..., update=...)` 与 `Send` 动态扇出；Time-Travel 历史分叉与人工纠偏 | `graph/state.py`、`pregel/_loop.py`、`pregel/_algo.py`、`types.py`、`_internal/_scratchpad.py`、`channels/*.py` | 能否讲清“为什么 `interrupt()` 恢复会从节点首行重跑”以及“并发扇出写入同一字段为何报 `InvalidUpdateError` 并给出 Channel 级根治方案” |
-| **Track B：AI Infra / 运行时平台** | `AsyncPregelLoop` 并发执行与 `durability` 三档落盘权衡；`pending_writes` 与 `WRITES_IDX_MAP` 负数索引的幂等恢复；PostgreSQL 三表（`checkpoints`/`checkpoint_blobs`/`checkpoint_writes`）写放大与连接池治理；与下游推理 KV Cache 前缀命中率联动 | `pregel/_runner.py`、`pregel/_checkpoint.py`、`checkpoint/base/__init__.py`、`checkpoint-postgres/base.py`、`serde/jsonplus.py` | 能否手算出 $S$ 个超步下 `messages` 列表在 `checkpoint_blobs` 里的 $O(S^2)$ 写放大体积，并设计 Blob 外部引用化或 Checkpoint 裁剪策略 |
+| **Track B：AI Infra / 运行时平台** | `AsyncPregelLoop` 并发执行与 `durability` 三档落盘权衡；`pending_writes` 与 `WRITES_IDX_MAP` 负数索引的幂等恢复；PostgreSQL 三表（`checkpoints`/`checkpoint_blobs`/`checkpoint_writes`）写放大与连接池治理；与下游推理 KV Cache 前缀命中率联动 | `pregel/_runner.py`、`pregel/_checkpoint.py`、`checkpoint/base/__init__.py`、`checkpoint-postgres/base.py`、`serde/jsonplus.py` | 能否手算出 $`S`$ 个超步下 `messages` 列表在 `checkpoint_blobs` 里的 $`O(S^2)`$ 写放大体积，并设计 Blob 外部引用化或 Checkpoint 裁剪策略 |
 | **Track A：大模型算法 / Agentic RL** | 利用 Checkpointer DAG 分叉树构建多轨迹树搜索（MCTS / Tree-of-Thoughts / GRPO Group Rollout）；通过 `update_state(as_node=...)` 注入人工或 Critic 奖励反馈实现确定性环境回放；`UntrackedValue` 隔离不可序列化沙箱句柄 | `pregel/main.py`（`get_state_history`、`update_state`）、`channels/untracked_value.py`、`pregel/_algo.py`（`task_id` 确定性生成） | 能否基于 `checkpoint_id` 父子血缘构建零重算前缀的并行多分支 Rollout，同时保证沙箱环境与随机数种子的确定性 |
 
 ### 1.2 30 秒 Staff 级架构电梯口述稿
@@ -421,9 +421,13 @@ CompiledStateGraph.ainvoke()                                   # libs/langgraph/
    - 通过 `uuid5(UUID(checkpoint["id"]), f"{checkpoint_ns}|{task_path_str(task_path)}")` 计算确定性 `task_id`；
    - 注意：`PUSH` 任务直接使用 `Send.arg` 作为节点输入，**不读取全局 State 通道，也不更新 `versions_seen`**。
 2. **第二轨：扫描版本差触发 `PULL` 任务（常规节点与静态/条件边）**
-   - 性能剪枝（v4 Checkpoint 关键优化）：若 `checkpoint["updated_channels"]` 非空，只通过反向索引 `trigger_to_nodes` 取出订阅了这批刚变更通道的候选节点集合（从全图 $O(|V|)$ 扫描降为 $O(|\Delta E|)$）；
+   - 性能剪枝（v4 Checkpoint 关键优化）：若 `checkpoint["updated_channels"]` 非空，只通过反向索引 `trigger_to_nodes` 取出订阅了这批刚变更通道的候选节点集合（从全图 $`O(|V|)`$ 扫描降为 $`O(|\Delta E|)`$）；
    - 对每个候选节点 `name`，检查其 `triggers` 中是否存在任意通道 `chan` 满足：
-     $$\text{channel\_versions}[chan] > \text{versions\_seen}[name].\text{get}(chan, \text{""}) \quad \land \quad \text{channels}[chan].\text{is\_available}()$$
+
+```math
+\text{channel\_versions}[chan] > \text{versions\_seen}[name].\text{get}(chan, \text{""}) \quad \land \quad \text{channels}[chan].\text{is\_available}()
+```
+
    - 只要至少一个触发通道满足条件，即调用 `prepare_single_task()` 为该节点生成 `task_path = (PULL, name)` 与确定性 `task_id`，并通过 `ChannelRead` 从当前通道快照中拼装该节点的输入状态字典。
 
 #### 3. `apply_writes` 的严格确定性提交顺序
@@ -1683,60 +1687,75 @@ if __name__ == "__main__":
 
 ### 5.1 存储放大、延迟与 KV 显存协同解析公式
 
-#### 1. Checkpointer 存储写放大模型（三表去重 vs 累积型通道的 $O(S^2)$ 陷阱）
+#### 1. Checkpointer 存储写放大模型（三表去重 vs 累积型通道的 $`O(S^2)`$ 陷阱）
 
-设某条 Agent 会话共运行 $S$ 个超步，状态包含两部分：
-- 静态大上下文通道（如初始化灌入的规则库、知识图谱切片），体积 $B_{\text{static}}$，仅在 Step 0 写入，后续版本号不变；
-- 累积型通道（典型如 `messages: Annotated[list[BaseMessage], add_messages]`），平均每个超步追加 $\Delta m$ 字节（含 LLM 思考、Tool Call 与 Tool Result）；
-- 每步 `checkpoints` 元数据行开销 $B_{\text{meta}}$（通常 2–6 KB，含 `channel_versions`、`versions_seen` 与 `metadata`）。
+设某条 Agent 会话共运行 $`S`$ 个超步，状态包含两部分：
+- 静态大上下文通道（如初始化灌入的规则库、知识图谱切片），体积 $`B_{\text{static}}`$，仅在 Step 0 写入，后续版本号不变；
+- 累积型通道（典型如 `messages: Annotated[list[BaseMessage], add_messages]`），平均每个超步追加 $`\Delta m`$ 字节（含 LLM 思考、Tool Call 与 Tool Result）；
+- 每步 `checkpoints` 元数据行开销 $`B_{\text{meta}}`$（通常 2–6 KB，含 `channel_versions`、`versions_seen` 与 `metadata`）。
 
 若采用朴素全量快照（无 `checkpoint_blobs` 分离），单会话累计写盘字节数为：
 
-$$W_{\text{naive}}(S) = \sum_{k=1}^{S}\left(B_{\text{meta}} + B_{\text{static}} + k \cdot \Delta m\right) = S\left(B_{\text{meta}} + B_{\text{static}}\right) + \frac{S(S+1)}{2}\Delta m$$
+```math
+W_{\text{naive}}(S) = \sum_{k=1}^{S}\left(B_{\text{meta}} + B_{\text{static}} + k \cdot \Delta m\right) = S\left(B_{\text{meta}} + B_{\text{static}}\right) + \frac{S(S+1)}{2}\Delta m
+```
 
-采用 LangGraph `PostgresSaver` 的三表增量 Blob 存储后，`B_static` 因版本号不变只落盘 1 次；但 **`messages` 每步都会被 `BinaryOperatorAggregate` 归约生成新列表并推进版本号**，`JsonPlusSerializer` 仍须将完整列表整块序列化为一个新 Blob 写入 `checkpoint_blobs`（外加 `checkpoint_writes` 记录的当步增量写 $\Delta m$）：
 
-$$W_{\text{pg}}(S) = B_{\text{static}} + S \cdot B_{\text{meta}} + S \cdot \Delta m + \frac{S(S+1)}{2}\Delta m$$
+采用 LangGraph `PostgresSaver` 的三表增量 Blob 存储后，`B_static` 因版本号不变只落盘 1 次；但 **`messages` 每步都会被 `BinaryOperatorAggregate` 归约生成新列表并推进版本号**，`JsonPlusSerializer` 仍须将完整列表整块序列化为一个新 Blob 写入 `checkpoint_blobs`（外加 `checkpoint_writes` 记录的当步增量写 $`\Delta m`$）：
 
-由此可见：**三表模型彻底消灭了静态大字段的 $O(S \cdot B_{\text{static}})$ 放大，但对每步都在增长的 `messages` 列表依然存在不可忽视的 $O(S^2 \cdot \Delta m)$ 二次写放大！** 当 $S=50$ 且单步 Tool 返回 $\Delta m = 200\text{ KB}$ 原始网页正文时，仅单个会话的 `checkpoint_blobs` 累计写盘量就高达 $\frac{50 \times 51}{2} \times 200\text{ KB} \approx 255\text{ MB}$！
+```math
+W_{\text{pg}}(S) = B_{\text{static}} + S \cdot B_{\text{meta}} + S \cdot \Delta m + \frac{S(S+1)}{2}\Delta m
+```
+
+
+由此可见：**三表模型彻底消灭了静态大字段的 $`O(S \cdot B_{\text{static}})`$ 放大，但对每步都在增长的 `messages` 列表依然存在不可忽视的 $`O(S^2 \cdot \Delta m)`$ 二次写放大！** 当 $`S=50`$ 且单步 Tool 返回 $`\Delta m = 200\text{ KB}`$ 原始网页正文时，仅单个会话的 `checkpoint_blobs` 累计写盘量就高达 $`\frac{50 \times 51}{2} \times 200\text{ KB} \approx 255\text{ MB}`$！
 
 #### 2. BSP 单超步延迟与三档 `durability` 吞吐上界
 
 在 BSP 模型下，单超步端到端耗时受该步内**最慢并行节点（Straggler 木桶效应）**与落盘策略共同支配：
 
-$$T_{\text{step}}(k) = \max_{i \in \mathcal{T}_k}\left(T_{\text{exec}, i} + T_{\text{pw}, i}\right) + T_{\text{apply}}(k) + \alpha_{\text{dur}} \cdot T_{\text{ckpt}}(k)$$
+```math
+T_{\text{step}}(k) = \max_{i \in \mathcal{T}_k}\left(T_{\text{exec}, i} + T_{\text{pw}, i}\right) + T_{\text{apply}}(k) + \alpha_{\text{dur}} \cdot T_{\text{ckpt}}(k)
+```
+
 
 其中：
-- $T_{\text{pw}, i}$ 为任务 $i$ 结束时同步或流水线写 `checkpoint_writes` 的延迟；
-- $T_{\text{apply}}(k)$ 为内存中 `apply_writes` 归约 + `JsonPlusSerializer` CPU 序列化耗时（当单步 Blob 达 10 MB 时，Python 主线程同步 msgpack/JSON 序列化即可阻塞事件循环 40–120 ms！）；
-- $\alpha_{\text{dur}}$ 由 v1.0 新增的 `durability` 参数决定：
-  - `durability="sync"`：$\alpha_{\text{dur}} = 1$，每超步硬等数据库 WAL fsync ACK，故障零丢失但增加每步 5–30 ms P99；
-  - `durability="async"`：$\alpha_{\text{dur}} \approx 0$（写盘在后台 Task 与下一步 LLM 推理重叠掩盖），仅在整图结束前等待末次 flush；
-  - `durability="exit"`：$\alpha_{\text{dur}} = 0$（运行中不写库），仅整图退出/中断时付一次 $T_{\text{ckpt}}(S)$，适合对中途故障容忍度高、极致低延迟的短链路 Agent。
+- $`T_{\text{pw}, i}`$ 为任务 $`i`$ 结束时同步或流水线写 `checkpoint_writes` 的延迟；
+- $`T_{\text{apply}}(k)`$ 为内存中 `apply_writes` 归约 + `JsonPlusSerializer` CPU 序列化耗时（当单步 Blob 达 10 MB 时，Python 主线程同步 msgpack/JSON 序列化即可阻塞事件循环 40–120 ms！）；
+- $`\alpha_{\text{dur}}`$ 由 v1.0 新增的 `durability` 参数决定：
+  - `durability="sync"`：$`\alpha_{\text{dur}} = 1`$，每超步硬等数据库 WAL fsync ACK，故障零丢失但增加每步 5–30 ms P99；
+  - `durability="async"`：$`\alpha_{\text{dur}} \approx 0`$（写盘在后台 Task 与下一步 LLM 推理重叠掩盖），仅在整图结束前等待末次 flush；
+  - `durability="exit"`：$`\alpha_{\text{dur}} = 0`$（运行中不写库），仅整图退出/中断时付一次 $`T_{\text{ckpt}}(S)`$，适合对中途故障容忍度高、极致低延迟的短链路 Agent。
 
-对于异步 Worker 集群访问 PostgreSQL 16 连接池（总连接数 $N_{\text{pool}}$），每条请求在 `sync`/`async` 模式下平均经历 $\bar{S}$ 个超步，包含 1 次首读 `aget_tuple`、$\bar{S}$ 次 `aput_writes` 和 $\bar{S}$ 次 `aput`，每次数据库往返占连接时长 $T_{\text{sql}}$，则持久化层吞吐上界为：
+对于异步 Worker 集群访问 PostgreSQL 16 连接池（总连接数 $`N_{\text{pool}}`$），每条请求在 `sync`/`async` 模式下平均经历 $`\bar{S}`$ 个超步，包含 1 次首读 `aget_tuple`、$`\bar{S}`$ 次 `aput_writes` 和 $`\bar{S}`$ 次 `aput`，每次数据库往返占连接时长 $`T_{\text{sql}}`$，则持久化层吞吐上界为：
 
-$$Q_{\max} \approx \frac{N_{\text{pool}}}{(2\bar{S} + 1) \cdot T_{\text{sql}}}$$
+```math
+Q_{\max} \approx \frac{N_{\text{pool}}}{(2\bar{S} + 1) \cdot T_{\text{sql}}}
+```
+
 
 #### 3. 与下游 vLLM / SGLang 推理集群的 KV Cache 显存协同公式
 
-Agent 状态机每推进一个超步，LLM 节点通常将 `state["messages"]` 拼接为新 Prompt 发往推理引擎。设模型层数 $L$、GQA KV Head 数 $n_{\text{kv}}$、Head 维度 $d_h$、KV 缓存字节宽度 $b_{\text{kv}}$（BF16 为 2，FP8 为 1），则单 Token KV 显存占用为：
+Agent 状态机每推进一个超步，LLM 节点通常将 `state["messages"]` 拼接为新 Prompt 发往推理引擎。设模型层数 $`L`$、GQA KV Head 数 $`n_{\text{kv}}`$、Head 维度 $`d_h`$、KV 缓存字节宽度 $`b_{\text{kv}}`$（BF16 为 2，FP8 为 1），则单 Token KV 显存占用为：
 
-$$M_{\text{tok}} = 2 \cdot L \cdot n_{\text{kv}} \cdot d_h \cdot b_{\text{kv}}$$
+```math
+M_{\text{tok}} = 2 \cdot L \cdot n_{\text{kv}} \cdot d_h \cdot b_{\text{kv}}
+```
 
-若 LangGraph 节点坚持**追加写（Append-Only）**而不中途篡改早期 `messages`（确保 Prefix Hash 稳定），vLLM V1 APC 或 SGLang RadixAttention 只需计算当步新增 $\Delta C$ Token 的 Prefill；若在节点里误用全量摘要频繁改写历史消息前缀，KV 前缀命中率将归零，单步 Prefill 计算量从 $O(\Delta C)$ 退化为 $O(C_k)$，导致端到端延迟暴增 3–6 倍！
+
+若 LangGraph 节点坚持**追加写（Append-Only）**而不中途篡改早期 `messages`（确保 Prefix Hash 稳定），vLLM V1 APC 或 SGLang RadixAttention 只需计算当步新增 $`\Delta C`$ Token 的 Prefill；若在节点里误用全量摘要频繁改写历史消息前缀，KV 前缀命中率将归零，单步 Prefill 计算量从 $`O(\Delta C)`$ 退化为 $`O(C_k)`$，导致端到端延迟暴增 3–6 倍！
 
 ### 5.2 典型生产架构定量核算表
 
 下面基于三类典型线上业务档位，按统一硬件基准进行精确手算核算：
-- **边缘 / 单卡档位**：RTX 5070 Ti 16GB 运行 Qwen3-8B（FP8 KV，$L=36, n_{\text{kv}}=8, d_h=128, b_{\text{kv}}=1 \Rightarrow M_{\text{tok}} = 72\text{ KB/tok}$）+ 本地 PostgreSQL；
-- **大厂云集群档位**：4 台 Async Worker + PostgreSQL 16（$N_{\text{pool}} = 64$，均值 $T_{\text{sql}} = 4\text{ ms}$）+ H100 80GB 运行 70B 级 GQA 模型（BF16 KV，$L=80, n_{\text{kv}}=8, d_h=128, b_{\text{kv}}=2 \Rightarrow M_{\text{tok}} = 320\text{ KB/tok}$，单卡权重占约 40 GB FP8 / 35 GB INT4，可用 KV 池约 36 GB）。
+- **边缘 / 单卡档位**：RTX 5070 Ti 16GB 运行 Qwen3-8B（FP8 KV，$`L=36, n_{\text{kv}}=8, d_h=128, b_{\text{kv}}=1 \Rightarrow M_{\text{tok}} = 72\text{ KB/tok}`$）+ 本地 PostgreSQL；
+- **大厂云集群档位**：4 台 Async Worker + PostgreSQL 16（$`N_{\text{pool}} = 64`$，均值 $`T_{\text{sql}} = 4\text{ ms}`$）+ H100 80GB 运行 70B 级 GQA 模型（BF16 KV，$`L=80, n_{\text{kv}}=8, d_h=128, b_{\text{kv}}=2 \Rightarrow M_{\text{tok}} = 320\text{ KB/tok}`$，单卡权重占约 40 GB FP8 / 35 GB INT4，可用 KV 池约 36 GB）。
 
-| 业务档位 | 典型超步数 $S$ 与单步增量 $\Delta m$ | 静态大上下文 $B_{\text{static}}$ | `W_pg(S)` 单会话累计写盘 | 末步序列化耗时 $T_{\text{serde}}$ | `N_pool=64` 持久层理论 QPS 上界 | 下游单会话峰值上下文与 KV 显存占卡 | 推荐 `durability` 与架构策略 |
+| 业务档位 | 典型超步数 $`S`$ 与单步增量 $`\Delta m`$ | 静态大上下文 $`B_{\text{static}}`$ | `W_pg(S)` 单会话累计写盘 | 末步序列化耗时 $`T_{\text{serde}}`$ | `N_pool=64` 持久层理论 QPS 上界 | 下游单会话峰值上下文与 KV 显存占卡 | 推荐 `durability` 与架构策略 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **档位 A：轻量 ReAct 客服（RTX 5070 Ti 16GB）** | $S=10$，$\Delta m = 4\text{ KB}$，$B_{\text{meta}} = 4\text{ KB}$ | $100\text{ KB}$ | $100 + 40 + 40 + 220 = \mathbf{400\text{ KB}}$ | $\approx 0.6\text{ ms}$ | $\frac{64}{21 \times 0.004} \approx \mathbf{761\text{ req/s}}$ | $C_{10} = 4{,}096\text{ tok} \Rightarrow \mathbf{0.28\text{ GB}}$ KV（16GB 卡可稳跑 20+ 并发） | `durability="async"`；直接存 `messages` 无需外置对象存储 |
-| **档位 B：Deep Research 长程分析（H100 80GB）** | $S=50$，$\Delta m = 120\text{ KB}$（未清洗检索片段），$B_{\text{meta}} = 6\text{ KB}$ | $2\text{ MB}$ | $2 + 0.3 + 6 + 153 \approx \mathbf{161.3\text{ MB}}$ | 末步 6 MB 列表序列化 $\approx \mathbf{45\text{ ms}}$ | $\frac{64}{101 \times 0.008} \approx \mathbf{79\text{ req/s}}$（大 Blob 拉高 $T_{\text{sql}}$ 至 8ms） | $C_{50} = 65{,}536\text{ tok} \Rightarrow \mathbf{20.0\text{ GB}}$ KV（单 H100 80GB 仅容 1–2 并发！） | **必须外置 Tool 原始载荷到 S3/OSS 仅存 URI 引用**，压低 $\Delta m \le 6\text{ KB}$ 使 $W_{\text{pg}}$ 从 161 MB 降至 9 MB；用 `durability="sync"` 保护长耗时算力 |
-| **档位 C：100 路 `Send` 并发审查（4 Worker + H100 集群）** | $S=4$（Dispatch → 100 路 `PUSH` 并行 → `defer` Reduce），单路 $\Delta m = 15\text{ KB}$ | $5\text{ MB}$ | 100 路并发写 `checkpoint_writes` 产生 **100 条瞬时写**，合并后 Blob $\approx \mathbf{8.2\text{ MB}}$ | Reduce 步归约 1.5 MB 约 $\mathbf{12\text{ ms}}$ | 单次请求瞬间打满 **100 次 `put_writes` 突发**，若无并发限流（`max_concurrency`）将瞬间打穿 `N_pool=64`！ | 100 路共享 8K 公共文档前缀；开 vLLM APC 后公共前缀仅占 **2.5 GB** 共享显存 | 必设 `config={"max_concurrency": 16}` 节流并发度；启用 `psycopg` pipeline 合并同批次写；Reduce 节点必配 `defer=True` |
+| **档位 A：轻量 ReAct 客服（RTX 5070 Ti 16GB）** | $`S=10`$，$`\Delta m = 4\text{ KB}`$，$`B_{\text{meta}} = 4\text{ KB}`$ | $`100\text{ KB}`$ | $`100 + 40 + 40 + 220 = \mathbf{400\text{ KB}}`$ | $`\approx 0.6\text{ ms}`$ | $`\frac{64}{21 \times 0.004} \approx \mathbf{761\text{ req/s}}`$ | $`C_{10} = 4{,}096\text{ tok} \Rightarrow \mathbf{0.28\text{ GB}}`$ KV（16GB 卡可稳跑 20+ 并发） | `durability="async"`；直接存 `messages` 无需外置对象存储 |
+| **档位 B：Deep Research 长程分析（H100 80GB）** | $`S=50`$，$`\Delta m = 120\text{ KB}`$（未清洗检索片段），$`B_{\text{meta}} = 6\text{ KB}`$ | $`2\text{ MB}`$ | $`2 + 0.3 + 6 + 153 \approx \mathbf{161.3\text{ MB}}`$ | 末步 6 MB 列表序列化 $`\approx \mathbf{45\text{ ms}}`$ | $`\frac{64}{101 \times 0.008} \approx \mathbf{79\text{ req/s}}`$（大 Blob 拉高 $`T_{\text{sql}}`$ 至 8ms） | $`C_{50} = 65{,}536\text{ tok} \Rightarrow \mathbf{20.0\text{ GB}}`$ KV（单 H100 80GB 仅容 1–2 并发！） | **必须外置 Tool 原始载荷到 S3/OSS 仅存 URI 引用**，压低 $`\Delta m \le 6\text{ KB}`$ 使 $`W_{\text{pg}}`$ 从 161 MB 降至 9 MB；用 `durability="sync"` 保护长耗时算力 |
+| **档位 C：100 路 `Send` 并发审查（4 Worker + H100 集群）** | $`S=4`$（Dispatch → 100 路 `PUSH` 并行 → `defer` Reduce），单路 $`\Delta m = 15\text{ KB}`$ | $`5\text{ MB}`$ | 100 路并发写 `checkpoint_writes` 产生 **100 条瞬时写**，合并后 Blob $`\approx \mathbf{8.2\text{ MB}}`$ | Reduce 步归约 1.5 MB 约 $`\mathbf{12\text{ ms}}`$ | 单次请求瞬间打满 **100 次 `put_writes` 突发**，若无并发限流（`max_concurrency`）将瞬间打穿 `N_pool=64`！ | 100 路共享 8K 公共文档前缀；开 vLLM APC 后公共前缀仅占 **2.5 GB** 共享显存 | 必设 `config={"max_concurrency": 16}` 节流并发度；启用 `psycopg` pipeline 合并同批次写；Reduce 节点必配 `defer=True` |
 
 ### 5.3 一线真实线上 P0 排障实战（3 个典型案例）
 
@@ -1756,14 +1775,14 @@ $$M_{\text{tok}} = 2 \cdot L \cdot n_{\text{kv}} \cdot d_h \cdot b_{\text{kv}}$$
 - **故障现象**：多步骤深度研究 Agent 上线两周后，PostgreSQL `checkpoint_blobs` 单表体积突破 1.8 TB，磁盘写 IOPS 长期 100%，接口 P99 从 1.8s 恶化到 12.4s，且异步 FastAPI Worker 频繁出现心跳超时（Event Loop 卡死 > 500 ms）与容器 OOMKilled。
 - **源码级根因**：
   1. 业务 State 定义了 `messages: Annotated[list[BaseMessage], add_messages]`，而检索工具节点直接把未经清洗的 150 KB 原始 HTML/PDF OCR 文本作为 `ToolMessage.content` 追加进 `messages`；
-  2. 结合 5.1 节的写放大公式，每超步 `BinaryOperatorAggregate.update()` 产出增长后的全量 `messages` 列表，`apply_writes` 推进 `messages` 的 `channel_versions`，导致 `AsyncPostgresSaver.aput()` 每一步都要对日益庞大的完整列表执行 `JsonPlusSerializer.dumps_typed()` 并写入全新 `checkpoint_blobs` 行（$O(S^2)$ 写放大）；
+  2. 结合 5.1 节的写放大公式，每超步 `BinaryOperatorAggregate.update()` 产出增长后的全量 `messages` 列表，`apply_writes` 推进 `messages` 的 `channel_versions`，导致 `AsyncPostgresSaver.aput()` 每一步都要对日益庞大的完整列表执行 `JsonPlusSerializer.dumps_typed()` 并写入全新 `checkpoint_blobs` 行（$`O(S^2)`$ 写放大）；
   3. 更致命的是 `JsonPlusSerializer.dumps_typed()` 是在 Python **asyncio 主事件循环线程中同步执行的 CPU 密集操作**，序列化 8 MB 嵌套 Pydantic 对象耗时 > 150 ms，直接饿死同进程内其他并发 SSE 流式连接的心跳响应！
 - **核心监控指标**：
   - `pg_stat_user_tables` 中 `checkpoint_blobs` 的 `n_tup_ins` 与平均单行 `pg_column_size(blob)`（告警阈值：单 Blob > 512 KB）；
   - Python `asyncio` 事件循环卡顿指标 `event_loop_lag_ms`（告警阈值 > 50 ms）；
   - 单 `thread_id` 的 `checkpoints` 行数与累计 Blob 字节数。
 - **源码级修复方案**：
-  1. **Claim-Check（引用外置）模式**：Tool 节点将大体积原始网页/文档正文写入对象存储（OSS/S3）或 Redis/VectorDB，仅在 `ToolMessage` 中保留摘要（≤ 2 KB）与 `artifact_uri`，直接把单步 $\Delta m$ 压缩 30–50 倍；
+  1. **Claim-Check（引用外置）模式**：Tool 节点将大体积原始网页/文档正文写入对象存储（OSS/S3）或 Redis/VectorDB，仅在 `ToolMessage` 中保留摘要（≤ 2 KB）与 `artifact_uri`，直接把单步 $`\Delta m`$ 压缩 30–50 倍；
   2. **利用 `Overwrite` / 状态分层裁剪**：将“完整审计日志”持久化至外部日志流，State 中的 `messages` 仅保留面向 LLM 的滑动窗口或定期在边界节点通过 `Overwrite(trimmed_messages)`（注意尽量只做阶段性归档以兼顾下游 vLLM Prefix Cache 命中率）控制上限；
   3. **数据库侧与运行时治理**：为 `checkpoint_blobs` 与 `checkpoints` 配置按 `thread_id` 完成态的 TTL 归档清理任务（调用 `checkpointer.adelete_thread(config)` 或按时间分区表 Drop Partition），并将大对象压缩/序列化下沉至 `asyncio.to_thread` 避免阻塞事件循环。
 
@@ -1880,9 +1899,9 @@ $$M_{\text{tok}} = 2 \cdot L \cdot n_{\text{kv}} \cdot d_h \cdot b_{\text{kv}}$$
 **【三连递进追问与 Staff 级满分回答】**
 
 - **追问 1（PostgreSQL 写放大与连接池瓶颈拆解）**：先算一笔账：2,000 QPS × 平均 20 超步，按每步 1 次 `aput_writes` + 1 次 `aput` 算，数据库要扛住 **80,000+ writes/s**！单台 PostgreSQL 肯定扛不住，怎么从 LangGraph 源码特性和存储架构两头削峰？
-  - **Staff 级满分回答**：按 5.1 节的定量公式 $Q_{\max} \approx \frac{N_{\text{pool}}}{(2\bar{S} + 1) T_{\text{sql}}}$，80k writes/s 单实例 Postgres 确实会立刻在 WAL 锁和连接池上雪崩，必须**四管齐下**：
-    1. **按业务分级选 `durability` 削减 80% 无效写库**：将 20 步中的无副作用纯思考/轻检索短链路降级为 `durability="exit"` 或将连续多步轻算子合并入单节点减少超步数 $\bar{S}$；仅对关键审批节点和耗时 > 5s 的重任务节点保留 `durability="sync"` 或 `async`；
-    2. **彻底根除 $O(S^2)$ Blob 写放大**：强制推行 Claim-Check 外置大对象，把单步增量压在 4 KB 内，并利用 `CachePolicy`（配 Redis/SQLite 分布式缓存）让重复工具查询直接命中节点缓存，跳过执行与重算；
+  - **Staff 级满分回答**：按 5.1 节的定量公式 $`Q_{\max} \approx \frac{N_{\text{pool}}}{(2\bar{S} + 1) T_{\text{sql}}}`$，80k writes/s 单实例 Postgres 确实会立刻在 WAL 锁和连接池上雪崩，必须**四管齐下**：
+    1. **按业务分级选 `durability` 削减 80% 无效写库**：将 20 步中的无副作用纯思考/轻检索短链路降级为 `durability="exit"` 或将连续多步轻算子合并入单节点减少超步数 $`\bar{S}`$；仅对关键审批节点和耗时 > 5s 的重任务节点保留 `durability="sync"` 或 `async`；
+    2. **彻底根除 $`O(S^2)`$ Blob 写放大**：强制推行 Claim-Check 外置大对象，把单步增量压在 4 KB 内，并利用 `CachePolicy`（配 Redis/SQLite 分布式缓存）让重复工具查询直接命中节点缓存，跳过执行与重算；
     3. **按 `thread_id` 一致性哈希做水平分库分表（Sharding）**：观察 `PostgresSaver` 的三张表，所有主查询（`get_tuple`、`put`、`put_writes`、`list`）**100% 携带分区键 `thread_id`**，天生零跨分片分布式事务！按 `hash(thread_id) % 16` 水平拆分 16 个 Postgres 分片（或直接换用支持按 `thread_id` 分区的分布式 KV/CockroachDB/TiDB 自定义 `BaseCheckpointSaver`），单分片瞬间降至 5k writes/s 以内，游刃有余；
     4. **全链路异步与 Pipeline**：使用 `AsyncPostgresSaver` + PgBouncer 事务级连接池 + `psycopg` Pipeline 批量发包，同时配置冷热分离——已完成线程 24 小时后归档至对象存储并从热表 `adelete_thread` 或按时间分区秒级 `DROP PARTITION` 回收索引膨胀。
 - **追问 2（`astream` 流式响应与事件循环防阻塞）**：2,000 QPS 同时开着 SSE 流式输出 Token（`stream_mode=["messages", "updates"]`），如何保证 Checkpointer 序列化和 DB 写操作不卡顿用户的首字延迟（TTFT）和吐字平滑度？

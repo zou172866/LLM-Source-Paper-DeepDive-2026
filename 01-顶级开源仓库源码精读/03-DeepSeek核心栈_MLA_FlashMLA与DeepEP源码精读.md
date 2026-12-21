@@ -13,13 +13,13 @@ DeepSeek 核心栈并不是四个孤立仓库的机械拼接，而是一套围�
 
 | 岗位赛道 | 面试高频核心考察维度 | 必须穿透的源码与数学锚点 | 区分 P7 与 P8+/Staff 的核心分水岭 |
 | :--- | :--- | :--- | :--- |
-| **Track A（模型算法 / 架构与数值）** | MLA 信息瓶颈、解耦 RoPE 动机、矩阵吸收的精确等价性与 Prefill/Decode 算力拐点、无辅助损失 MoE 节点受限路由、FP8 细粒度量化误差传播 | `DeepSeek-V3/inference/model.py` 中 `MLA.forward`、`Gate.forward`、`apply_rotary_emb` 与 YaRN `mscale`；`inference/kernel.py` 中 `act_quant` / `weight_dequant` | 能否用严格的线性代数证明解耦 RoPE 是 Weight Absorption 的必要前提；能否手算 `d_c=512` 吸收路径下 Prefill 算力反转的临界序列长度 $S_q^*$；能否讲清为何 FP8 KV Cache 必须保留 64 维 RoPE 为 BF16 |
+| **Track A（模型算法 / 架构与数值）** | MLA 信息瓶颈、解耦 RoPE 动机、矩阵吸收的精确等价性与 Prefill/Decode 算力拐点、无辅助损失 MoE 节点受限路由、FP8 细粒度量化误差传播 | `DeepSeek-V3/inference/model.py` 中 `MLA.forward`、`Gate.forward`、`apply_rotary_emb` 与 YaRN `mscale`；`inference/kernel.py` 中 `act_quant` / `weight_dequant` | 能否用严格的线性代数证明解耦 RoPE 是 Weight Absorption 的必要前提；能否手算 `d_c=512` 吸收路径下 Prefill 算力反转的临界序列长度 $`S_q^*`$；能否讲清为何 FP8 KV Cache 必须保留 64 维 RoPE 为 BF16 |
 | **Track B（推理与训练 Infra / HPC Kernel）** | FlashMLA Split-KV 负载均衡调度、128-Head MQA 算术强度跨屋顶线、DeepEP Normal vs Low-Latency 双面架构、IBGDA 绕过 CPU 与零 SM 占用 Hook、DeepGEMM 两级累加 | `FlashMLA` 的 `get_mla_metadata` / `flash_fwd_mla_metadata.cu` / `csrc/sm90` / `csrc/sm100`；`DeepEP` 的 `deep_ep/buffer.py`、`intranode.cu`、`internode.cu`、`internode_ll.cu`、`ibgda_device.cuh`；`DeepGEMM` 的 `m_grouped_fp8_gemm_nt_masked` | 能否穿透硬件原语（TMA 异步搬运、WGMMA 累加器尾数截断、IB Doorbell 写合并与 PCIe Relaxed Ordering）解释线上尾延迟与精度漂移，并设计出 PD 分离 + Dual-Batch Ping-Pong Overlap 集群拓扑 |
 | **Track C（AI Agent / 平台架构）** | 长上下文 Prefix Caching 显存经济学、超长思考链（32K–128K Reasoning）TTFT/TPOT 延迟边界、稀疏 MLA（DSA）对多轮 Agent 上下文成本的影响 | MLA KV Cache 字节预算公式（BF16 `1152 B/tok/layer` vs FP8 `656 B/tok/layer`）、分页 `block_size=64` 复用粒度、PD 分离资源配比 | 能否根据真实 Agent 并发与上下文命中率，反推集群 KV 显存上限与 Prefill/Decode 节点配比，而不是把模型当黑盒调参 |
 
 ### 30 秒 Staff / P8+ 架构电梯口述稿
 
-> “DeepSeek 核心栈的本质是用四层垂直协同同时打破大模型推理的**显存墙、算力利用率墙和通信墙**。第一层在 `DeepSeek-V3` 算法层，**MLA** 通过低秩联合压缩把每层 KV Cache 压到 512 维潜向量加 64 维解耦 RoPE（单层仅 576 维，较 MHA 省 93%+ 显存），并借助解耦 RoPE 在 Decode 期将 $W^{UK}$ 吸收进 Query、把 $W^{UV}$ 推迟到 $W_O$ 侧，让 128 个 Head 共享同一份潜向量，直接把访存密集的 Attention 拉成高算术强度的 MQA-like 计算。第二层在算子层，**FlashMLA** 基于 `block_size=64` 分页缓存与 `get_mla_metadata` 贪心 Split-KV 调度，在 Hopper/Blackwell 上用 TMA 与 WGMMA 把长短混排 Batch 的 SM 负载拉平，并在 2025–2026 年演进出 656 字节/Token 的细粒度 FP8 KV 布局及 Token 级稀疏 DSA 内核。第三层在通信层，**DeepEP** 将高吞吐与低延迟彻底解耦：Prefill 和训练走 NVLink + RDMA 异构多跳转发，配合 4 节点受限路由把跨机流量压到极低；Decode 走纯 RDMA IBGDA 设备侧直写，配合 `return_recv_hook=True` 实现零 SM 占用异步通信与双微批次计算掩盖。第四层在矩阵乘层，**DeepGEMM** 用 `1×128` 激活与 `128×128` 权重细粒度块缩放、CUDA Core 两级高精度 FP32 累加以及 `masked` 分组 GEMM 无缝承接 DeepEP 的 FP8 输出，实现了从通信载荷到 Tensor Core 计算的零拷贝闭环。”
+> “DeepSeek 核心栈的本质是用四层垂直协同同时打破大模型推理的**显存墙、算力利用率墙和通信墙**。第一层在 `DeepSeek-V3` 算法层，**MLA** 通过低秩联合压缩把每层 KV Cache 压到 512 维潜向量加 64 维解耦 RoPE（单层仅 576 维，较 MHA 省 93%+ 显存），并借助解耦 RoPE 在 Decode 期将 $`W^{UK}`$ 吸收进 Query、把 $`W^{UV}`$ 推迟到 $`W_O`$ 侧，让 128 个 Head 共享同一份潜向量，直接把访存密集的 Attention 拉成高算术强度的 MQA-like 计算。第二层在算子层，**FlashMLA** 基于 `block_size=64` 分页缓存与 `get_mla_metadata` 贪心 Split-KV 调度，在 Hopper/Blackwell 上用 TMA 与 WGMMA 把长短混排 Batch 的 SM 负载拉平，并在 2025–2026 年演进出 656 字节/Token 的细粒度 FP8 KV 布局及 Token 级稀疏 DSA 内核。第三层在通信层，**DeepEP** 将高吞吐与低延迟彻底解耦：Prefill 和训练走 NVLink + RDMA 异构多跳转发，配合 4 节点受限路由把跨机流量压到极低；Decode 走纯 RDMA IBGDA 设备侧直写，配合 `return_recv_hook=True` 实现零 SM 占用异步通信与双微批次计算掩盖。第四层在矩阵乘层，**DeepGEMM** 用 `1×128` 激活与 `128×128` 权重细粒度块缩放、CUDA Core 两级高精度 FP32 累加以及 `masked` 分组 GEMM 无缝承接 DeepEP 的 FP8 输出，实现了从通信载荷到 Tensor Core 计算的零拷贝闭环。”
 
 ---
 
@@ -250,7 +250,7 @@ flowchart LR
 | :--- | :--- | :--- |
 | `flash_mla/flash_mla_interface.py` | `get_mla_metadata(cache_seqlens, num_heads_per_head_k, num_heads_k, ...)` | 规划器入口。接收每个请求当前上下文长度 `cache_seqlens`（`int32`）、每个 KV Head 对应的 Q Head 数（吸收态下 `num_heads_per_head_k = n_local_heads * s_q`，`num_heads_k = 1`），返回 `(tile_scheduler_metadata, num_splits)` 或封装后的 `FlashMLASchedMeta` |
 | `flash_mla/flash_mla_interface.py` | `flash_mla_with_kvcache(q, k_cache, block_table, cache_seqlens, head_dim_v, tile_scheduler_metadata, num_splits, softmax_scale=None, causal=False, ...)` | 分页 MLA 解码核心接口。`q` 形状 `[B, s_q, h_q, d_qk=576]`（已将 `q_nope @ W_UK` 的 512 维与 `q_pe` 的 64 维拼接）；`k_cache` 形状 `[num_blocks, block_size=64, 1, 576]`（BF16）或 `[num_blocks, 64, 1, 656]`（uint8 承载 FP8 656B 布局）；返回 `(out [B, s_q, h_q, 512], softmax_lse [B, h_q, s_q])` |
-| `flash_mla/flash_mla_interface.py` | `flash_mla_sparse_fwd(q, kv, indices, sm_scale, d_v=512)` | 2025–2026 演进核心：DeepSeek Sparse Attention（DSA）Token 级稀疏 MLA 前向接口。通过 `indices`（每个 Query Token 选出的 Top-K 历史 Token 索引，如 Top-2048）直接跳读稀疏 KV 潜向量，在 128K 长上下文下将 Prefill/Decode 注意力复杂度从 $O(L^2)$ 降至 $O(L \cdot K)$ |
+| `flash_mla/flash_mla_interface.py` | `flash_mla_sparse_fwd(q, kv, indices, sm_scale, d_v=512)` | 2025–2026 演进核心：DeepSeek Sparse Attention（DSA）Token 级稀疏 MLA 前向接口。通过 `indices`（每个 Query Token 选出的 Top-K 历史 Token 索引，如 Top-2048）直接跳读稀疏 KV 潜向量，在 128K 长上下文下将 Prefill/Decode 注意力复杂度从 $`O(L^2)`$ 降至 $`O(L \cdot K)`$ |
 | `csrc/flash_fwd_mla_metadata.cu` | `get_mla_metadata_func` / `get_mla_metadata_kernel` | 单 CTA 轻量级 GPU 调度规划核（耗时通常仅 3–8 μs）。在片上统计总 KV Block 数，按 SM 数量（如 Hopper 132 SM）划分均摊负载目标 `payload_per_sm`，生成每个 SM 负责的 `(batch_idx_beg, block_idx_beg, batch_idx_end, block_idx_end, n_splits_offset)` 元数据数组 |
 | `csrc/sm90/` & `csrc/sm100/` | `flash_fwd_splitkv_mla_kernel` & `flash_fwd_splitkv_mla_combine_kernel` | 两阶段执行核：第一阶段各 SM 按 `tile_scheduler_metadata` 持久循环读取 TMA 异步预取的分页 KV 块，用 Hopper WGMMA（或 Blackwell SM100 Tensor Core）计算局部 `O_split` 与 `LSE_split`；第二阶段 Combine 核仅对跨 SM 切分的长序列做在线 Softmax 对数和指数归约 |
 
@@ -394,64 +394,71 @@ MoE.forward(x)                                                    [生产级 EP 
 
 #### 1. 为什么标准 RoPE 会直接破坏矩阵吸收？
 
-假设在不含位置编码的经典低秩 KV 压缩下，历史第 $j$ 个 Token 的隐状态 $h_j \in \mathbb{R}^{d}$ 被压缩为单一潜向量 $c_j^{KV} = W^{DKV} h_j \in \mathbb{R}^{d_c}$，第 $h$ 个头的键向量展开为 $k_j^{(h)} = W^{UK,(h)} c_j^{KV}$。第 $m$ 个 Query Token 的第 $h$ 个头为 $q_m^{(h)} = W^{UQ,(h)} c_m^{Q}$。若按传统 Transformer 直接对完整 $q_m^{(h)}, k_j^{(h)}$ 施加旋转位置编码矩阵 $R_m, R_j$，则点积为：
+假设在不含位置编码的经典低秩 KV 压缩下，历史第 $`j`$ 个 Token 的隐状态 $`h_j \in \mathbb{R}^{d}`$ 被压缩为单一潜向量 $`c_j^{KV} = W^{DKV} h_j \in \mathbb{R}^{d_c}`$，第 $`h`$ 个头的键向量展开为 $`k_j^{(h)} = W^{UK,(h)} c_j^{KV}`$。第 $`m`$ 个 Query Token 的第 $`h`$ 个头为 $`q_m^{(h)} = W^{UQ,(h)} c_m^{Q}`$。若按传统 Transformer 直接对完整 $`q_m^{(h)}, k_j^{(h)}`$ 施加旋转位置编码矩阵 $`R_m, R_j`$，则点积为：
 
-$$
+```math
 \left(R_m q_m^{(h)}\right)^T \left(R_j k_j^{(h)}\right) = \left(c_m^{Q}\right)^T \left(W^{UQ,(h)}\right)^T R_{j-m} W^{UK,(h)} c_j^{KV}
-$$
+```
 
-由于相对位置旋转矩阵 $R_{j-m}$ 夹在两个静态权重矩阵 $\left(W^{UQ,(h)}\right)^T$ 与 $W^{UK,(h)}$ 之间，且它随历史位置 $j$ 动态变化，因此 **无法把 $W^{UK,(h)}$ 静态合并（吸收）到 Query 侧**——每一步 Decode 都必须把全部历史 $c_j^{KV}$ 重新乘以 $W^{UK,(h)}$ 展开成 128 个头的 $k_j^{(h)}$，直接丧失低秩缓存的访存红利。
+
+由于相对位置旋转矩阵 $`R_{j-m}`$ 夹在两个静态权重矩阵 $`\left(W^{UQ,(h)}\right)^T`$ 与 $`W^{UK,(h)}`$ 之间，且它随历史位置 $`j`$ 动态变化，因此 **无法把 $`W^{UK,(h)}`$ 静态合并（吸收）到 Query 侧**——每一步 Decode 都必须把全部历史 $`c_j^{KV}`$ 重新乘以 $`W^{UK,(h)}`$ 展开成 128 个头的 $`k_j^{(h)}`$，直接丧失低秩缓存的访存红利。
 
 #### 2. 解耦 RoPE（Decoupled RoPE）如何打通双向矩阵吸收？
 
 `DeepSeek-V3/inference/model.py` 中的 `MLA` 类将每个头的 Query 与 Key 显式正交拆分为两个通道：
-- **位置无关通道（NoPE）**：$q_{m,\text{nope}}^{(h)} \in \mathbb{R}^{128}$，以及由共享潜向量 $c_j^{KV} \in \mathbb{R}^{512}$ 经 $W^{UK,(h)} \in \mathbb{R}^{128 \times 512}$ 展开的 $k_{j,\text{nope}}^{(h)}$；
-- **位置相关通道（RoPE）**：$q_{m,\text{pe}}^{(h)} \in \mathbb{R}^{64}$，以及**跨全部 128 个头共享唯一一份**的 $k_{j,\text{pe}} = \text{RoPE}(W^{KR} h_j) \in \mathbb{R}^{64}$。
+- **位置无关通道（NoPE）**：$`q_{m,\text{nope}}^{(h)} \in \mathbb{R}^{128}`$，以及由共享潜向量 $`c_j^{KV} \in \mathbb{R}^{512}`$ 经 $`W^{UK,(h)} \in \mathbb{R}^{128 \times 512}`$ 展开的 $`k_{j,\text{nope}}^{(h)}`$；
+- **位置相关通道（RoPE）**：$`q_{m,\text{pe}}^{(h)} \in \mathbb{R}^{64}`$，以及**跨全部 128 个头共享唯一一份**的 $`k_{j,\text{pe}} = \text{RoPE}(W^{KR} h_j) \in \mathbb{R}^{64}`$。
 
 此时注意力打分严格拆解为两项内积之和：
 
-$$
+```math
 s_{m,j}^{(h)} = \frac{1}{\sqrt{d_{\text{nope}} + d_{\text{rope}}}} \left[ \underbrace{\left(q_{m,\text{nope}}^{(h)} W^{UK,(h)}\right)}_{\tilde{q}_{m}^{(h)} \in \mathbb{R}^{512}} \left(c_j^{KV}\right)^T + q_{m,\text{pe}}^{(h)} \left(k_{j,\text{pe}}\right)^T \right]
-$$
+```
 
-与此同时，在输出端 Value 汇聚也应用一次矩阵结合律（把 $W^{UV,(h)} \in \mathbb{R}^{128 \times 512}$ 推迟到 Softmax 加权求和之后）：
 
-$$
+与此同时，在输出端 Value 汇聚也应用一次矩阵结合律（把 $`W^{UV,(h)} \in \mathbb{R}^{128 \times 512}`$ 推迟到 Softmax 加权求和之后）：
+
+```math
 o_m^{(h)} = \sum_{j=1}^{m} P_{m,j}^{(h)} \left(c_j^{KV} \left(W^{UV,(h)}\right)^T\right) = \left(\sum_{j=1}^{m} P_{m,j}^{(h)} c_j^{KV}\right) \left(W^{UV,(h)}\right)^T
-$$
+```
 
-其中 $P_{m,j}^{(h)} = \text{softmax}_j\left(s_{m,j}^{(h)} \cdot \alpha_{\text{yarn}}\right)$，在长上下文 YaRN 外推（`max_seq_len > original_seq_len`）下，`inference/model.py` 会按 `mscale = 0.1 * args.mscale * math.log(args.rope_factor) + 1.0` 对 `softmax_scale` 额外乘以 `mscale * mscale`，用于补偿高频/低频插值引起的注意力熵增。
+
+其中 $`P_{m,j}^{(h)} = \text{softmax}_j\left(s_{m,j}^{(h)} \cdot \alpha_{\text{yarn}}\right)`$，在长上下文 YaRN 外推（`max_seq_len > original_seq_len`）下，`inference/model.py` 会按 `mscale = 0.1 * args.mscale * math.log(args.rope_factor) + 1.0` 对 `softmax_scale` 额外乘以 `mscale * mscale`，用于补偿高频/低频插值引起的注意力熵增。
 
 #### 3. 源码级陷阱与 Prefill / Decode 算力反转拐点
 
 审视 `DeepSeek-V3/inference/model.py` 的 `MLA.forward`，可以看到两个教科书级工程细节：
-1. **FP8 权重实时反量化的开销**：参考代码中在 `absorb` 分支里每步执行 `wkv_b = weight_dequant(self.wkv_b.weight, self.wkv_b.scale, block_size)` 后再做 `einsum("bshd,hdc->bshc", q_nope, wkv_b[:, :128])`。参考脚本这样写是为了极简可读性；在生产引擎（vLLM V1 / SGLang）中，启动阶段即会将 `wkv_b` 按头拆分为两个独立吸收权重张量 $W^{UK}$ (`[n_local_heads, 128, 512]`) 和 $W^{UV}$ (`[n_local_heads, 512, 128]`)，在 Decode 阶段直接做分组 Batched GEMM（`bmm`），绝不会每步反复反量化整块 `wkv_b`。
-2. **为什么 Prefill 阶段不能无脑走 Absorb 路径？** 对比单个序列（Query 长度 $S_q$，Key/Value 总长度 $S_k$，单卡头数 $H$，$d_k=d_v=128, d_r=64, d_c=512$）的注意力核心 FLOPs（不含投影共性部分）：
-   - **Naive 展开路径**：先展开 $K, V$ 耗时 $2 S_k H (d_k + d_v) d_c$，再算 $QK^T$ 与 $PV$ 耗时 $2 S_q S_k H (d_k + d_r + d_v)$，合计：
+1. **FP8 权重实时反量化的开销**：参考代码中在 `absorb` 分支里每步执行 `wkv_b = weight_dequant(self.wkv_b.weight, self.wkv_b.scale, block_size)` 后再做 `einsum("bshd,hdc->bshc", q_nope, wkv_b[:, :128])`。参考脚本这样写是为了极简可读性；在生产引擎（vLLM V1 / SGLang）中，启动阶段即会将 `wkv_b` 按头拆分为两个独立吸收权重张量 $`W^{UK}`$ (`[n_local_heads, 128, 512]`) 和 $`W^{UV}`$ (`[n_local_heads, 512, 128]`)，在 Decode 阶段直接做分组 Batched GEMM（`bmm`），绝不会每步反复反量化整块 `wkv_b`。
+2. **为什么 Prefill 阶段不能无脑走 Absorb 路径？** 对比单个序列（Query 长度 $`S_q`$，Key/Value 总长度 $`S_k`$，单卡头数 $`H`$，$`d_k=d_v=128, d_r=64, d_c=512`$）的注意力核心 FLOPs（不含投影共性部分）：
+   - **Naive 展开路径**：先展开 $`K, V`$ 耗时 $`2 S_k H (d_k + d_v) d_c`$，再算 $`QK^T`$ 与 $`PV`$ 耗时 $`2 S_q S_k H (d_k + d_r + d_v)`$，合计：
 
-$$
+```math
 \text{FLOPs}_{\text{naive}} = 2 H S_k \cdot \left[ 256 \times 512 + S_q \cdot (128 + 64 + 128) \right] = 2 H S_k \cdot (131072 + 320 S_q)
-$$
+```
 
-   - **Absorb 吸收路径**：先吸收 $Q_{\text{nope}}$ 与后乘 $W^{UV}$ 耗时 $2 S_q H (d_k + d_v) d_c$，再在 576 / 512 维潜空间算 $QK^T$ 与 $PC_{KV}$ 耗时 $2 S_q S_k H (d_c + d_r + d_c)$，合计：
 
-$$
+   - **Absorb 吸收路径**：先吸收 $`Q_{\text{nope}}`$ 与后乘 $`W^{UV}`$ 耗时 $`2 S_q H (d_k + d_v) d_c`$，再在 576 / 512 维潜空间算 $`QK^T`$ 与 $`PC_{KV}`$ 耗时 $`2 S_q S_k H (d_c + d_r + d_c)`$，合计：
+
+```math
 \text{FLOPs}_{\text{absorb}} = 2 H S_q \cdot \left[ 131072 + 1088 S_k \right]
-$$
+```
 
-令 $\text{FLOPs}_{\text{absorb}} < \text{FLOPs}_{\text{naive}}$ 并简化得：
 
-$$
+令 $`\text{FLOPs}_{\text{absorb}} < \text{FLOPs}_{\text{naive}}`$ 并简化得：
+
+```math
 1088 S_q S_k + 131072 S_q < 320 S_q S_k + 131072 S_k \implies 768 S_q S_k < 131072 (S_k - S_q)
-$$
+```
 
-在无 Prefix Cache 的纯 Prefill 场景中 $S_q = S_k$，右侧恒为 $0$，**吸收路径在任何长度纯 Prefill 上都比 Naive 多耗约 3.4 倍（$1088 / 320$）的注意力计算量**！而在 Decode（$S_q = 1, S_k \gg 1$）或高命中率 Prefix Caching（$S_k \gg S_q$）时，临界条件化简为：
 
-$$
+在无 Prefix Cache 的纯 Prefill 场景中 $`S_q = S_k`$，右侧恒为 $`0`$，**吸收路径在任何长度纯 Prefill 上都比 Naive 多耗约 3.4 倍（$`1088 / 320`$）的注意力计算量**！而在 Decode（$`S_q = 1, S_k \gg 1`$）或高命中率 Prefix Caching（$`S_k \gg S_q`$）时，临界条件化简为：
+
+```math
 S_q < \frac{131072}{768 + 131072 / S_k} \approx 170 \quad (\text{当 } S_k \gg 170)
-$$
+```
 
-也就是说：**只要新输入块长度 $S_q \lesssim 128\text{–}170$ 且历史前缀 $S_k \gg S_q$（包括常规 Decode $S_q=1$ 和 MTP 投机解码 $S_q=2\text{–}4$），Absorb 不仅省掉全部历史 KV 展开访存，连总 FLOPs 都更低；反之当纯 Prefill $S_q$ 很大时，必须退回 Naive 展开（配合 FlashAttention-3 / Chunked Prefill 混合调度）或启用 2025–2026 的 DSA Token 级稀疏内核！**
+
+也就是说：**只要新输入块长度 $`S_q \lesssim 128\text{–}170`$ 且历史前缀 $`S_k \gg S_q`$（包括常规 Decode $`S_q=1`$ 和 MTP 投机解码 $`S_q=2\text{–}4`$），Absorb 不仅省掉全部历史 KV 展开访存，连总 FLOPs 都更低；反之当纯 Prefill $`S_q`$ 很大时，必须退回 Naive 展开（配合 FlashAttention-3 / Chunked Prefill 混合调度）或启用 2025–2026 的 DSA Token 级稀疏内核！**
 
 ---
 
@@ -459,50 +466,54 @@ $$
 
 #### 1. 128-Head MQA-like 为什么能把 Decode 推上 Hopper Tensor Core 屋顶线？
 
-传统认知中 LLM Decode 是彻底的 Memory-Bound（访存受限）：以 Llama-3 70B（GQA-8，每组 8 个 Q Head 共享 1 个 KV Head）为例，BF16 下读 1 个历史 Token 的 K+V 需搬运 $2 \times 128 \times 2 = 512$ Bytes，完成 8 个 Q Head 的 $QK^T$ 与 $PV$ 仅执行 $8 \times 2 \times (128 + 128) = 4096$ FLOPs，**算术强度仅 8 FLOPs/Byte**。而 NVIDIA H800/H100 SXM 的 HBM3 带宽为 3.35 TB/s、BF16 Tensor Core 算力为 989 TFLOPS，硬件屋顶线拐点（Ridge Point）为：
+传统认知中 LLM Decode 是彻底的 Memory-Bound（访存受限）：以 Llama-3 70B（GQA-8，每组 8 个 Q Head 共享 1 个 KV Head）为例，BF16 下读 1 个历史 Token 的 K+V 需搬运 $`2 \times 128 \times 2 = 512`$ Bytes，完成 8 个 Q Head 的 $`QK^T`$ 与 $`PV`$ 仅执行 $`8 \times 2 \times (128 + 128) = 4096`$ FLOPs，**算术强度仅 8 FLOPs/Byte**。而 NVIDIA H800/H100 SXM 的 HBM3 带宽为 3.35 TB/s、BF16 Tensor Core 算力为 989 TFLOPS，硬件屋顶线拐点（Ridge Point）为：
 
-$$
+```math
 \text{Ridge Point}_{\text{H100 BF16}} = \frac{989 \times 10^{12}}{3.35 \times 10^{12}} \approx 295 \text{ FLOPs/Byte}
-$$
+```
 
-而在 MLA Absorb 模式下，单卡保留全部 128 个 Q Head（典型大 EP 部署中 Attention 走 DP 而非 TP，每卡完整保有 $H=128$ 个 Head！），全部 128 个 Q Head 共享同一份 576 维 KV Latent：
-- **BF16 分页 KV Cache**（每 Token 占 $576 \times 2 = 1152$ Bytes）：每读取 1 个历史 Token，执行 $128 \times 2 \times (576 + 512) = 278,528$ FLOPs，算术强度跃升至：
 
-$$
+而在 MLA Absorb 模式下，单卡保留全部 128 个 Q Head（典型大 EP 部署中 Attention 走 DP 而非 TP，每卡完整保有 $`H=128`$ 个 Head！），全部 128 个 Q Head 共享同一份 576 维 KV Latent：
+- **BF16 分页 KV Cache**（每 Token 占 $`576 \times 2 = 1152`$ Bytes）：每读取 1 个历史 Token，执行 $`128 \times 2 \times (576 + 512) = 278,528`$ FLOPs，算术强度跃升至：
+
+```math
 \text{AI}_{\text{MLA-BF16}} = \frac{278528}{1152} \approx 241.8 \text{ FLOPs/Byte}
-$$
+```
 
-- **FP8 656B/tok KV Cache**（每 Token 仅 656 Bytes）：算术强度进一步跃升至 **424.6 FLOPs/Byte**（甚至超过 Hopper BF16 Ridge Point！），这也是 FlashMLA 在 H800 上能同时打满 ~3000 GB/s HBM 带宽与 ~580–660 TFLOPS 算力（启用 MTP `s_q=2` 时等价 256 个 Query 行共享同一份 KV，进一步压低带宽压力）的物理根因！这也是为什么 Hopper `csrc/sm90/` 中可以直接将 128 个 Head 拼成 $M=64\times 2$ 的矩阵块，原汁原味喂给 `wgmma.mma_async.sync.aligned.m64n64k16` 指令而没有任何零填充浪费。
+
+- **FP8 656B/tok KV Cache**（每 Token 仅 656 Bytes）：算术强度进一步跃升至 **424.6 FLOPs/Byte**（甚至超过 Hopper BF16 Ridge Point！），这也是 FlashMLA 在 H800 上能同时打满 ~3000 GB/s HBM 带宽与 ~580–660 TFLOPS 算力（启用 MTP `s_q=2` 时等价 256 个 Query 行共享同一份 KV，进一步压低带宽压力）的物理根因！这也是为什么 Hopper `csrc/sm90/` 中可以直接将 128 个 Head 拼成 $`M=64\times 2`$ 的矩阵块，原汁原味喂给 `wgmma.mma_async.sync.aligned.m64n64k16` 指令而没有任何零填充浪费。
 
 #### 2. `flash_fwd_mla_metadata.cu` 的 Split-KV 持久块负载均衡算法
 
 在真实在线 Decode 集群中，同一个 Batch 内的请求序列长度极度不均（例如 63 条请求长度 1K，1 条超长 Agent 请求长度 128K）。如果像早期 PagedAttention 那样按 `(batch_idx, head_group)` 静态发射 CTA，那么 132 个 SM 中会有 131 个早早完工空转，唯独负责 128K 长序列的 1 个 SM 苦苦支撑，产生灾难性的 **Tail Latency（波尾效应）**。
 
 `FlashMLA` 通过 `get_mla_metadata`（实现于 `csrc/flash_fwd_mla_metadata.cu`）在内核启动前花 ~5 μs 跑一个单 CTA 规划核，核心逻辑如下：
-1. **统一以 `block_size=64` 计权**：将 Batch 内所有请求的 `cache_seqlens[i]` 换算为分页块数 $B_i = \lceil L_i / 64 \rceil$，加上固定分片开销补偿项 `fixed_overhead_num_blocks`（典型值如 5 个块等价耗时，用于惩罚过度切分引起的 Combine 写回成本）。
-2. **计算单 SM 目标负载**：设总可用 SM 槽位数为 $N_{\text{SM}}$（如 H800/H100 为 132 减去 DeepEP 占用的通信 SM，若使用 Low-Latency 模式则是完整 132 SM），算出单 SM 平均目标工作量：
+1. **统一以 `block_size=64` 计权**：将 Batch 内所有请求的 `cache_seqlens[i]` 换算为分页块数 $`B_i = \lceil L_i / 64 \rceil`$，加上固定分片开销补偿项 `fixed_overhead_num_blocks`（典型值如 5 个块等价耗时，用于惩罚过度切分引起的 Combine 写回成本）。
+2. **计算单 SM 目标负载**：设总可用 SM 槽位数为 $`N_{\text{SM}}`$（如 H800/H100 为 132 减去 DeepEP 占用的通信 SM，若使用 Low-Latency 模式则是完整 132 SM），算出单 SM 平均目标工作量：
 
-$$
+```math
 W_{\text{target}} = \left\lceil \frac{\sum_{i=0}^{B-1} (B_i + c_{\text{overhead}})}{N_{\text{SM}}} \right\rceil
-$$
+```
 
-3. **连续切片贪心装箱（Greedy Prefix Partition）**：顺序遍历每个请求 $i$ 的块区间 $[0, B_i)$，向当前 SM 填入不超过其剩余额度的连续块段 `(batch_idx, block_beg, block_end)`；一旦某请求跨过当前 SM 额度，就地切分到下一个 SM，并在 `num_splits[i]` 中累加该请求的分片数。
+
+3. **连续切片贪心装箱（Greedy Prefix Partition）**：顺序遍历每个请求 $`i`$ 的块区间 $`[0, B_i)`$，向当前 SM 填入不超过其剩余额度的连续块段 `(batch_idx, block_beg, block_end)`；一旦某请求跨过当前 SM 额度，就地切分到下一个 SM，并在 `num_splits[i]` 中累加该请求的分片数。
 4. **两阶段零同步融合**：
-   - **Stage 1 (`flash_fwd_splitkv_mla_kernel`)**：固定启动 `grid = (N_SM, 1, 1)` 个持久 CTA，每个 CTA 按 `tile_scheduler_metadata[sm_id]` 顺序处理自己名下的所有段（可能涵盖多条短请求或 1 条长请求的中间片段），通过 TMA 异步预取 `block_size=64` 的页块，用双缓冲流水线掩盖 HBM 延迟。若某请求未被切分（`num_splits == 1`），直接把最终 $O$ 写入输出张量；否则将分片局部 $O_{\text{split}}$ 与 $\text{LSE}_{\text{split}}$ 写入中间缓冲区。
+   - **Stage 1 (`flash_fwd_splitkv_mla_kernel`)**：固定启动 `grid = (N_SM, 1, 1)` 个持久 CTA，每个 CTA 按 `tile_scheduler_metadata[sm_id]` 顺序处理自己名下的所有段（可能涵盖多条短请求或 1 条长请求的中间片段），通过 TMA 异步预取 `block_size=64` 的页块，用双缓冲流水线掩盖 HBM 延迟。若某请求未被切分（`num_splits == 1`），直接把最终 $`O`$ 写入输出张量；否则将分片局部 $`O_{\text{split}}`$ 与 $`\text{LSE}_{\text{split}}`$ 写入中间缓冲区。
    - **Stage 2 (`flash_fwd_splitkv_mla_combine_kernel`)**：仅对被切分的请求按在线 Softmax 恒等式合并所有分片：
 
-$$
+```math
 m_{\text{global}} = \max_{s} \text{LSE}_s, \qquad O_{\text{global}} = \frac{\sum_{s} \exp(\text{LSE}_s - m_{\text{global}}) \cdot O_s}{\sum_{s} \exp(\text{LSE}_s - m_{\text{global}})}
-$$
+```
+
 
 #### 3. 2025–2026 演进：656B/tok FP8 KV Cache、DSA 稀疏内核与 Blackwell SM100
 
 随着 DeepSeek-V3.2 演进及长推理链（64K–128K）成为常态，FlashMLA 在 2025–2026 年完成了三项关键升级：
 - **非均匀 656 Bytes/token FP8 KV 布局**：如果把 576 维潜向量整体粗粒度量化到 FP8，旋转位置编码 `k_pe` 的高频分量相位会因 FP8 仅 3-bit 尾数而严重失真，导致长上下文注意力漂移。因此 FlashMLA 采用了精妙的混合字节布局（存入 `uint8` 分页池，每 Token 精确 656 Bytes，天然满足 16 字节 TMA 对齐）：
-  - **字节 `[0 .. 511]`**：512 维 NoPE 潜向量 $c_j^{KV}$，存储为 `float8_e4m3fn`（占 512 Bytes）；
-  - **字节 `[512 .. 527]`**：对应 512 维按每 128 维一组切分的 **4 个 FP32 Tile Scale**（占 $4 \times 4 = 16$ Bytes）；
-  - **字节 `[528 .. 655]`**：64 维解耦 RoPE 键向量 $k_{j,\text{pe}}$，**保持完整 BF16 不量化**（占 $64 \times 2 = 128$ Bytes）；
-  - 合计 $512 + 16 + 128 = 656$ Bytes/token（较 BF16 的 1152 Bytes 再省 43.1% 带宽与显存，且零位置精度损失）。
+  - **字节 `[0 .. 511]`**：512 维 NoPE 潜向量 $`c_j^{KV}`$，存储为 `float8_e4m3fn`（占 512 Bytes）；
+  - **字节 `[512 .. 527]`**：对应 512 维按每 128 维一组切分的 **4 个 FP32 Tile Scale**（占 $`4 \times 4 = 16`$ Bytes）；
+  - **字节 `[528 .. 655]`**：64 维解耦 RoPE 键向量 $`k_{j,\text{pe}}`$，**保持完整 BF16 不量化**（占 $`64 \times 2 = 128`$ Bytes）；
+  - 合计 $`512 + 16 + 128 = 656`$ Bytes/token（较 BF16 的 1152 Bytes 再省 43.1% 带宽与显存，且零位置精度损失）。
 - **Token 级稀疏注意力（DSA / `flash_mla_sparse_fwd`）**：面对 128K 超长上下文 Prefill 与 Decode，即使 MLA 已将单 Token 压至 656B，128K 仍意味着单请求单层 84 MB 扫描量。FlashMLA 集成了面向 DeepSeek Sparse Attention 的稀疏前向核 `flash_mla_sparse_fwd`，配合轻量级 Lightning Indexer 为每个 Query 筛选 Top-K 历史 Token 索引（如 Top-2048），内核直接依据 `indices` 间接寻址（Gather）压缩 KV 页并融合计算，使 128K 上下文吞吐获得数量级跃升。
 - **Blackwell `csrc/sm100/` 架构演进**：针对 B200/B300 的 Compute Capability 10.0，内核利用 Tensor Memory（TMEM）与第五代 Tensor Core 指令（`tcgen05` / UMMA）替代 Hopper 寄存器文件承载大尺寸累加器，缓解寄存器溢出（Register Spilling）并进一步拓展 FP8/NVFP4 紧凑 KV 布局。
 
@@ -534,12 +545,12 @@ DeepEP 在 `csrc/kernels/internode.cu` 中联合 DeepSeek-V3 算法层的 **节�
 
 #### 3. DeepGEMM 衔接：为什么 Hopper FP8 必须做 CUDA Core 两级累加？
 
-DeepEP Dispatch 落地之后，MoE 层的门控/上投影（$W_1, W_3$）与下投影（$W_2$）由 `deepseek-ai/DeepGEMM` 执行。这里藏着 Hopper 架构最深的一道硬件暗坑：
-- **Hopper FP8 WGMMA 累加精度截断**：NVIDIA Hopper 的 FP8 Tensor Core 指令（`wgmma.mma_async` 累加到 FP32）在硬件设计上为了面积与能效，其内部累加寄存器实际只保留约 **14-bit（含符号/指数/截断尾数，远低于 IEEE 754 FP32 的 23-bit 尾数）** 的有效精度，且每完成一次 `K=32` 乘加就做一次低精度归并。如果在完整 $K=7168$ 维上一直把结果留在 WGMMA 累加器里，不仅无法在 $K$ 维每隔 128 元素乘入细粒度 Block Scale，而且低位截断误差会随 $K$ 维累积到不可接受的程度。
+DeepEP Dispatch 落地之后，MoE 层的门控/上投影（$`W_1, W_3`$）与下投影（$`W_2`$）由 `deepseek-ai/DeepGEMM` 执行。这里藏着 Hopper 架构最深的一道硬件暗坑：
+- **Hopper FP8 WGMMA 累加精度截断**：NVIDIA Hopper 的 FP8 Tensor Core 指令（`wgmma.mma_async` 累加到 FP32）在硬件设计上为了面积与能效，其内部累加寄存器实际只保留约 **14-bit（含符号/指数/截断尾数，远低于 IEEE 754 FP32 的 23-bit 尾数）** 的有效精度，且每完成一次 `K=32` 乘加就做一次低精度归并。如果在完整 $`K=7168`$ 维上一直把结果留在 WGMMA 累加器里，不仅无法在 $`K`$ 维每隔 128 元素乘入细粒度 Block Scale，而且低位截断误差会随 $`K`$ 维累积到不可接受的程度。
 - **DeepGEMM 两级累加（Two-Level Accumulation）破局**：
-  1. 外层沿 $K$ 维以 `BLOCK_K = 128` 为步长循环，恰好对齐 DeepSeek-V3 的 `1×128` 激活块与 `128×128` 权重块；
+  1. 外层沿 $`K`$ 维以 `BLOCK_K = 128` 为步长循环，恰好对齐 DeepSeek-V3 的 `1×128` 激活块与 `128×128` 权重块；
   2. 每个 `BLOCK_K=128` 块内，仅做 4 次 `K=32` 的 WGMMA 局部乘加到临时寄存器 `accum`（此时无跨块尺度冲突，且截断误差微乎其微）；
-  3. 块结束瞬间，切换到 **CUDA Core FFMA 指令**，从 TMA 对齐的列主序 Scale 缓冲读出该块的标量缩放因子 $s_a \cdot s_b$，把临时 `accum` 乘以 $s_a \cdot s_b$ 后累加到真正完整 23-bit 尾数的 IEEE 754 FP32 最终累加器 `final_accum` 中！
+  3. 块结束瞬间，切换到 **CUDA Core FFMA 指令**，从 TMA 对齐的列主序 Scale 缓冲读出该块的标量缩放因子 $`s_a \cdot s_b`$，把临时 `accum` 乘以 $`s_a \cdot s_b`$ 后累加到真正完整 23-bit 尾数的 IEEE 754 FP32 最终累加器 `final_accum` 中！
   4. 为隐藏 CUDA Core 晋升开销，DeepGEMM 采用 Warp-Group 级软件流水线与重叠调度，并通过轻量 JIT 把 `N, K, BLOCK_M, BLOCK_N` 全部特化为编译期常量，仅用数千行简洁代码即可在 Hopper 上反超通用 cuBLASLt，并通过 `m_grouped_fp8_gemm_nt_masked` 原生读取 DeepEP 的 `masked_m` 跳过无效槽位，实现端到端零同步 CUDA Graph 闭环。
 
 ---
@@ -550,7 +561,7 @@ DeepEP Dispatch 落地之后，MoE 层的门控/上投影（$W_1, W_3$）与下�
 1. `MLA` 的 `naive` 展开路径与 `absorb` 矩阵吸收路径在含解耦 RoPE 与 YaRN `mscale` 下**数学完全等价**（误差 `< 1e-4`）；
 2. `FlashMLA` 的 `get_mla_metadata` 贪心 Split-KV 分片调度器在高度不均衡变长 Batch 下，各 SM 负载均衡且两阶段 Online Softmax LSE 合并结果与逐请求参考吸收实现**严格一致**（误差 `< 1e-4`）；
 3. 2025–2026 `656 Bytes/token` 细粒度 FP8 KV Cache 打包布局字节数精确为 `656`，反解后注意力输出余弦相似度 `> 0.9985`；
-4. 实测并验证 Prefill（$S_q = S_k$）与 Decode（$S_q = 1$）下的精确 FLOPs 拐点。
+4. 实测并验证 Prefill（$`S_q = S_k`$）与 Decode（$`S_q = 1`$）下的精确 FLOPs 拐点。
 
 ```python
 """最小忠实等价验真一：DeepSeek-V3 MLA 矩阵吸收 + FlashMLA Split-KV 调度 + 656B FP8 KV 布局。"""
@@ -905,7 +916,7 @@ if __name__ == "__main__":
 ### 4.5 最小可运行等价验真二：DeepEP 双模式通信 + DeepGEMM 块缩放 FP8 分组 GEMM 闭环
 
 以下脚本独立忠实复现 **DeepSeek-V3 节点受限路由 (`Gate`) → DeepEP Normal（RDMA 去重 + NVLink 扇出）与 Low-Latency（在线 `1×128` FP8 量化 + 固定槽位 + `masked_m`）→ DeepGEMM `m_grouped_fp8_gemm_nt_masked`（含 `1×128` / `128×128` 细粒度块缩放与两级 FP32 累加）→ Combine 加权还原** 的完整链路，严格断言五大系统不变量：
-1. 路由节点受限不变量：每个 Token 命中的跨机节点数严格 $\le n_{\text{limited\_groups}}$；
+1. 路由节点受限不变量：每个 Token 命中的跨机节点数严格 $`\le n_{\text{limited\_groups}}`$；
 2. Normal 模式跨机带宽红利：RDMA 去重发送份数严格低于传统 All-to-All 逐专家发送份数；
 3. Token 守恒与 Combine 严格对齐：在 BF16 精确模式下，DeepEP Normal/LL 分布式路径与单机参考 MoE 输出误差 `< 1e-4`；
 4. `m_grouped_fp8_gemm_nt_masked` 跳过无效槽位且与 `contiguous` 模式数学等价；
@@ -1246,55 +1257,61 @@ if __name__ == "__main__":
 
 ### 5.1 核心手算解析公式
 
-#### 1. KV Cache 显存压缩账本（以 DeepSeek-V3 $L=61, H=128, d_c=512, d_R=64, d_h=128$ 为例）
+#### 1. KV Cache 显存压缩账本（以 DeepSeek-V3 $`L=61, H=128, d_c=512, d_R=64, d_h=128`$ 为例）
 
 - **标准 128-Head MHA（BF16）单 Token 全模型显存**：
 
-$$
+```math
 M_{\text{MHA}} = L \times 2 \times H \times d_h \times 2\text{ B} = 61 \times 65536\text{ B} = 3,997,696\text{ B} \approx 3.81\text{ MiB/tok}
-$$
+```
+
 
 - **传统 GQA-8（BF16，8 个 KV Head）单 Token 全模型显存**：
 
-$$
+```math
 M_{\text{GQA-8}} = L \times 2 \times 8 \times 128 \times 2\text{ B} = 61 \times 4096\text{ B} = 249,856\text{ B} \approx 244\text{ KiB/tok}
-$$
+```
+
 
 - **MLA BF16（`kv_lora_rank=512` + `qk_rope_head_dim=64`）单 Token 全模型显存**：
 
-$$
+```math
 M_{\text{MLA-BF16}} = L \times (d_c + d_R) \times 2\text{ B} = 61 \times 1152\text{ B} = 70,272\text{ B} \approx 68.63\text{ KiB/tok}
-$$
+```
+
 
   相对标准 MHA-128 节省 **98.24%**（压缩比 **56.9×**），相对 GQA-8 仍再省 **71.88%**（等价于仅 2.25 个标准 KV Head）。
 - **FlashMLA FP8 656B/tok 布局（2025–2026）单 Token 全模型显存**：
 
-$$
+```math
 M_{\text{MLA-FP8}} = L \times \left(512 \times 1 + \frac{512}{128} \times 4 + 64 \times 2\right)\text{ B} = 61 \times 656\text{ B} = 40,016\text{ B} \approx 39.08\text{ KiB/tok}
-$$
+```
 
-  128K（131,072 tokens）超长上下文单请求仅占 **$4.88\text{ GiB}$**（约 $5.24\text{ GB}$），相对 BF16 MLA 再省 43.1%，相对 MHA-128 压缩高达 **99.9×**。
+
+  128K（131,072 tokens）超长上下文单请求仅占 **$`4.88\text{ GiB}`$**（约 $`5.24\text{ GB}`$），相对 BF16 MLA 再省 43.1%，相对 MHA-128 压缩高达 **99.9×**。
 
 #### 2. DeepEP 跨机 RDMA 通信字节与微秒级延迟公式
 
-设单卡当前步处理微批次 Token 数为 $B_{\text{tok}}$，隐藏维度 $D=7168$，激活路由专家数 $K=8$，节点受限路由上限组数 $M=4$，单卡有效 InfiniBand 带宽为 $BW_{\text{IB}}$（400 Gbps NDR/XDR 实测单向有效约 $45\text{ GB/s}$）：
+设单卡当前步处理微批次 Token 数为 $`B_{\text{tok}}`$，隐藏维度 $`D=7168`$，激活路由专家数 $`K=8`$，节点受限路由上限组数 $`M=4`$，单卡有效 InfiniBand 带宽为 $`BW_{\text{IB}}`$（400 Gbps NDR/XDR 实测单向有效约 $`45\text{ GB/s}`$）：
 
-- **FP8 Dispatch 单 Token 打包载荷**：$P_{\text{FP8}} = D \times 1 + (D / 128) \times 4 = 7168 + 224 = 7,392\text{ B}$；
-- **BF16 Combine 单 Token 载荷**：$P_{\text{BF16}} = D \times 2 = 14,336\text{ B}$；
+- **FP8 Dispatch 单 Token 打包载荷**：$`P_{\text{FP8}} = D \times 1 + (D / 128) \times 4 = 7168 + 224 = 7,392\text{ B}`$；
+- **BF16 Combine 单 Token 载荷**：$`P_{\text{BF16}} = D \times 2 = 14,336\text{ B}`$；
 - **Normal 模式（Prefill/训练）单卡跨机 RDMA 流量上界**（受益于节点受限路由 + 跨机去重发 1 份）：
 
-$$
+```math
 V_{\text{RDMA-Normal}}^{\text{dispatch}} \le B_{\text{tok}} \times M \times P_{\text{FP8}} = 29,568 \cdot B_{\text{tok}}\text{ B}
-$$
+```
 
-  对比传统无去重 BF16 All-to-All（$B_{\text{tok}} \times 8 \times 14336 = 114,688 \cdot B_{\text{tok}}\text{ B}$），**跨机流量直降 74.2%**！
+
+  对比传统无去重 BF16 All-to-All（$`B_{\text{tok}} \times 8 \times 14336 = 114,688 \cdot B_{\text{tok}}\text{ B}`$），**跨机流量直降 74.2%**！
 - **Low-Latency 模式（Decode 大 EP）单微批次纯传输时间下界**：
 
-$$
+```math
 T_{\text{LL-Dispatch}} \approx \frac{B_{\text{micro}} \times K \times P_{\text{FP8}}}{BW_{\text{IB}}} + T_{\text{IBGDA-RTT}}, \qquad T_{\text{LL-Combine}} \approx \frac{B_{\text{micro}} \times K \times P_{\text{BF16}}}{BW_{\text{IB}}} + T_{\text{IBGDA-RTT}}
-$$
+```
 
-  代入 $B_{\text{micro}} = 64, K = 8, BW_{\text{IB}} = 45\text{ GB/s}$：Dispatch 载荷 $3.78\text{ MB}$（传输 ~84 μs，含 IBGDA 端到端 ~120–180 μs）；Combine 载荷 $7.34\text{ MB}$（传输 ~163 μs，含端到端 ~200–280 μs），可被另一微批次约 350–500 μs 的 MLA + MoE 计算完全掩盖。
+
+  代入 $`B_{\text{micro}} = 64, K = 8, BW_{\text{IB}} = 45\text{ GB/s}`$：Dispatch 载荷 $`3.78\text{ MB}`$（传输 ~84 μs，含 IBGDA 端到端 ~120–180 μs）；Combine 载荷 $`7.34\text{ MB}`$（传输 ~163 μs，含端到端 ~200–280 μs），可被另一微批次约 350–500 μs 的 MLA + MoE 计算完全掩盖。
 
 ---
 
@@ -1324,7 +1341,7 @@ $$
   某云厂商推理集群上线 DeepSeek-V3 32K 长上下文 API 后，短提示词（< 1K tokens）一切正常，但一旦涌入 16K–32K 的代码库分析与 RAG 请求，Prefill 节点 TTFT（首字延迟）瞬间从预期的 1.8 s 飙升至 7.1 s（恶化近 4 倍），同时 Nsight 抓帧显示 HBM 临时显存反复尖峰并伴随 PyTorch Caching Allocator 触发 `cudaMalloc` 同步卡顿甚至 OOM。
 - **源码级根因**：
   1. 推理框架集成 `DeepSeek-V3/inference/model.py` 的参考逻辑时，未区分 Prefill 与 Decode，将全局 `attn_impl="absorb"` 一刀切应用到了所有请求（包括无 Prefix Cache 命中的长 Prefill）；
-  2. 根据第 4.1 节推导，当 $S_q = S_k = 32768$ 时，Absorb 路径在 576 维潜空间计算 $QK^T$ 与 512 维 $PC_{KV}$，其核心注意力 FLOPs 达到 Naive 展开路径的 **$1088 / 320 = 3.4\times$**；
+  2. 根据第 4.1 节推导，当 $`S_q = S_k = 32768`$ 时，Absorb 路径在 576 维潜空间计算 $`QK^T`$ 与 512 维 $`PC_{KV}`$，其核心注意力 FLOPs 达到 Naive 展开路径的 **$`1088 / 320 = 3.4\times`$**；
   3. 更致命的是，参考代码在 `MLA.forward` 中对每个 Layer 实时调用 `weight_dequant(self.wkv_b.weight, self.wkv_b.scale, 128)` 生成瞬态大块 BF16 权重，叠加 `q_nope` 吸收后张量从 `[B, 32768, 128, 128]` 暴胀 4 倍为 `[B, 32768, 128, 512]`（单张量即高达 **4.29 GB**！），直接击穿激活缓冲池引发显存碎片与 OOM。
 - **核心监控指标**：
   - `prefill_ttft_p99_ms` 随 `prompt_len` 呈超二次方恶化；
@@ -1333,7 +1350,7 @@ $$
 - **根治修复方案**：
   1. **严格分离 Prefill/Decode 路由策略**：当无前缀命中或 `chunk_size > 128` 且 `prefix_hit_len < 4 * chunk_size` 时，强制切至 **Naive 展开 + Chunked Prefill（chunk 大小 4096–8192）+ FlashAttention-3**，只把最终计算完的 576 维 `(c_kv, k_pe)` 落盘到分页 KV 池；
   2. **高命中率前缀走两段融合（Two-Stage Hybrid MLA）**：已缓存前缀段走 `FlashMLA` Absorb 路径，当前新 Chunk 内部因果注意力走 Naive 路径，再用在线 Softmax LSE 合并两者输出；
-  3. **消除热路径 `wkv_b` 反复反量化**：模型加载阶段将 `wkv_b` 预拆并持久化为分组权重 $(W^{UK}, W^{UV})$，杜绝推理期瞬时大显存分配。
+  3. **消除热路径 `wkv_b` 反复反量化**：模型加载阶段将 `wkv_b` 预拆并持久化为分组权重 $`(W^{UK}, W^{UV})`$，杜绝推理期瞬时大显存分配。
 
 ---
 
@@ -1392,15 +1409,15 @@ $$
 
 - **逐层递进 3 连追问与 Staff 级满分回答**：
   1. **第一问：为什么不能直接把标准 RoPE 施加在低秩恢复出来的完整 Key 上再做矩阵吸收？**
-     - **满分回答**：标准 RoPE 是位置相关的正交旋转矩阵 $R_m, R_j$。若直接施于完整 $q_m^{(h)}$ 和 $k_j^{(h)}$，点积变为 $(c_m^Q)^T (W^{UQ,(h)})^T R_{j-m} W^{UK,(h)} c_j^{KV}$。因为 $R_{j-m}$ 取决于查询位置与历史位置的相对距离 $j-m$ 且夹在两个静态权重矩阵中间，破坏了矩阵乘法的静态结合性，导致无法提前把 $W^{UK,(h)}$ 合并到 Query 侧，每步 Decode 都必须对全部历史 $c_j^{KV}$ 显式展开成 128 个头的 Key。解耦 RoPE 将通道正交拆分为无位置的 128 维 NoPE 与带位置的 64 维单头共享 `k_pe`，让 NoPE 部分彻底免受 $R_{j-m}$ 干扰，从而恢复双向矩阵吸收（$W^{UK}$ 并入 $Q$，$W^{UV}$ 推迟到 Softmax 加权和之后）。
+     - **满分回答**：标准 RoPE 是位置相关的正交旋转矩阵 $`R_m, R_j`$。若直接施于完整 $`q_m^{(h)}`$ 和 $`k_j^{(h)}`$，点积变为 $`(c_m^Q)^T (W^{UQ,(h)})^T R_{j-m} W^{UK,(h)} c_j^{KV}`$。因为 $`R_{j-m}`$ 取决于查询位置与历史位置的相对距离 $`j-m`$ 且夹在两个静态权重矩阵中间，破坏了矩阵乘法的静态结合性，导致无法提前把 $`W^{UK,(h)}`$ 合并到 Query 侧，每步 Decode 都必须对全部历史 $`c_j^{KV}`$ 显式展开成 128 个头的 Key。解耦 RoPE 将通道正交拆分为无位置的 128 维 NoPE 与带位置的 64 维单头共享 `k_pe`，让 NoPE 部分彻底免受 $`R_{j-m}`$ 干扰，从而恢复双向矩阵吸收（$`W^{UK}`$ 并入 $`Q`$，$`W^{UV}`$ 推迟到 Softmax 加权和之后）。
   2. **第二问：吸收后单头点积维度从 192 涨到 576，FLOPs 涨了约 3 倍，为什么线上 Decode 延迟反而大幅下降？**
      - **满分回答**：核心在于 **Roofline 算术强度与 HBM 访存量双杀**。第一，如果不吸收（Naive），每步 Decode 需读取 128 个头展开后的 K 和 V（BF16 下每 Token 64 KiB，或实时用 `wkv_b` 重算），HBM 带宽瞬间被打满；吸收后每步只读 1 份 576 维潜向量（BF16 仅 1,152 B，FP8 仅 656 B），访存量直降 56–100 倍。第二，128 个 Q Head 共享这唯一一份 576 维 KV（MQA-like），单次加载被复用 128 次，算术强度从 GQA-8 的 ~8 FLOPs/Byte 暴涨到 **241.8 FLOPs/Byte（BF16）乃至 424.6 FLOPs/Byte（FP8）**，刚好跨入 Hopper Tensor Core WGMMA 高效区——多出来的那点 FLOPs 全由原本空转的 Tensor Core 免费吃掉，端到端耗时由 HBM 访存主导大幅缩短。
   3. **第三问：既然如此，那 Prefill 阶段也应该全程开启 Absorb 吗？临界拐点怎么定量判定？**
-     - **满分回答**：绝对不能在纯 Prefill 盲目全开 Absorb！根据第 4.1 节精确 FLOPs 方程，Naive 路径总计算量为 $2 H S_k (131072 + 320 S_q)$，Absorb 路径为 $2 H S_q (131072 + 1088 S_k)$。在无 Prefix Cache 的纯 Prefill 中 $S_q = S_k$，且 Prefill 本身就是 Compute-Bound，Absorb 会让核心注意力算力白白暴涨 $1088 / 320 = 3.4\times$，并让吸收后的 $Q$ 激活显存膨胀 4 倍。临界不等式是 $768 S_q S_k < 131072 (S_k - S_q)$：只有当 $S_k \gg S_q$ 且 $S_q \lesssim 128\text{–}170$（如 Decode $S_q=1$、MTP $S_q=2\text{–}4$ 或超高命中率 Prefix Cache 尾块）时，Absorb 才在算力和访存上双赢；大 Chunk 纯 Prefill 必须切回 Naive + FlashAttention-3 或采用 2025–2026 的 DSA 稀疏内核。
+     - **满分回答**：绝对不能在纯 Prefill 盲目全开 Absorb！根据第 4.1 节精确 FLOPs 方程，Naive 路径总计算量为 $`2 H S_k (131072 + 320 S_q)`$，Absorb 路径为 $`2 H S_q (131072 + 1088 S_k)`$。在无 Prefix Cache 的纯 Prefill 中 $`S_q = S_k`$，且 Prefill 本身就是 Compute-Bound，Absorb 会让核心注意力算力白白暴涨 $`1088 / 320 = 3.4\times`$，并让吸收后的 $`Q`$ 激活显存膨胀 4 倍。临界不等式是 $`768 S_q S_k < 131072 (S_k - S_q)`$：只有当 $`S_k \gg S_q`$ 且 $`S_q \lesssim 128\text{–}170`$（如 Decode $`S_q=1`$、MTP $`S_q=2\text{–}4`$ 或超高命中率 Prefix Cache 尾块）时，Absorb 才在算力和访存上双赢；大 Chunk 纯 Prefill 必须切回 Naive + FlashAttention-3 或采用 2025–2026 的 DSA 稀疏内核。
 
 - **高频踩坑红线**：
   - 只答“MLA 省显存”却答不出“128-Head MQA 把算术强度从 8 提到 240+ FLOPs/Byte 激活了 Hopper WGMMA”；
-  - 误以为 Decode 时吸收能同时省掉 Prefill 的 FLOPs，没算出 $S_q = S_k$ 时 Absorb 算力反而暴涨 3.4 倍。
+  - 误以为 Decode 时吸收能同时省掉 Prefill 的 FLOPs，没算出 $`S_q = S_k`$ 时 Absorb 算力反而暴涨 3.4 倍。
 
 ---
 
@@ -1410,15 +1427,15 @@ $$
   > “FlashAttention-3 已经把 Hopper TMA 和 WGMMA 做到极致了，DeepSeek 为什么还要单独写一个 FlashMLA？它的 `get_mla_metadata` 具体解决了什么痛点？2025–2026 年的 FP8 和 Sparse 演进又改了什么？”
 
 - **深层考察点**：
-  考察对 GPU 底层调度（Wave Quantization、Persistent Kernel、Split-KV 归约）、MLA 特殊维度（$D_{qk}=576 \neq D_v=512$、$H_q=128, H_{kv}=1$）以及长上下文稀疏架构演进的实战理解。
+  考察对 GPU 底层调度（Wave Quantization、Persistent Kernel、Split-KV 归约）、MLA 特殊维度（$`D_{qk}=576 \neq D_v=512`$、$`H_q=128, H_{kv}=1`$）以及长上下文稀疏架构演进的实战理解。
 
 - **逐层递进 3 连追问与 Staff 级满分回答**：
   1. **第一问：通用 FlashAttention-3 / FlashDecoding 直接跑 MLA Absorb 会遇到什么架构不匹配？**
-     - **满分回答**：三处硬伤：第一，维度非对称且超大——普通注意力 $D_{qk}=D_v=128$，而吸收态 MLA 是 $D_{qk}=576$（且 512 维 NoPE 复用为 Value）与 $D_v=512$，且单步 Decode 的 $Q$ 在 $K/V$ 共享下形成 `128×576` 的胖矩阵，通用 FA 内核的共享内存（SMEM）Tile 划分与寄存器分配直接爆寄存器（Register Spilling）或被迫 padding 浪费大量算力；第二，Paged KV 块粒度与布局定制——FlashMLA 锁死 `block_size=64` 与 656B/tok 混合 FP8/BF16 内存布局，让 TMA 描述符一次搬运就能完美对齐；第三，极度倾斜变长 Batch 下传统固定 `num_splits` 无法均衡所有 SM。
+     - **满分回答**：三处硬伤：第一，维度非对称且超大——普通注意力 $`D_{qk}=D_v=128`$，而吸收态 MLA 是 $`D_{qk}=576`$（且 512 维 NoPE 复用为 Value）与 $`D_v=512`$，且单步 Decode 的 $`Q`$ 在 $`K/V`$ 共享下形成 `128×576` 的胖矩阵，通用 FA 内核的共享内存（SMEM）Tile 划分与寄存器分配直接爆寄存器（Register Spilling）或被迫 padding 浪费大量算力；第二，Paged KV 块粒度与布局定制——FlashMLA 锁死 `block_size=64` 与 656B/tok 混合 FP8/BF16 内存布局，让 TMA 描述符一次搬运就能完美对齐；第三，极度倾斜变长 Batch 下传统固定 `num_splits` 无法均衡所有 SM。
   2. **第二问：`get_mla_metadata`（`flash_fwd_mla_metadata.cu`）如何消除长短混排 Batch 的尾延迟，且为什么它比动态原子抢任务更好？**
-     - **满分回答**：线上 Batch 常混合 1K 短请求与 128K 超长请求。`get_mla_metadata` 在 GPU 上用 ~5 μs 跑一个单 CTA 预扫描核：把所有请求的 `cache_seqlens` 折算成 `block_size=64` 块数并加上 `fixed_overhead_num_blocks` 惩罚因子（防止过度切分引入 Combine 额外读/写），除以当前可用 SM 数得到均匀工作目标 $W_{\text{target}}$，然后用确定性贪心装箱把每个 SM 负责的连续请求块区间静态写入 `tile_scheduler_metadata`。相比内核内用全局原子变量抢任务，离线规划元数据有以下优势：一是**100% 确定性且零原子锁竞争**；二是同一层的不同注意力头或同 Batch 下跨多层（61 层共享相同的 `cache_seqlens` 和 `block_table` 结构）**只需调用一次 `get_mla_metadata` 即可整模型 61 层复用**，摊销开销几乎为零！
+     - **满分回答**：线上 Batch 常混合 1K 短请求与 128K 超长请求。`get_mla_metadata` 在 GPU 上用 ~5 μs 跑一个单 CTA 预扫描核：把所有请求的 `cache_seqlens` 折算成 `block_size=64` 块数并加上 `fixed_overhead_num_blocks` 惩罚因子（防止过度切分引入 Combine 额外读/写），除以当前可用 SM 数得到均匀工作目标 $`W_{\text{target}}`$，然后用确定性贪心装箱把每个 SM 负责的连续请求块区间静态写入 `tile_scheduler_metadata`。相比内核内用全局原子变量抢任务，离线规划元数据有以下优势：一是**100% 确定性且零原子锁竞争**；二是同一层的不同注意力头或同 Batch 下跨多层（61 层共享相同的 `cache_seqlens` 和 `block_table` 结构）**只需调用一次 `get_mla_metadata` 即可整模型 61 层复用**，摊销开销几乎为零！
   3. **第三问：656 Bytes/token FP8 KV 布局与 DSA（`flash_mla_sparse_fwd`）及 Blackwell SM100 各自解决了什么下一代瓶颈？**
-     - **满分回答**：第一，656B 布局精准切割为 `512B FP8 E4M3 NoPE + 16B (4×FP32 per-128 scale) + 128B (64×BF16 RoPE)`，既压榨掉 43% HBM 带宽并满足 16B TMA 对齐，又保住 RoPE 长距离相位精度零退化；第二，面对 128K–1M 超长上下文，即使 656B/tok 仍面临线性增长的带宽扫描墙，`flash_mla_sparse_fwd` 支持按 Token 级稀疏索引 `indices` 跳读 Top-K（如 Top-2048）关键历史 Token，把计算与访存复杂度直接封顶在常数 $O(K)$；第三，在 Blackwell `csrc/sm100/` 中，利用片上专用 Tensor Memory（TMEM）与第五代张量指令解放 512 维超大 $D_v$ 累加对通用寄存器文件的挤压，并原生承接更紧凑的 FP8/NVFP4 布局。
+     - **满分回答**：第一，656B 布局精准切割为 `512B FP8 E4M3 NoPE + 16B (4×FP32 per-128 scale) + 128B (64×BF16 RoPE)`，既压榨掉 43% HBM 带宽并满足 16B TMA 对齐，又保住 RoPE 长距离相位精度零退化；第二，面对 128K–1M 超长上下文，即使 656B/tok 仍面临线性增长的带宽扫描墙，`flash_mla_sparse_fwd` 支持按 Token 级稀疏索引 `indices` 跳读 Top-K（如 Top-2048）关键历史 Token，把计算与访存复杂度直接封顶在常数 $`O(K)`$；第三，在 Blackwell `csrc/sm100/` 中，利用片上专用 Tensor Memory（TMEM）与第五代张量指令解放 512 维超大 $`D_v`$ 累加对通用寄存器文件的挤压，并原生承接更紧凑的 FP8/NVFP4 布局。
 
 - **高频踩坑红线**：
   - 以为每层（61 层）都要重新调用一次 `get_mla_metadata`（实际上同一 Decoding Step 内 61 层的 `cache_seqlens` 相同，只需算一次复用全模型！）；
@@ -1460,7 +1477,7 @@ $$
   1. **第一问：为什么常规 Per-Tensor 甚至 Per-Token FP8 量化在 671B DeepSeek-V3 上会掉精度，而 `1×128` + `128×128` 能做到几乎无损？**
      - **满分回答**：FP8 E4M3 仅有 4-bit 指数与 3-bit 尾数，动态范围窄且分辨率粗糙。大语言模型隐藏状态在特定通道存在极强离群值（Magnitude 高出普通通道数十倍）。若用 Per-Tensor 或全通道 Per-Token（跨越 7168 维共用 1 个 Scale），一个离群值就会把整个 7168 维的缩放因子拉爆，其余 7000 多个正常值全被下溢归零。按每 **128 维切块**（`1×128` 激活、`128×128` 权重）把离群值隔离在局部 128 元素小窗内，不仅让其余 55 个块保留满精度动态范围，而且 `128` 恰好完美对齐 Hopper WGMMA K 维迭代步长（`4 × 32`）与 DeepEP 在线量化 Warp 归约粒度！
   2. **第二问：Hopper FP8 WGMMA 硬件累加器到底有什么精度陷阱？DeepGEMM 的两级累加（Two-Level Accumulation）如何解决？**
-     - **满分回答**：NVIDIA Hopper 的 FP8 `wgmma.mma_async` 指令虽标称 FP32 累加输出，但其硬件累加路径内部为了节省晶体管，对尾数进行了激进截断（实际仅保留约 14-bit 有效位宽/低位舍弃）。当矩阵内积维度 $K$ 很大（如 7168）时，连续在 WGMMA 内部做 224 次 `K=32` 累加会产生显著的舍入漂移与截断失真，而且 WGMMA 硬件本身根本不支持每隔 128 维动态乘入不同的 Block Scale！DeepGEMM 的解法非常优雅：外层以 `BLOCK_K = 128` 为步长循环，每轮只在 WGMMA 内跑 4 次 `K=32` 的干净局部乘加，随后立刻切到 **CUDA Core（FFMA 完整 23-bit 尾数 IEEE 754 FP32）** 乘上当前块的 `scale_a * scale_b` 并累加进真正的高精度 `final_accum` 寄存器，并通过指令级流水线把 CUDA Core 晋升延迟隐藏在下一块 WGMMA 计算之后。
+     - **满分回答**：NVIDIA Hopper 的 FP8 `wgmma.mma_async` 指令虽标称 FP32 累加输出，但其硬件累加路径内部为了节省晶体管，对尾数进行了激进截断（实际仅保留约 14-bit 有效位宽/低位舍弃）。当矩阵内积维度 $`K`$ 很大（如 7168）时，连续在 WGMMA 内部做 224 次 `K=32` 累加会产生显著的舍入漂移与截断失真，而且 WGMMA 硬件本身根本不支持每隔 128 维动态乘入不同的 Block Scale！DeepGEMM 的解法非常优雅：外层以 `BLOCK_K = 128` 为步长循环，每轮只在 WGMMA 内跑 4 次 `K=32` 的干净局部乘加，随后立刻切到 **CUDA Core（FFMA 完整 23-bit 尾数 IEEE 754 FP32）** 乘上当前块的 `scale_a * scale_b` 并累加进真正的高精度 `final_accum` 寄存器，并通过指令级流水线把 CUDA Core 晋升延迟隐藏在下一块 WGMMA 计算之后。
   3. **第三问：DeepGEMM 的 `m_grouped_fp8_gemm_nt_contiguous` 与 `m_grouped_fp8_gemm_nt_masked` 分别服务谁，为何后者是 CUDA Graph 的命门？**
      - **满分回答**：`contiguous` 版本面向 **Prefill / 训练（DeepEP Normal 模式）**，此时各专家接收 Token 较多且已知精确分布，按 `m_indices` 将所有本地专家的有效行紧致拼接（对齐到 128 行边界）以消除全部空计算；`masked` 版本面向 **Decode（DeepEP Low-Latency 模式）**，由于 Decode 必须录制 CUDA Graph 来消灭微秒级 CPU Launch 开销，输入张量形状必须固定为静态三维缓冲 `[num_local_experts, max_m, K]`，每步各专家实际收到的 Token 数存在 GPU 显存张量 `masked_m`（即 DeepEP 输出的 `packed_recv_count`）中。`m_grouped_fp8_gemm_nt_masked` 的持久化 Block 调度器直接在 GPU 内核里读 `masked_m[e]`，一旦当前 M-Tile 起始行超过 `masked_m[e]` 就瞬间跳过不发射 TMA 与 WGMMA——既省算力，又实现全程零 `cudaStreamSynchronize` 的 100% CUDA Graph 静态捕获！
 
@@ -1489,7 +1506,7 @@ $$
        - **32K–64K 阶段**：单步 Decode 中 FlashMLA 扫描 KV Cache 的 HBM 带宽时间线性暴涨，迅速反超 MoE 成为第一大瓶颈，且单个 64K 长请求会拖垮同 Batch 其他短请求的 TPOT。此时必须第一时间启用 **FlashMLA 656B FP8 KV Cache**（立省 43% 带宽与容量）并依赖 `get_mla_metadata` 的 Split-KV 跨 SM 负载均衡消除长尾；
        - **128K+ 阶段**：即便 FP8 656B 也会撞上纯物理 HBM 扫描极限（单请求单层 84 MB，61 层 5.1 GB/步）。此时架构上必须引入 **DSA（DeepSeek Sparse Attention，`flash_mla_sparse_fwd`）** 配合轻量级 Indexer 将注意力访存封顶在 Top-K Token，并在调度层把超长上下文请求隔离到专用长上下文 Decode 池，防止 KV 显存碎片挤兑短请求并发。
   3. **第三问：双微批次 Ping-Pong Overlap 在流量低谷（例如单卡并发骤降到 < 8 条请求）时会不会反而劣化延迟？如何自适应切换？**
-     - **满分回答**：会！当单卡总 Batch 只有 4–8 条请求时，硬拆成 2 个微批次（每批 2–4 条）会导致 MoE Grouped GEMM 的每个专家有效 $M$ 极小、FlashMLA 与通信 Kernel 启动开销翻倍，TPOT 反而上升 15%–25%。生产运行时应在 GPU Model Runner 侧维护两套预录制好的 CUDA Graph：**单微批次图（Batch < 阈值如 16–32 时直接单流执行，省去一次 Dispatch/Combine RTT 与额外 Launch）** 与 **双微批次 Ping-Pong 图（Batch ≥ 阈值时自动切入 Dual-Batch Overlap 隐藏通信）**，并在高并发与低延迟之间按实时队列深度无缝零抖动切换。
+     - **满分回答**：会！当单卡总 Batch 只有 4–8 条请求时，硬拆成 2 个微批次（每批 2–4 条）会导致 MoE Grouped GEMM 的每个专家有效 $`M`$ 极小、FlashMLA 与通信 Kernel 启动开销翻倍，TPOT 反而上升 15%–25%。生产运行时应在 GPU Model Runner 侧维护两套预录制好的 CUDA Graph：**单微批次图（Batch < 阈值如 16–32 时直接单流执行，省去一次 Dispatch/Combine RTT 与额外 Launch）** 与 **双微批次 Ping-Pong 图（Batch ≥ 阈值时自动切入 Dual-Batch Overlap 隐藏通信）**，并在高并发与低延迟之间按实时队列深度无缝零抖动切换。
 
 - **高频踩坑红线**：
   - 给 671B 强行开大 TP（如 TP8 切 Attention）而不懂为什么 DeepSeek 宁愿 Attention 走 DP + MoE 走大 EP（因为 TP8 会把 128 个 Q Head 切成每卡 16 个 Head，导致 MLA Absorb 的算术强度直接暴跌 8 倍、退化回 Memory-Bound，同时每卡 KV Cache 还要重复存 8 份！）；

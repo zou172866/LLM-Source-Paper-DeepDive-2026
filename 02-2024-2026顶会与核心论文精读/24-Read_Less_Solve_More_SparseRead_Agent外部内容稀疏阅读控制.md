@@ -5,7 +5,7 @@
 > - **发表年份 / Venue**：arXiv 2026.08（2026.11 v3，聚焦 Web / Coding / Scientific 长程 AI Agent 基础设施）
 > - **核心作者与机构**：Zedong Liu, Jiaan Wu, Xinyang Ma, Le Xu, Kai Wang, Yuanchao Hu, Dingwen Tao, Guangming Tan（中国科学院计算技术研究所 ICT, CAS 及合作团队）
 > - **适用岗位**：Track C Agent / 上下文工程（AI Agent 基础设施 Staff Engineer、Coding/Research Agent Harness 架构师、推理成本与上下文调度算法科学家）
-> - **30 秒核心贡献电梯回答**：长程 AI Agent 每次工具/文件调用往往将整页网页、整份报告或整张数据表直接灌入上下文，而实证表明外部观测占据整条轨迹 **60%–80%**（在长文档与多文件审计场景下常攀升至 **70%–85%**）输入 Token，真实支撑决策的证据中位数却不足 **3%–6%**，造成成本爆炸、注意力稀释与跨步回放放大（配对运行最高多耗 **17.3×** Token 且分数不升反降）。**SparseRead** 不修改任何模型权重，也不依赖额外生成式压缩模型，而是在 Agent 与外部资源之间抽象出一层模型透明、跨框架可复用的**阅读控制平面（Reading Control Layer）**：由 **Read Intent Protocol**（访问意图优先于会话意图 + SHA-256 版本失效 + 显式槽位覆盖度）、**Adaptive Reader Backends**（控制面与证据面解耦 + 95% Wilson 下界可靠性门禁下的最小字符成本选型）和 **Budgeted Read Gate**（受在线滑雪租赁启发的交付前双检预算门控，严格保证单轮阅读 Episode 累计无权重暴露不超过忠实全量视图的 $2L$ 并支持原样全量回退）三大支柱协同。在涵盖 **Claude Opus 5、Qwen3.6-Plus、DeepSeek-V4-Flash/Pro、GLM-5.1、Kimi-K2.5** 六大前沿模型与五大真实场景（125 项任务、30 组评测单元）中，SparseRead 将总 Token 最高削减 **92.9%**（中位数 **61.4%**）、端到端墙钟时间最高缩短 **89.0%**（中位数 **53.7%**），在 **29/30（96.7%，论文摘要记 97%）** 设置下保持甚至反超任务质量，并在 NanoBot、OpenCode、OpenClaw 等框架上通过薄适配器零重训落地。
+> - **30 秒核心贡献电梯回答**：长程 AI Agent 每次工具/文件调用往往将整页网页、整份报告或整张数据表直接灌入上下文，而实证表明外部观测占据整条轨迹 **60%–80%**（在长文档与多文件审计场景下常攀升至 **70%–85%**）输入 Token，真实支撑决策的证据中位数却不足 **3%–6%**，造成成本爆炸、注意力稀释与跨步回放放大（配对运行最高多耗 **17.3×** Token 且分数不升反降）。**SparseRead** 不修改任何模型权重，也不依赖额外生成式压缩模型，而是在 Agent 与外部资源之间抽象出一层模型透明、跨框架可复用的**阅读控制平面（Reading Control Layer）**：由 **Read Intent Protocol**（访问意图优先于会话意图 + SHA-256 版本失效 + 显式槽位覆盖度）、**Adaptive Reader Backends**（控制面与证据面解耦 + 95% Wilson 下界可靠性门禁下的最小字符成本选型）和 **Budgeted Read Gate**（受在线滑雪租赁启发的交付前双检预算门控，严格保证单轮阅读 Episode 累计无权重暴露不超过忠实全量视图的 $`2L`$ 并支持原样全量回退）三大支柱协同。在涵盖 **Claude Opus 5、Qwen3.6-Plus、DeepSeek-V4-Flash/Pro、GLM-5.1、Kimi-K2.5** 六大前沿模型与五大真实场景（125 项任务、30 组评测单元）中，SparseRead 将总 Token 最高削减 **92.9%**（中位数 **61.4%**）、端到端墙钟时间最高缩短 **89.0%**（中位数 **53.7%**），在 **29/30（96.7%，论文摘要记 97%）** 设置下保持甚至反超任务质量，并在 NanoBot、OpenCode、OpenClaw 等框架上通过薄适配器零重训落地。
 
 ---
 
@@ -17,7 +17,7 @@
 
 1. **输入 Token 被外部观测垄断**：论文援引前期 Coding Agent 剖析工作（SWE-Pruner，Wang et al., 2026a）指出，外部工具与文件观测在典型 Agent 轨迹中稳定占据 **60%–80%** 的总处理 Token；而在多文件代码审计、长文档问答与大型日志排障等重读取工作负载中，外部读取占比更常突破 **70%–85%**。
 2. **有效支撑证据极度稀疏（Evidence Sparsity）**：论文第 2.1 节对真实长文基准的细粒度人工标注统计揭示了一个刺眼的剪刀差——在 **LooGLE** 长文档问答中，标注支撑证据仅占源文档 Token 的中位数 **3.17%**（单问）与 **2.89%**（同文档五问联合口径）；在 **Qasper** 可回答问题中，这一比例也仅约 **5.8%**。也就是说，原生 Agent 以“对象粒度（Object Granularity）”整文件吞入外部内容时，**94%–97%** 灌入上下文窗口的文本对于当前决策而言纯粹是背景噪声。
-3. **跨步回放放大与注意力稀释的双重绞杀**：更致命的是，一步过度阅读的代价绝不局限于当步。一旦在第 $i$ 步将一个未加节制的巨型文件或 JSON 响应灌入对话历史，该观测会被后续全部 $R_i$ 次模型调用反复携带，逻辑回放暴露呈 $C_{\mathrm{exposure}} = \sum_i |e_i| R_i$ 滚雪球式膨胀。即便推理服务开启 KV Prefix Caching 降低了后续轮次的计费单价与物理 Prefill 算力，这些冗余 Token 依然占据宝贵的 GPU HBM KV Cache 槽位，并在每一层自注意力（Self-Attention）计算中通过 Softmax 分母稀释真正关键证据的注意力权重，诱发误调工具、多源信息混淆（Source Confusion）与无法正常停止（Failure to Stop）。论文配对高稀疏实测显示：**原生全量读取 Agent 可多消耗高达 17.3× 的 Token，最终任务得分却不仅没有提升，反而在多文件审计与 Web 深度检索上显著落后**。
+3. **跨步回放放大与注意力稀释的双重绞杀**：更致命的是，一步过度阅读的代价绝不局限于当步。一旦在第 $`i`$ 步将一个未加节制的巨型文件或 JSON 响应灌入对话历史，该观测会被后续全部 $`R_i`$ 次模型调用反复携带，逻辑回放暴露呈 $`C_{\mathrm{exposure}} = \sum_i |e_i| R_i`$ 滚雪球式膨胀。即便推理服务开启 KV Prefix Caching 降低了后续轮次的计费单价与物理 Prefill 算力，这些冗余 Token 依然占据宝贵的 GPU HBM KV Cache 槽位，并在每一层自注意力（Self-Attention）计算中通过 Softmax 分母稀释真正关键证据的注意力权重，诱发误调工具、多源信息混淆（Source Confusion）与无法正常停止（Failure to Stop）。论文配对高稀疏实测显示：**原生全量读取 Agent 可多消耗高达 17.3× 的 Token，最终任务得分却不仅没有提升，反而在多文件审计与 Web 深度检索上显著落后**。
 
 ### 1.2 破局基石：三大正交物理量的严格解耦
 
@@ -40,7 +40,7 @@
 3. **静态与迭代式检索（RAG Static / Agentic RAG / Self-RAG）**：能够按查询动态召回片段，但在真实多制品异构工作区中存在两大硬伤（论文第 3 节核心命题）：
    - **挑战一（动态演化意图与覆盖失明）**：Agent 的信息需求随子目标拆解、多轮排错与交叉验证不断演化，单一检索管道既无法统一建模文本、PDF、表格、JSON、多文件目录的差异化最优定位方式（长文本适合稠密+词法混合检索，表格适合列投影/精确计算，JSON/日志适合键路径查询），又缺乏显式的“已检区域与未解槽位台账”，导致反复重开同一文件。论文 Figure 4(a) 实测表明，仅通过**协议修复与显式覆盖记录**即可跨四大场景削减 **2.1–6.3×** 总模型 Token。
    - **挑战二（稀疏/全量体制边界先验未知）**：并非所有任务都适合稀疏阅读！小文件直接读入成本低于多轮协商协议税；而需要全局语义或全表规则编程的任务若**强行施加稀疏阅读**，反复局部拉取叠加协议开销会产生灾难性反噬——论文 Figure 4(c) 与 Appendix C 实测揭示，在全局统计（DiD 回归 T58）、SPARQL 生成（T67）与折扣规则计算（T59）上，无门控的强制稀疏阅读分别令 Token 暴涨 **+49.0%**、**+309.0%** 与 **+210.5%**！
-4. **SWE-agent 固定 100 行有界视窗（NeurIPS 2024）**：SWE-agent 的 ACI 开创了有界文件查看的先河，但其 100 行窗口本质上是**无语义索引的均匀一维滑窗**（`open` / `goto` / `scroll_down` / `scroll_up`）。面对 1,500 行长文件或多文件审计包中高度分散的 3–5 处关键证据，Agent 往往需要盲目滚动多次才能拼齐上下文，且一旦配合 $k=5$ 历史观测折叠，早期窗口证据迅速被折叠丢失；同时它缺乏跨文档异构后端（PDF/XLSX/目录清单）与严格的 $2L$ 预算回退保证。
+4. **SWE-agent 固定 100 行有界视窗（NeurIPS 2024）**：SWE-agent 的 ACI 开创了有界文件查看的先河，但其 100 行窗口本质上是**无语义索引的均匀一维滑窗**（`open` / `goto` / `scroll_down` / `scroll_up`）。面对 1,500 行长文件或多文件审计包中高度分散的 3–5 处关键证据，Agent 往往需要盲目滚动多次才能拼齐上下文，且一旦配合 $`k=5`$ 历史观测折叠，早期窗口证据迅速被折叠丢失；同时它缺乏跨文档异构后端（PDF/XLSX/目录清单）与严格的 $`2L`$ 预算回退保证。
 
 ### 1.4 过度阅读崩塌链路与 SparseRead 双平面解耦架构图
 
@@ -85,73 +85,101 @@ flowchart TD
 
 | 符号 | 含义 | 量纲 / 取值域 | 论文出处 |
 | :--- | :--- | :--- | :--- |
-| $o$ | 当前访问的外部制品（单文件、PDF、表格或目录集合） | 离散字节流 / 制品对象 | §3, Alg.1 |
-| $f(o)$ | 当前请求可用的最便宜**忠实全量视图**（原始原生文本或无损紧凑表示） | 字符串对象，单 Episode 内固定 | §4.3 |
-| $L = \|f(o)\|$ | 忠实全量视图的暴露长度（实现中以字符数计量）；原生完整读长度记为 $N$，恒有 $L \le N$ | 字符数 $\text{chars} \in \mathbb{N}_+$（换算约 4 chars/tok） | §4.3, App.A |
-| $h_a, h_s, h_t$ | 第 $t$ 步的**访问意图**（Access Intent）、**会话意图**（Session Intent）与合并解析后的当前意图 | 结构化对象 `HintSpec`（目标、槽位集 $\mathcal{U}$、期望类型） | §3, §4.1 |
-| $\mathcal{A}$ | Agent 与控制层交互的五稳定动作集合 $\{\mathrm{scout}, \mathrm{focus}, \mathrm{collect}, \mathrm{refine}, \mathrm{verify}\}$ | 有限离散集合，$|\mathcal{A}|=5$ | §4.1 |
-| $e_i, R_i$ | 第 $i$ 步新暴露入模型上下文的观测载荷，以及后续**仍保留该观测**的模型调用次数 | $|e_i| \in \mathbb{N}_+$（tokens 或 chars），$R_i \in \mathbb{N}_+$ | §2.2 |
-| $C_{\mathrm{exposure}}$ | 跨步逻辑回放加权暴露量 $\sum_i |e_i| R_i$ | $\text{tokens}\cdot\text{calls}$ 或 $\text{chars}\cdot\text{calls}$ | §2.2 |
-| $E$ | 单 Episode 内**累计无权重稀疏证据暴露量**（不含独立有界 Preview 与协议元数据） | 字符数 $\text{chars}$，满足不变式 $0 \le E \le L$ | §4.3, Alg.1 |
-| $g$ | 请求分组特征三元组 $(\text{制品类型} \times \text{全量大小分桶} \times \text{意图类型})$ | 离散分组空间（$4 \times 3 \times 4 = 48$ 组） | §4.2, App.E |
-| $\mathcal{R}_{o,h}$ | 与制品 $o$ 及意图 $h$ 兼容的合法 Reader 配置集合（Reader × 定位方法 × 暴露形式） | 有限配置集合 | §4.2 |
-| $\widehat{p}_{\mathrm{valid}}(r \mid g)$ | 配置 $r$ 在组 $g$ 上基于独立校准集的 **95% Wilson 置信区间下界**可靠性估计 | 标量概率下界 $\in [0, 1]$，门限 $\tau = 0.6$ | §4.2, App.E |
-| $\widehat{C}(r \mid g)$ | 配置 $r$ 在组 $g$ 上的预期总阅读成本（暴露字符 + 固定调用开销 + 预期后续跟进字符） | 等效字符数 $\text{chars} \in \mathbb{R}_+$ | §4.2, App.E |
-| $\alpha \in (0, 1]$ | KV Prefix Caching 命中时的输入 Token 计费/延迟折扣因子（如主流 API $\alpha = 0.1$ 即 90% 折扣） | 无量纲比例常数 | 工程扩展推导 |
+| $`o`$ | 当前访问的外部制品（单文件、PDF、表格或目录集合） | 离散字节流 / 制品对象 | §3, Alg.1 |
+| $`f(o)`$ | 当前请求可用的最便宜**忠实全量视图**（原始原生文本或无损紧凑表示） | 字符串对象，单 Episode 内固定 | §4.3 |
+| $`L = \Vert f(o)\Vert `$ | 忠实全量视图的暴露长度（实现中以字符数计量）；原生完整读长度记为 $`N`$，恒有 $`L \le N`$ | 字符数 $`\text{chars} \in \mathbb{N}_+`$（换算约 4 chars/tok） | §4.3, App.A |
+| $`h_a, h_s, h_t`$ | 第 $`t`$ 步的**访问意图**（Access Intent）、**会话意图**（Session Intent）与合并解析后的当前意图 | 结构化对象 `HintSpec`（目标、槽位集 $`\mathcal{U}`$、期望类型） | §3, §4.1 |
+| $`\mathcal{A}`$ | Agent 与控制层交互的五稳定动作集合 $`\{\mathrm{scout}, \mathrm{focus}, \mathrm{collect}, \mathrm{refine}, \mathrm{verify}\}`$ | 有限离散集合，$`\vert \mathcal{A}\vert =5`$ | §4.1 |
+| $`e_i, R_i`$ | 第 $`i`$ 步新暴露入模型上下文的观测载荷，以及后续**仍保留该观测**的模型调用次数 | $`\vert e_i\vert  \in \mathbb{N}_+`$（tokens 或 chars），$`R_i \in \mathbb{N}_+`$ | §2.2 |
+| $`C_{\mathrm{exposure}}`$ | 跨步逻辑回放加权暴露量 $`\sum_i \vert e_i\vert  R_i`$ | $`\text{tokens}\cdot\text{calls}`$ 或 $`\text{chars}\cdot\text{calls}`$ | §2.2 |
+| $`E`$ | 单 Episode 内**累计无权重稀疏证据暴露量**（不含独立有界 Preview 与协议元数据） | 字符数 $`\text{chars}`$，满足不变式 $`0 \le E \le L`$ | §4.3, Alg.1 |
+| $`g`$ | 请求分组特征三元组 $`(\text{制品类型} \times \text{全量大小分桶} \times \text{意图类型})`$ | 离散分组空间（$`4 \times 3 \times 4 = 48`$ 组） | §4.2, App.E |
+| $`\mathcal{R}_{o,h}`$ | 与制品 $`o`$ 及意图 $`h`$ 兼容的合法 Reader 配置集合（Reader × 定位方法 × 暴露形式） | 有限配置集合 | §4.2 |
+| $`\widehat{p}_{\mathrm{valid}}(r \mid g)`$ | 配置 $`r`$ 在组 $`g`$ 上基于独立校准集的 **95% Wilson 置信区间下界**可靠性估计 | 标量概率下界 $`\in [0, 1]`$，门限 $`\tau = 0.6`$ | §4.2, App.E |
+| $`\widehat{C}(r \mid g)`$ | 配置 $`r`$ 在组 $`g`$ 上的预期总阅读成本（暴露字符 + 固定调用开销 + 预期后续跟进字符） | 等效字符数 $`\text{chars} \in \mathbb{R}_+`$ | §4.2, App.E |
+| $`\alpha \in (0, 1]`$ | KV Prefix Caching 命中时的输入 Token 计费/延迟折扣因子（如主流 API $`\alpha = 0.1`$ 即 90% 折扣） | 无量纲比例常数 | 工程扩展推导 |
 
 ---
 
-### 2.2 跨步逻辑回放暴露 $C_{\mathrm{exposure}}$ 与 KV Prefix Caching 退休临界不等式手推
+### 2.2 跨步逻辑回放暴露 $`C_{\mathrm{exposure}}`$ 与 KV Prefix Caching 退休临界不等式手推
 
 #### 1. 无前缀缓存与有前缀缓存下的成本分解
 
-设一个 Agent 轨迹共经历 $T$ 次 LLM 推理调用（索引 $t = 1, \dots, T$）。在第 $i$ 步新注入上下文的外部内容为 $e_i$，若此后不再删改前缀，则 $e_i$ 将在第 $i, i+1, \dots, T$ 步共被模型阅读 $R_i = T - i + 1$ 次。由此得到论文第 2.2 节核心度量：
+设一个 Agent 轨迹共经历 $`T`$ 次 LLM 推理调用（索引 $`t = 1, \dots, T`$）。在第 $`i`$ 步新注入上下文的外部内容为 $`e_i`$，若此后不再删改前缀，则 $`e_i`$ 将在第 $`i, i+1, \dots, T`$ 步共被模型阅读 $`R_i = T - i + 1`$ 次。由此得到论文第 2.2 节核心度量：
 
-$$C_{\mathrm{exposure}} = \sum_{i=1}^{T} |e_i| \cdot R_i = \sum_{i=1}^{T} |e_i| (T - i + 1)$$
+```math
+C_{\mathrm{exposure}} = \sum_{i=1}^{T} |e_i| \cdot R_i = \sum_{i=1}^{T} |e_i| (T - i + 1)
+```
 
-这一公式揭示了**“早读大对象”的杠杆惩罚**：同样是 15,000 Token 的文件，如果在第 1 步（$R_1 = 10$）整文件灌入，逻辑回放暴露高达 $150{,}000$ Token；而若将读取推迟或切分为按需稀疏证据，不仅 $|e_i|$ 压缩一个数量级，且后续轮次携载量同步暴跌。
 
-进一步拆解到现代推理引擎（开启 Automatic Prefix Caching / Prompt Caching，缓存命中单价折扣因子为 $\alpha \in (0, 1]$，物理首轮需全量 Prefill、后续命中仅执行 Decode 注意力读取 KV 块）：
-- **首步物理写入成本（Uncached Prefill）**：$|e_i|$ 个 Token 在第 $i$ 步付出全额 Prefill 算力与权重单价 $1.0$；
-- **后续 $R_i - 1$ 步缓存复用成本（Cached Replay）**：按折扣系数 $\alpha$ 计费（同时在物理 GPU 上，每生成一个 Decode Token 仍需对这 $|e_i|$ 个 KV 槽位执行 HBM 带宽读取与 Attention Softmax 归约，**不会因为开启前缀缓存而消除显存占用与注意力稀释**）。
+这一公式揭示了**“早读大对象”的杠杆惩罚**：同样是 15,000 Token 的文件，如果在第 1 步（$`R_1 = 10`$）整文件灌入，逻辑回放暴露高达 $`150{,}000`$ Token；而若将读取推迟或切分为按需稀疏证据，不仅 $`|e_i|`$ 压缩一个数量级，且后续轮次携载量同步暴跌。
+
+进一步拆解到现代推理引擎（开启 Automatic Prefix Caching / Prompt Caching，缓存命中单价折扣因子为 $`\alpha \in (0, 1]`$，物理首轮需全量 Prefill、后续命中仅执行 Decode 注意力读取 KV 块）：
+- **首步物理写入成本（Uncached Prefill）**：$`|e_i|`$ 个 Token 在第 $`i`$ 步付出全额 Prefill 算力与权重单价 $`1.0`$；
+- **后续 $`R_i - 1`$ 步缓存复用成本（Cached Replay）**：按折扣系数 $`\alpha`$ 计费（同时在物理 GPU 上，每生成一个 Decode Token 仍需对这 $`|e_i|`$ 个 KV 槽位执行 HBM 带宽读取与 Attention Softmax 归约，**不会因为开启前缀缓存而消除显存占用与注意力稀释**）。
 
 因此，单条轨迹在前缀缓存下的等效计费 Token 为：
 
-$$C_{\mathrm{billed}}^{(\alpha)} = \sum_{i=1}^{T} |e_i| \Big(1 + \alpha (R_i - 1)\Big)$$
+```math
+C_{\mathrm{billed}}^{(\alpha)} = \sum_{i=1}^{T} |e_i| \Big(1 + \alpha (R_i - 1)\Big)
+```
 
-特别地，对于一个参数量为 $P$、层数为 $N_L$、KV 头数为 $n_{kv}$、单头维度为 $d_h$、精度字节为 $b_{\mathrm{kv}}$ 的 Transformer，这批观测造成的**持续性 HBM KV Cache 显存占用**为：
 
-$$M_{\mathrm{KV}}(E_{\mathrm{active}}) = 2 \cdot N_L \cdot n_{kv} \cdot d_h \cdot b_{\mathrm{kv}} \cdot E_{\mathrm{active}}$$
+特别地，对于一个参数量为 $`P`$、层数为 $`N_L`$、KV 头数为 $`n_{kv}`$、单头维度为 $`d_h`$、精度字节为 $`b_{\mathrm{kv}}`$ 的 Transformer，这批观测造成的**持续性 HBM KV Cache 显存占用**为：
+
+```math
+M_{\mathrm{KV}}(E_{\mathrm{active}}) = 2 \cdot N_L \cdot n_{kv} \cdot d_h \cdot b_{\mathrm{kv}} \cdot E_{\mathrm{active}}
+```
+
 
 #### 2. 回退时“退休旧稀疏观测”的 Prefix Cache 盈亏平衡定理手推
 
-论文第 4 节与 Appendix A 坦诚指出一个极易被忽视的底层系统权衡：当 Budgeted Read Gate 触发 `FullViewFallback(f, H)` 时，**退休（Retire）先前已注入的稀疏观测 $E_{\mathrm{retire}}$** 可以避免它们在剩余 $R_{\mathrm{rem}}$ 轮中被继续回放；但由于修改了历史消息前缀，**从被编辑位置之后的公共推理前缀 $P_{\mathrm{suffix}}$（包括模型已经生成的中间 Thought、Action 及其他未退休观测）将瞬间失效，必须在回退后的下一步以全价 $1.0$ 重新 Prefill**！
+论文第 4 节与 Appendix A 坦诚指出一个极易被忽视的底层系统权衡：当 Budgeted Read Gate 触发 `FullViewFallback(f, H)` 时，**退休（Retire）先前已注入的稀疏观测 $`E_{\mathrm{retire}}`$** 可以避免它们在剩余 $`R_{\mathrm{rem}}`$ 轮中被继续回放；但由于修改了历史消息前缀，**从被编辑位置之后的公共推理前缀 $`P_{\mathrm{suffix}}`$（包括模型已经生成的中间 Thought、Action 及其他未退休观测）将瞬间失效，必须在回退后的下一步以全价 $`1.0`$ 重新 Prefill**！
 
 下面逐行推导“执行退休（Retire）”严格优于“保留旧稀疏观测不改前缀（Keep）”的**精确临界条件**：
 
-设回退发生在第 $k$ 步之后，回退完成后还剩 $R_{\mathrm{rem}} \ge 1$ 次模型调用（含交付全量视图 $f(o)$ 的当步调用）。无论是否退休，忠实全量视图 $L$ 本身都是新追加内容，两种策略均支付完全相同的 $L \cdot (1 + \alpha (R_{\mathrm{rem}} - 1))$，可在差值中消去。仅比较差异项：
+设回退发生在第 $`k`$ 步之后，回退完成后还剩 $`R_{\mathrm{rem}} \ge 1`$ 次模型调用（含交付全量视图 $`f(o)`$ 的当步调用）。无论是否退休，忠实全量视图 $`L`$ 本身都是新追加内容，两种策略均支付完全相同的 $`L \cdot (1 + \alpha (R_{\mathrm{rem}} - 1))`$，可在差值中消去。仅比较差异项：
 
 1. **策略 A（Keep，保留旧稀疏观测，不破坏 KV 前缀）**：
-   - 在剩余 $R_{\mathrm{rem}}$ 轮中，旧稀疏观测 $E_{\mathrm{retire}}$ 与其后的历史前缀 $P_{\mathrm{suffix}}$ 全部命中 Prefix Cache，总边际计费为：
-   $$J_{\mathrm{keep}} = R_{\mathrm{rem}} \cdot \alpha \cdot (E_{\mathrm{retire}} + P_{\mathrm{suffix}})$$
+   - 在剩余 $`R_{\mathrm{rem}}`$ 轮中，旧稀疏观测 $`E_{\mathrm{retire}}`$ 与其后的历史前缀 $`P_{\mathrm{suffix}}`$ 全部命中 Prefix Cache，总边际计费为：
 
-2. **策略 B（Retire，删除旧稀疏观测，打破 $P_{\mathrm{suffix}}$ 缓存）**：
-   - 紧接回退的第 1 步：$P_{\mathrm{suffix}}$ 缓存失效，必须按全价 $1.0$ 重算 Prefill，开销为 $1.0 \cdot P_{\mathrm{suffix}}$；
-   - 之后的 $R_{\mathrm{rem}} - 1$ 步：新写入的 $P_{\mathrm{suffix}}$ 重新建立缓存，按 $\alpha \cdot P_{\mathrm{suffix}}$ 计费；同时 $E_{\mathrm{retire}}$ 已被彻底移除，开销为 $0$。总边际计费为：
-   $$J_{\mathrm{retire}} = P_{\mathrm{suffix}} + (R_{\mathrm{rem}} - 1) \cdot \alpha \cdot P_{\mathrm{suffix}} = \Big(1 + \alpha (R_{\mathrm{rem}} - 1)\Big) P_{\mathrm{suffix}}$$
+```math
+J_{\mathrm{keep}} = R_{\mathrm{rem}} \cdot \alpha \cdot (E_{\mathrm{retire}} + P_{\mathrm{suffix}})
+```
 
-3. **作差求严格占优条件** $J_{\mathrm{retire}} < J_{\mathrm{keep}}$：
-   $$\Big(1 + \alpha R_{\mathrm{rem}} - \alpha\Big) P_{\mathrm{suffix}} < \alpha R_{\mathrm{rem}} E_{\mathrm{retire}} + \alpha R_{\mathrm{rem}} P_{\mathrm{suffix}}$$
 
-   两端同时消去 $\alpha R_{\mathrm{rem}} P_{\mathrm{suffix}}$，化简得极为优雅的**前缀缓存退休盈亏平衡不等式**：
+2. **策略 B（Retire，删除旧稀疏观测，打破 $`P_{\mathrm{suffix}}`$ 缓存）**：
+   - 紧接回退的第 1 步：$`P_{\mathrm{suffix}}`$ 缓存失效，必须按全价 $`1.0`$ 重算 Prefill，开销为 $`1.0 \cdot P_{\mathrm{suffix}}`$；
+   - 之后的 $`R_{\mathrm{rem}} - 1`$ 步：新写入的 $`P_{\mathrm{suffix}}`$ 重新建立缓存，按 $`\alpha \cdot P_{\mathrm{suffix}}`$ 计费；同时 $`E_{\mathrm{retire}}`$ 已被彻底移除，开销为 $`0`$。总边际计费为：
 
-   $$(1 - \alpha)\, P_{\mathrm{suffix}} < \alpha\, R_{\mathrm{rem}}\, E_{\mathrm{retire}} \iff R_{\mathrm{rem}} > R_{\mathrm{rem}}^* \triangleq \frac{(1 - \alpha)\, P_{\mathrm{suffix}}}{\alpha\, E_{\mathrm{retire}}}$$
+```math
+J_{\mathrm{retire}} = P_{\mathrm{suffix}} + (R_{\mathrm{rem}} - 1) \cdot \alpha \cdot P_{\mathrm{suffix}} = \Big(1 + \alpha (R_{\mathrm{rem}} - 1)\Big) P_{\mathrm{suffix}}
+```
+
+
+3. **作差求严格占优条件** $`J_{\mathrm{retire}} < J_{\mathrm{keep}}`$：
+
+```math
+\Big(1 + \alpha R_{\mathrm{rem}} - \alpha\Big) P_{\mathrm{suffix}} < \alpha R_{\mathrm{rem}} E_{\mathrm{retire}} + \alpha R_{\mathrm{rem}} P_{\mathrm{suffix}}
+```
+
+
+   两端同时消去 $`\alpha R_{\mathrm{rem}} P_{\mathrm{suffix}}`$，化简得极为优雅的**前缀缓存退休盈亏平衡不等式**：
+
+```math
+(1 - \alpha)\, P_{\mathrm{suffix}} < \alpha\, R_{\mathrm{rem}}\, E_{\mathrm{retire}} \iff R_{\mathrm{rem}} > R_{\mathrm{rem}}^* \triangleq \frac{(1 - \alpha)\, P_{\mathrm{suffix}}}{\alpha\, E_{\mathrm{retire}}}
+```
+
 
 **工程物理解读**：
-- 该不等式左端 $(1 - \alpha) P_{\mathrm{suffix}}$ 是破坏前缀缓存引发的**一次性增量重算罚金**；右端 $\alpha R_{\mathrm{rem}} E_{\mathrm{retire}}$ 是移除冗余稀疏观测在剩余轮次中**省下的累计缓存回放费**。
-- 当 $\alpha = 0.1$（典型 90% Prompt Caching 折扣）、$E_{\mathrm{retire}} = 12{,}000\ \text{tokens}$、夹在中间的非观测历史 $P_{\mathrm{suffix}} = 3{,}000\ \text{tokens}$ 时：
-  $$R_{\mathrm{rem}}^* = \frac{0.9 \times 3{,}000}{0.1 \times 12{,}000} = 2.25\ \text{turns}$$
-  即**只要回退后预计还将推理 $\ge 3$ 轮，立即退休旧稀疏观测在账单与 KV 显存上双重严格占优**；反之，若回退后仅剩 1–2 轮就将输出最终答案，强行改写前缀退休旧观测反而净亏重算 Prefill 的延迟与账单！
+- 该不等式左端 $`(1 - \alpha) P_{\mathrm{suffix}}`$ 是破坏前缀缓存引发的**一次性增量重算罚金**；右端 $`\alpha R_{\mathrm{rem}} E_{\mathrm{retire}}`$ 是移除冗余稀疏观测在剩余轮次中**省下的累计缓存回放费**。
+- 当 $`\alpha = 0.1`$（典型 90% Prompt Caching 折扣）、$`E_{\mathrm{retire}} = 12{,}000\ \text{tokens}`$、夹在中间的非观测历史 $`P_{\mathrm{suffix}} = 3{,}000\ \text{tokens}`$ 时：
+
+```math
+R_{\mathrm{rem}}^* = \frac{0.9 \times 3{,}000}{0.1 \times 12{,}000} = 2.25\ \text{turns}
+```
+
+  即**只要回退后预计还将推理 $`\ge 3`$ 轮，立即退休旧稀疏观测在账单与 KV 显存上双重严格占优**；反之，若回退后仅剩 1–2 轮就将输出最终答案，强行改写前缀退休旧观测反而净亏重算 Prefill 的延迟与账单！
 
 ---
 
@@ -159,123 +187,159 @@ $$M_{\mathrm{KV}}(E_{\mathrm{active}}) = 2 \cdot N_L \cdot n_{kv} \cdot d_h \cdo
 
 #### 1. 在线滑雪租赁（Ski-Rental）问题同构映射
 
-在经典确定性在线滑雪租赁问题（Borodin & El-Yaniv, 1998）中，滑雪者未知总滑雪天数 $D$，每天租雪板费用为 $c$，买断费用为 $L$。最优离线先知（Offline Oracle）的花费为 $\mathrm{OPT} = \min(D \cdot c, L)$。经典确定性策略是在累计租金即将跨过 $L$ 时买断，从而实现确定性最优竞争比 $2$。
+在经典确定性在线滑雪租赁问题（Borodin & El-Yaniv, 1998）中，滑雪者未知总滑雪天数 $`D`$，每天租雪板费用为 $`c`$，买断费用为 $`L`$。最优离线先知（Offline Oracle）的花费为 $`\mathrm{OPT} = \min(D \cdot c, L)`$。经典确定性策略是在累计租金即将跨过 $`L`$ 时买断，从而实现确定性最优竞争比 $`2`$。
 
 SparseRead 的 **Budgeted Read Gate**（论文 §4.3 & §7）将这一在线优化理论精准映射至 Agent 外部制品阅读控制：
-- **单次“租用”**：执行一次稀疏读取批次 $b_t$，序列化后暴露载荷为 $\Delta E_t = \mathrm{PayloadSize}(x_t)$；
-- **一次性“买断”**：执行 `FullViewFallback(f, H)`，一次性交付忠实全量视图 $f(o)$（暴露成本 $L = |f(o)|$）并关闭当前 Episode；
-- **未知的真实需求**：先验并不知道该任务需要拉取多少稀疏批次才能满足信息需求（可能只需 $0.05L$，也可能逼近全量 $1.0L$）。
+- **单次“租用”**：执行一次稀疏读取批次 $`b_t`$，序列化后暴露载荷为 $`\Delta E_t = \mathrm{PayloadSize}(x_t)`$；
+- **一次性“买断”**：执行 `FullViewFallback(f, H)`，一次性交付忠实全量视图 $`f(o)`$（暴露成本 $`L = |f(o)|`$）并关闭当前 Episode；
+- **未知的真实需求**：先验并不知道该任务需要拉取多少稀疏批次才能满足信息需求（可能只需 $`0.05L`$，也可能逼近全量 $`1.0L`$）。
 
-#### 2. Proposition 4.1（原生相对暴露上界 $2L$）逐行证明与 Tightness 构造
+#### 2. Proposition 4.1（原生相对暴露上界 $`2L`$）逐行证明与 Tightness 构造
 
-**命题（Proposition 4.1，论文 §4.3 & Appendix A）**：固定一个制品版本及单 Episode 内恒定的忠实全量视图 $f(o)$（长度 $L = |f(o)|$）。在排除独立有界的 Preview 与协议元数据后，若 Budgeted Read Gate 通过交付前检查确保累计无权重稀疏暴露 $E \le L$，且回退时至多交付一次 $f(o)$，则整个 Episode 的总无权重暴露量满足：
+**命题（Proposition 4.1，论文 §4.3 & Appendix A）**：固定一个制品版本及单 Episode 内恒定的忠实全量视图 $`f(o)`$（长度 $`L = |f(o)|`$）。在排除独立有界的 Preview 与协议元数据后，若 Budgeted Read Gate 通过交付前检查确保累计无权重稀疏暴露 $`E \le L`$，且回退时至多交付一次 $`f(o)`$，则整个 Episode 的总无权重暴露量满足：
 
-$$E_{\mathrm{total}} \le 2L \le 2N$$
+```math
+E_{\mathrm{total}} \le 2L \le 2N
+```
 
-其中 $N$ 为原生直接读取长度（当原生读取属于合法全量视图集时必有 $L \le N$）。
+
+其中 $`N`$ 为原生直接读取长度（当原生读取属于合法全量视图集时必有 $`L \le N`$）。
 
 **逐行严格证明（对应 Algorithm 1 第 11–16 行）**：
 
-1. **步骤 1（循环不变式 $E \le L$ 归纳证明）**：
-   - **基态**：Episode 初始化（Algorithm 1 第 3 行）时，令 $E^{(0)} = 0 \le L$。
-   - **归纳步**：设第 $k-1$ 步结束后满足 $E^{(k-1)} \le L$。在第 $k$ 步，计数器 $E$ **仅在 Algorithm 1 第 16 行**发生更新。在到达第 16 行之前，必须先后通过两道交付前检查（Pre-Delivery Checks）：
-     - **粗估预检（第 11 行）**：若 $\mathrm{EstimatedSize}(b_k) > L - E^{(k-1)}$，直接扣留 $b_k$ 并跳转 `FullViewFallback`，$E$ 保持 $E^{(k-1)} \le L$ 不变；
-     - **无损序列化实测（第 13–14 行）**：调用 $x_k \leftarrow \mathrm{SerializeIntact}(b_k, \mathrm{limit} = L - E^{(k-1)})$，在不破坏语义与溯源锚点的前提下验证真实序列化载荷。若超限返回 `overflow`，同样扣留 $b_k$ 并跳转 `FullViewFallback`，$E$ 保持不变；仅当 $\mathrm{PayloadSize}(x_k) \le L - E^{(k-1)}$ 严格成立时才执行第 16 行：
-     $$E^{(k)} = E^{(k-1)} + \mathrm{PayloadSize}(x_k) \le E^{(k-1)} + (L - E^{(k-1)}) = L$$
-   - 归纳毕，任意时刻均有 $E \le L$。
+1. **步骤 1（循环不变式 $`E \le L`$ 归纳证明）**：
+   - **基态**：Episode 初始化（Algorithm 1 第 3 行）时，令 $`E^{(0)} = 0 \le L`$。
+   - **归纳步**：设第 $`k-1`$ 步结束后满足 $`E^{(k-1)} \le L`$。在第 $`k`$ 步，计数器 $`E`$ **仅在 Algorithm 1 第 16 行**发生更新。在到达第 16 行之前，必须先后通过两道交付前检查（Pre-Delivery Checks）：
+     - **粗估预检（第 11 行）**：若 $`\mathrm{EstimatedSize}(b_k) > L - E^{(k-1)}`$，直接扣留 $`b_k`$ 并跳转 `FullViewFallback`，$`E`$ 保持 $`E^{(k-1)} \le L`$ 不变；
+     - **无损序列化实测（第 13–14 行）**：调用 $`x_k \leftarrow \mathrm{SerializeIntact}(b_k, \mathrm{limit} = L - E^{(k-1)})`$，在不破坏语义与溯源锚点的前提下验证真实序列化载荷。若超限返回 `overflow`，同样扣留 $`b_k`$ 并跳转 `FullViewFallback`，$`E`$ 保持不变；仅当 $`\mathrm{PayloadSize}(x_k) \le L - E^{(k-1)}`$ 严格成立时才执行第 16 行：
+
+```math
+E^{(k)} = E^{(k-1)} + \mathrm{PayloadSize}(x_k) \le E^{(k-1)} + (L - E^{(k-1)}) = L
+```
+
+   - 归纳毕，任意时刻均有 $`E \le L`$。
 
 2. **步骤 2（三类终止路径总暴露分情况讨论）**：
-   - **情形 I（全程稀疏完成，未触发回退）**：总无权重暴露 $E_{\mathrm{total}} = E \le L \le 2L$。
-   - **情形 II（触发回退，但 $f(o)$ 在此前稀疏证据中已被完整暴露）**：回退复用已暴露视图而不重复下发，增量暴露为 $0$，故 $E_{\mathrm{total}} = E \le L \le 2L$。
-   - **情形 III（触发回退，且首次交付 $f(o)$ 并关闭 Episode）**：先前的稀疏批次共贡献 $E \le L$，本次回退增加恰好 $L$ 且关闭 Episode 不再追加，故：
-     $$E_{\mathrm{total}} = E + L \le L + L = 2L$$
-   - 当原生全量读取属于合法忠实全量视图候选项时，由 $f(o)$ 定义为最便宜忠实全量视图知 $L \le N$，从而 $E_{\mathrm{total}} \le 2L \le 2N$。$\blacksquare$
+   - **情形 I（全程稀疏完成，未触发回退）**：总无权重暴露 $`E_{\mathrm{total}} = E \le L \le 2L`$。
+   - **情形 II（触发回退，但 $`f(o)`$ 在此前稀疏证据中已被完整暴露）**：回退复用已暴露视图而不重复下发，增量暴露为 $`0`$，故 $`E_{\mathrm{total}} = E \le L \le 2L`$。
+   - **情形 III（触发回退，且首次交付 $`f(o)`$ 并关闭 Episode）**：先前的稀疏批次共贡献 $`E \le L`$，本次回退增加恰好 $`L`$ 且关闭 Episode 不再追加，故：
 
-3. **步骤 3（紧界 Tightness 与交付后检查超调 $2L + \delta$ 反证）**：
-   - **常数 2 是紧的**：构造极端对抗序列，使前若干批稀疏暴露之和为 $L - \epsilon$（$\epsilon \to 0^+$），下一批大小为 $\delta > \epsilon$，Gate 扣留该批并交付 $L$，总暴露为 $2L - \epsilon \to 2L$。
-   - **为何必须“交付前检查”而非“交付后检查”？** 假设采用错误的交付后检查（Post-Delivery Check）：在 $E = L - \epsilon$ 时先放行大小为 $\delta_{\max}$ 的最后一批使累计稀疏暴露冲至 $E' = L - \epsilon + \delta_{\max}$，随后检测到 $E' > L$ 再触发全量回退追加 $L$，则最坏总暴露立即退化为：
-     $$E_{\mathrm{total}}^{\mathrm{post}} = E' + L \le 2L + \delta_{\max}$$
-     这正是论文 Figure 8(c) 中“交付后检查导致 3 次升级越界至 **2.10–2.33×** 全量视图，而交付前检查将全部 6 次暴露比严锁在 **1.62–1.93×**（严格 $\le 2L$）”的精确数学根因！
+```math
+E_{\mathrm{total}} = E + L \le L + L = 2L
+```
+
+   - 当原生全量读取属于合法忠实全量视图候选项时，由 $`f(o)`$ 定义为最便宜忠实全量视图知 $`L \le N`$，从而 $`E_{\mathrm{total}} \le 2L \le 2N`$。$`\blacksquare`$
+
+3. **步骤 3（紧界 Tightness 与交付后检查超调 $`2L + \delta`$ 反证）**：
+   - **常数 2 是紧的**：构造极端对抗序列，使前若干批稀疏暴露之和为 $`L - \epsilon`$（$`\epsilon \to 0^+`$），下一批大小为 $`\delta > \epsilon`$，Gate 扣留该批并交付 $`L`$，总暴露为 $`2L - \epsilon \to 2L`$。
+   - **为何必须“交付前检查”而非“交付后检查”？** 假设采用错误的交付后检查（Post-Delivery Check）：在 $`E = L - \epsilon`$ 时先放行大小为 $`\delta_{\max}`$ 的最后一批使累计稀疏暴露冲至 $`E' = L - \epsilon + \delta_{\max}`$，随后检测到 $`E' > L`$ 再触发全量回退追加 $`L`$，则最坏总暴露立即退化为：
+
+```math
+E_{\mathrm{total}}^{\mathrm{post}} = E' + L \le 2L + \delta_{\max}
+```
+
+     这正是论文 Figure 8(c) 中“交付后检查导致 3 次升级越界至 **2.10–2.33×** 全量视图，而交付前检查将全部 6 次暴露比严锁在 **1.62–1.93×**（严格 $`\le 2L`$）”的精确数学根因！
 
 #### 3. 信息增益感知渐进精读（Progressive Sparse Reading）的边际效用停止判据
 
-在单 Episode 内尚未触及 $2L$ 回退边界之前，控制层配合 Agent 逐轮推进 `scout → collect/focus → refine → verify`。从决策论视角，候选证据块 $b_k$ 的选择与继续读取判据可形式化为**单位回放成本的信息增益最大化**：
+在单 Episode 内尚未触及 $`2L`$ 回退边界之前，控制层配合 Agent 逐轮推进 `scout → collect/focus → refine → verify`。从决策论视角，候选证据块 $`b_k`$ 的选择与继续读取判据可形式化为**单位回放成本的信息增益最大化**：
 
-设当前意图包含未解信息槽位集 $\mathcal{U}_{k-1}$，候选块 $c$ 覆盖目标槽位的后验相关性概率为 $p_c \in (0, 1)$，其预计带来的槽位不确定性削减（期望信息增益）记为 $\Delta I(c \mid H_{k-1}, h_t)$，而引入该块将在剩余预计 $\widehat{R}_k$ 轮中产生边际逻辑回放成本 $|c| \cdot \widehat{R}_k$。则渐进式稀疏阅读在每轮优先选取效用密度最高的不重叠批次：
+设当前意图包含未解信息槽位集 $`\mathcal{U}_{k-1}`$，候选块 $`c`$ 覆盖目标槽位的后验相关性概率为 $`p_c \in (0, 1)`$，其预计带来的槽位不确定性削减（期望信息增益）记为 $`\Delta I(c \mid H_{k-1}, h_t)`$，而引入该块将在剩余预计 $`\widehat{R}_k`$ 轮中产生边际逻辑回放成本 $`|c| \cdot \widehat{R}_k`$。则渐进式稀疏阅读在每轮优先选取效用密度最高的不重叠批次：
 
-$$b_k^* = \arg\max_{b \subseteq \mathcal{C} \setminus H_{k-1},\ |b| \le L - E^{(k-1)}} \frac{\sum_{c \in b} \Delta I(c \mid H_{k-1}, h_t)}{|b| \cdot \widehat{R}_k}$$
+```math
+b_k^* = \arg\max_{b \subseteq \mathcal{C} \setminus H_{k-1},\ |b| \le L - E^{(k-1)}} \frac{\sum_{c \in b} \Delta I(c \mid H_{k-1}, h_t)}{|b| \cdot \widehat{R}_k}
+```
 
-当且仅当满足以下三条件之一时终止稀疏精读循环：① 所有意图槽位覆盖完备且 Agent 判定信息充分（$\mathcal{U}_k = \emptyset$）；② 剩余候选块的最大边际信息增益密度低于协议收益阈值 $\max_c \frac{\Delta I(c)}{|c|\widehat{R}_k} < \lambda_{\mathrm{stop}}$（继续拉取只剩噪声，避免退化为过度翻页）；③ 下一批次触发预算门限 $|b_k^*| > L - E^{(k-1)}$，转入 `FullViewFallback`。
+
+当且仅当满足以下三条件之一时终止稀疏精读循环：① 所有意图槽位覆盖完备且 Agent 判定信息充分（$`\mathcal{U}_k = \emptyset`$）；② 剩余候选块的最大边际信息增益密度低于协议收益阈值 $`\max_c \frac{\Delta I(c)}{|c|\widehat{R}_k} < \lambda_{\mathrm{stop}}`$（继续拉取只剩噪声，避免退化为过度翻页）；③ 下一批次触发预算门限 $`|b_k^*| > L - E^{(k-1)}`$，转入 `FullViewFallback`。
 
 ---
 
 ### 2.4 Adaptive Reader Backends 的可靠性约束最小成本选型与 Wilson 下界手推
 
-在论文 §4.2 与 Appendix E 中，对于请求分组 $g = (\text{artifact\_type}, \text{size\_band}, \text{intent\_type})$（4 类制品 × 3 档规模 $[\le 8\text{K}, (8\text{K}, 32\text{K}], > 32\text{K}]\ \text{chars}$ × 4 类意图），控制层并不使用单一固定检索器，而是求解带硬可靠性门禁的约束组合优化问题：
+在论文 §4.2 与 Appendix E 中，对于请求分组 $`g = (\text{artifact\_type}, \text{size\_band}, \text{intent\_type})`$（4 类制品 × 3 档规模 $`[\le 8\text{K}, (8\text{K}, 32\text{K}], > 32\text{K}]\ \text{chars}`$ × 4 类意图），控制层并不使用单一固定检索器，而是求解带硬可靠性门禁的约束组合优化问题：
 
-$$r^* = \arg\min_{r \in \mathcal{R}_{o,h}} \widehat{C}(r \mid g) \quad \text{s.t.} \quad \widehat{p}_{\mathrm{valid}}(r \mid g) \ge \tau$$
+```math
+r^* = \arg\min_{r \in \mathcal{R}_{o,h}} \widehat{C}(r \mid g) \quad \text{s.t.} \quad \widehat{p}_{\mathrm{valid}}(r \mid g) \ge \tau
+```
+
 
 其中：
-1. **统一字符量纲预期成本 $\widehat{C}(r \mid g)$**：
-   $$\widehat{C}(r \mid g) = \bar{E}_{\mathrm{expose}}(r \mid g) + C_{\mathrm{exec}}(r) + \bar{E}_{\mathrm{followup}}(r \mid g)$$
+1. **统一字符量纲预期成本 $`\widehat{C}(r \mid g)`$**：
+
+```math
+\widehat{C}(r \mid g) = \bar{E}_{\mathrm{expose}}(r \mid g) + C_{\mathrm{exec}}(r) + \bar{E}_{\mathrm{followup}}(r \mid g)
+```
+
    依次对应单次暴露字符均值、Reader 固定执行开销折算字符，以及校准集上观察到的该组后续跟进暴露字符均值（在线运行中仅更新成本统计，**绝不拿无标签的在线行为信号污染可靠性估计**）。
-2. **95% Wilson Score 置信区间下界 $\widehat{p}_{\mathrm{valid}}(r \mid g)$**：
-   设在独立人工设计的离线校准集上，配置 $r$ 在组 $g$ 中完成 $n$ 次二元请求级校验（返回证据在请求作用域内包含全部所需支撑且溯源有效，或精确计算结果完全匹配记为 $1$，否则记为 $0$），成功次数为 $k$，经验成功率 $\hat{p} = k / n$。直接用 $\hat{p}$ 在小样本下存在严重乐观偏差（例如 $4/5 = 0.80$ 置信度极低），因此 SparseRead 严格取双侧 95% Wilson 置信区间下界（$z = z_{0.975} \approx 1.96$）：
+2. **95% Wilson Score 置信区间下界 $`\widehat{p}_{\mathrm{valid}}(r \mid g)`$**：
+   设在独立人工设计的离线校准集上，配置 $`r`$ 在组 $`g`$ 中完成 $`n`$ 次二元请求级校验（返回证据在请求作用域内包含全部所需支撑且溯源有效，或精确计算结果完全匹配记为 $`1`$，否则记为 $`0`$），成功次数为 $`k`$，经验成功率 $`\hat{p} = k / n`$。直接用 $`\hat{p}`$ 在小样本下存在严重乐观偏差（例如 $`4/5 = 0.80`$ 置信度极低），因此 SparseRead 严格取双侧 95% Wilson 置信区间下界（$`z = z_{0.975} \approx 1.96`$）：
 
-   $$\widehat{p}_{\mathrm{valid}}(r \mid g) = \frac{\hat{p} + \dfrac{z^2}{2n} - z\sqrt{\dfrac{\hat{p}(1-\hat{p})}{n} + \dfrac{z^2}{4n^2}}}{1 + \dfrac{z^2}{n}}$$
+```math
+\widehat{p}_{\mathrm{valid}}(r \mid g) = \frac{\hat{p} + \dfrac{z^2}{2n} - z\sqrt{\dfrac{\hat{p}(1-\hat{p})}{n} + \dfrac{z^2}{4n^2}}}{1 + \dfrac{z^2}{n}}
+```
 
-   并固定安全门限 $\tau = 0.6$ 与最小自适应校准样本量 $n_{\min} = 20$：
-   - 若某分组校准请求数 $n < 20$，关闭自适应选型，仅允许尝试该制品类型的默认配置；
-   - 若没有任何配置满足 $\widehat{p}_{\mathrm{valid}}(r \mid g) \ge 0.6$，系统**Fail-Closed 直接回退到忠实全量视图 $f(o)$**，严禁静默放宽 $\tau$！
 
-#### 数值手推验算：为何 $n = 20$ 时 80% 经验成功率仍会被拒？
+   并固定安全门限 $`\tau = 0.6`$ 与最小自适应校准样本量 $`n_{\min} = 20`$：
+   - 若某分组校准请求数 $`n < 20`$，关闭自适应选型，仅允许尝试该制品类型的默认配置；
+   - 若没有任何配置满足 $`\widehat{p}_{\mathrm{valid}}(r \mid g) \ge 0.6`$，系统**Fail-Closed 直接回退到忠实全量视图 $`f(o)`$**，严禁静默放宽 $`\tau`$！
 
-将 $n = 20$、$z = 1.96$（$z^2 \approx 3.8416$）逐项代入 Wilson 下界公式，检验 $k = 16$（$\hat{p} = 0.80$）与 $k = 17$（$\hat{p} = 0.85$）：
+#### 数值手推验算：为何 $`n = 20`$ 时 80% 经验成功率仍会被拒？
 
-- **情形 A：$k = 16, n = 20$（$\hat{p} = 0.80$）**：
-  - 分母：$1 + \frac{3.8416}{20} = 1.19208$
-  - 中心项：$0.80 + \frac{3.8416}{40} = 0.89604$
-  - 根号内方差项：$\frac{0.80 \times 0.20}{20} + \frac{3.8416}{1600} = 0.00800 + 0.002401 = 0.010401$
-  - 误差半宽：$1.96 \times \sqrt{0.010401} \approx 1.96 \times 0.101985 = 0.19989$
+将 $`n = 20`$、$`z = 1.96`$（$`z^2 \approx 3.8416`$）逐项代入 Wilson 下界公式，检验 $`k = 16`$（$`\hat{p} = 0.80`$）与 $`k = 17`$（$`\hat{p} = 0.85`$）：
+
+- **情形 A：$`k = 16, n = 20`$（$`\hat{p} = 0.80`$）**：
+  - 分母：$`1 + \frac{3.8416}{20} = 1.19208`$
+  - 中心项：$`0.80 + \frac{3.8416}{40} = 0.89604`$
+  - 根号内方差项：$`\frac{0.80 \times 0.20}{20} + \frac{3.8416}{1600} = 0.00800 + 0.002401 = 0.010401`$
+  - 误差半宽：$`1.96 \times \sqrt{0.010401} \approx 1.96 \times 0.101985 = 0.19989`$
   - 下界：
-    $$\widehat{p}_{\mathrm{valid}}(16/20) = \frac{0.89604 - 0.19989}{1.19208} = \mathbf{0.5840} < \tau = 0.60 \quad \text{（严格拒绝！）}$$
 
-- **情形 B：$k = 17, n = 20$（$\hat{p} = 0.85$）**：
-  - 中心项：$0.85 + 0.09604 = 0.94604$
-  - 根号内方差项：$\frac{0.85 \times 0.15}{20} + 0.002401 = 0.006375 + 0.002401 = 0.008776$
-  - 误差半宽：$1.96 \times \sqrt{0.008776} \approx 1.96 \times 0.09368 = 0.18361$
+```math
+\widehat{p}_{\mathrm{valid}}(16/20) = \frac{0.89604 - 0.19989}{1.19208} = \mathbf{0.5840} < \tau = 0.60 \quad \text{（严格拒绝！）}
+```
+
+
+- **情形 B：$`k = 17, n = 20`$（$`\hat{p} = 0.85`$）**：
+  - 中心项：$`0.85 + 0.09604 = 0.94604`$
+  - 根号内方差项：$`\frac{0.85 \times 0.15}{20} + 0.002401 = 0.006375 + 0.002401 = 0.008776`$
+  - 误差半宽：$`1.96 \times \sqrt{0.008776} \approx 1.96 \times 0.09368 = 0.18361`$
   - 下界：
-    $$\widehat{p}_{\mathrm{valid}}(17/20) = \frac{0.94604 - 0.18361}{1.19208} = \mathbf{0.6396} \ge \tau = 0.60 \quad \text{（准予入池！）}$$
 
-- **情形 C：大样本 $n = 100$ 下仅需 $k = 70$（$\hat{p} = 0.70$）**：
-  - $\widehat{p}_{\mathrm{valid}}(70/100) = \mathbf{0.6042} \ge 0.60$。
+```math
+\widehat{p}_{\mathrm{valid}}(17/20) = \frac{0.94604 - 0.18361}{1.19208} = \mathbf{0.6396} \ge \tau = 0.60 \quad \text{（准予入池！）}
+```
 
-这一手推清晰揭示了 Wilson 下界的自适应统计纪律：**样本越稀缺，系统对经验成功率的要求越严苛（$n=20$ 必须达到 85%，而 $n=100$ 时 70% 即可过关）**，从数学根源堵死了“小样本偶然跑通就盲目上线不可靠检索器”的线上事故。
+
+- **情形 C：大样本 $`n = 100`$ 下仅需 $`k = 70`$（$`\hat{p} = 0.70`$）**：
+  - $`\widehat{p}_{\mathrm{valid}}(70/100) = \mathbf{0.6042} \ge 0.60`$。
+
+这一手推清晰揭示了 Wilson 下界的自适应统计纪律：**样本越稀缺，系统对经验成功率的要求越严苛（$`n=20`$ 必须达到 85%，而 $`n=100`$ 时 70% 即可过关）**，从数学根源堵死了“小样本偶然跑通就盲目上线不可靠检索器”的线上事故。
 
 ---
 
 ### 2.5 端到端硬件、显存与账单数值代入验算（Full-View vs SWE-agent 100L vs SparseRead）
 
 设定一个贴近 2026 年生产实况的基准工作负载进行全链路定量核算：
-- **目标制品**：一份 1,500 行、60,000 字符（按 4 chars/tok 折合 $L = 15{,}000\ \text{tokens}$）的系统审计/代码报告；
+- **目标制品**：一份 1,500 行、60,000 字符（按 4 chars/tok 折合 $`L = 15{,}000\ \text{tokens}`$）的系统审计/代码报告；
 - **真实支撑证据**：分散于 3 个不相邻区段，合计 50 行、2,000 字符（500 tokens，占比 **3.33%**，精准贴合论文 LooGLE 单问中位数 3.17%）；
 - **推理轨迹**：总有效决策步数 10 轮；
 - **底层硬件与计费口径**：
-  - 开源自部署参考：70B Dense GQA 模型（Llama-3-70B 构型：$N_L = 80$ 层，$n_{kv} = 8$ KV 头，$d_h = 128$，BF16 $b_{\mathrm{kv}} = 2\ \text{bytes}$），单 Token KV 显存为 $2 \times 80 \times 8 \times 128 \times 2 = 327{,}680\ \text{bytes} = \mathbf{320\ \text{KiB/token}}$；
-  - 闭源 API 计费参考：前沿旗舰输入单价 **3.00 USD / MTok**，开启 Prompt Caching（90% 折扣，$\alpha = 0.1$）后缓存命中单价 **0.30 USD / MTok**。
+  - 开源自部署参考：70B Dense GQA 模型（Llama-3-70B 构型：$`N_L = 80`$ 层，$`n_{kv} = 8`$ KV 头，$`d_h = 128`$，BF16 $`b_{\mathrm{kv}} = 2\ \text{bytes}`$），单 Token KV 显存为 $`2 \times 80 \times 8 \times 128 \times 2 = 327{,}680\ \text{bytes} = \mathbf{320\ \text{KiB/token}}`$；
+  - 闭源 API 计费参考：前沿旗舰输入单价 **3.00 USD / MTok**，开启 Prompt Caching（90% 折扣，$`\alpha = 0.1`$）后缓存命中单价 **0.30 USD / MTok**。
 
 三种阅读策略的逐项定量对比如下（全部由本机 Python 数值验算核对）：
 
-| 核算指标 | Full-View Native Read（整文件灌入） | SWE-agent 固定 100 行滑窗（开 6 窗，$k=5$ 折叠） | SparseRead（`preview` 400 + `collect` 900 + `verify` 300） | SparseRead 相对 Native 收益 |
+| 核算指标 | Full-View Native Read（整文件灌入） | SWE-agent 固定 100 行滑窗（开 6 窗，$`k=5`$ 折叠） | SparseRead（`preview` 400 + `collect` 900 + `verify` 300） | SparseRead 相对 Native 收益 |
 | :--- | :---: | :---: | :---: | :---: |
 | **单轮累计原始暴露（Raw Tokens）** | 15,000 tok | 6,000 tok（每窗 1,000 tok） | **1,600 tok** | **-89.3%** |
-| **跨步逻辑回放暴露 $C_{\mathrm{exposure}}$** | 150,000 tok | 30,000 tok（无折叠 45,000 tok） | **14,500 tok** | **-90.3%** |
+| **跨步逻辑回放暴露 $`C_{\mathrm{exposure}}`$** | 150,000 tok | 30,000 tok（无折叠 45,000 tok） | **14,500 tok** | **-90.3%** |
 | **无缓存输入账单（3.00 USD/MTok）** | 0.45000 USD | 0.09000 USD（无折叠 0.135 USD） | **0.04350 USD** | **-90.3%** |
-| **90% Prompt Cache 账单（$\alpha=0.1$）** | 0.08550 USD | 0.02520 USD | **0.00867 USD** | **-89.9%** |
+| **90% Prompt Cache 账单（$`\alpha=0.1`$）** | 0.08550 USD | 0.02520 USD | **0.00867 USD** | **-89.9%** |
 | **峰值活跃 KV 显存（70B GQA BF16）** | 4.58 GiB | 1.53 GiB（5 窗活跃集） | **0.49 GiB** | **-89.3%（并发容量 9.4×）** |
-| **早期分散证据完整性风险** | 无丢失，但注意力严重稀释 | 超过 $k=5$ 步后第 1 窗被折叠失忆 | 全部 3 槽位锚点紧凑常驻，零失忆 | 注意力信噪比显著提升 |
+| **早期分散证据完整性风险** | 无丢失，但注意力严重稀释 | 超过 $`k=5`$ 步后第 1 窗被折叠失忆 | 全部 3 槽位锚点紧凑常驻，零失忆 | 注意力信噪比显著提升 |
 
-**最坏回退上界核算**：即便在对抗性检索失败场景下触发 Pre-Delivery Fallback，SparseRead 的单 Episode 无权重暴露严格封顶于 $2L = 30{,}000\ \text{tokens}$；若回退发生后剩余推理步数 $R_{\mathrm{rem}} \ge 3$，退休先前稀疏观测的收益严格覆盖 Prefix Cache 重算罚金，确保系统既享高稀疏区 **~90%** 的成本骤降，又具备可证明的 Worst-Case 兜底。
+**最坏回退上界核算**：即便在对抗性检索失败场景下触发 Pre-Delivery Fallback，SparseRead 的单 Episode 无权重暴露严格封顶于 $`2L = 30{,}000\ \text{tokens}`$；若回退发生后剩余推理步数 $`R_{\mathrm{rem}} \ge 3`$，退休先前稀疏观测的收益严格覆盖 Prefix Cache 重算罚金，确保系统既享高稀疏区 **~90%** 的成本骤降，又具备可证明的 Worst-Case 兜底。
 
 ---
 
@@ -315,7 +379,7 @@ $$r^* = \arg\min_{r \in \mathcal{R}_{o,h}} \widehat{C}(r \mid g) \quad \text{s.t
 
 将同一套 `sparseread-core` 通过薄适配器分别接入 **NanoBot v0.2.0**、**OpenCode v1.17.14** 与 **OpenClaw v2026.6.11**，6 大模型在全部 18 组设置下实现 **18/18 Token 与时间双降**，并在 **15/18** 组保持或反超分数（仅 3 组轻微回退 `-0.013` 至 `-0.031`）：
 
-| Agent 框架 | 模型 | Token 削减 | 得分变化 $\Delta$ | 墙钟时间节省 | 框架中位数（论文 §6.4） |
+| Agent 框架 | 模型 | Token 削减 | 得分变化 $`\Delta`$ | 墙钟时间节省 | 框架中位数（论文 §6.4） |
 | :--- | :--- | :---: | :---: | :---: | :--- |
 | **NanoBot** | Qwen3.6-Plus | 69.0% | +0.039 | 64.4% | Token 中位数 **65.0%** / 耗时中位数 **59.3%** |
 | | DeepSeek-V4-Flash | 22.4% | +0.140 | 25.6% | |
@@ -348,7 +412,7 @@ $$r^* = \arg\min_{r \in \mathcal{R}_{o,h}} \widehat{C}(r \mid g) \quad \text{s.t
 | **RAG Agent** | 迭代调用 `retrieve(query, scope)` + 保留原生工具 | **8 / 15 掉分** | **8 / 15 耗时反超 Naive** | 缺少显式槽位覆盖台账与预算回退，反复改写查询陷入检索-重读空转 |
 | **ACON (ICML 2026)** | 辅助模型压缩环境观测与交互历史 | **5 / 15 掉分** | **6 / 15 Token 与耗时双双高于 Naive** | 后置生成式压缩自带额外 LLM 调用成本与串行延迟，压缩本身损失精确锚点 |
 | **Obs. Masking (Complexity Trap)** | 固定保留最近 10 条观测、屏蔽更早观测 | **5 / 15 掉分** | 中等省 Token，但长程一致性弱 | 机械按步数丢弃而非按证据槽位管理，早期关键事实被抹除 |
-| **SparseRead（本文）** | 双层意图协议 + 自适应异构 Reader + $2L$ 预算门控 | **0 / 15 掉分（15/15 保持或反超）** | 省 **27.0%–92.9%** Token、**23.0%–88.9%** 时间；6 组 Token 最少、9 组耗时最短；多文件审计 5/5 双冠且得分 **+17.8 至 +34.5 pp** | 在准入前拦截冗余、以结构化锚点压缩活跃集、用 $2L$ 忠实回退兜底复杂案例 |
+| **SparseRead（本文）** | 双层意图协议 + 自适应异构 Reader + $`2L`$ 预算门控 | **0 / 15 掉分（15/15 保持或反超）** | 省 **27.0%–92.9%** Token、**23.0%–88.9%** 时间；6 组 Token 最少、9 组耗时最短；多文件审计 5/5 双冠且得分 **+17.8 至 +34.5 pp** | 在准入前拦截冗余、以结构化锚点压缩活跃集、用 $`2L`$ 忠实回退兜底复杂案例 |
 
 ### 3.4 核心三大组件消融深度剖析（论文 §6.5 & Appendix C）
 
@@ -363,13 +427,13 @@ $$r^* = \arg\min_{r \in \mathcal{R}_{o,h}} \widehat{C}(r \mid g) \quad \text{s.t
 | **验证操作有效填补缺口率** | 37% | 82% | **89%** | **+52 pp** |
 | **因缺失证据导致的答题失败率** | 25% | 显著下降 | **5%** | **-20 pp** |
 
-**机理洞察**：访问意图 $h_a$ 的单项边际收益大于会话意图 $h_s$（因为长程任务每步子目标都在变，死守开场需求反而错位）；但在 $h_a$ 基础上保留 $h_s$ 补全缺省约束，可进一步把重复阅读从 1.9 压至 1.5、有效验证从 82% 推至 89%。
+**机理洞察**：访问意图 $`h_a`$ 的单项边际收益大于会话意图 $`h_s`$（因为长程任务每步子目标都在变，死守开场需求反而错位）；但在 $`h_a`$ 基础上保留 $`h_s`$ 补全缺省约束，可进一步把重复阅读从 1.9 压至 1.5、有效验证从 82% 推至 89%。
 
 #### 2. Adaptive Reader Backends 定位方法消融（Figure 8b，47 篇 LooGLE 文档 / 741 问题）
 
-离线评估口径：命中（Hit）定义为单次返回覆盖 $\ge 80\%$ 人工标注证据；暴露量为同文档 5 问中位单次 `collect` 返回字符数：
+离线评估口径：命中（Hit）定义为单次返回覆盖 $`\ge 80\%`$ 人工标注证据；暴露量为同文档 5 问中位单次 `collect` 返回字符数：
 
-| 文本 Reader 定位方法 | 证据命中率（$\ge 80\%$ 覆盖） | 中位单次暴露字符数 | 关键启示 |
+| 文本 Reader 定位方法 | 证据命中率（$`\ge 80\%`$ 覆盖） | 中位单次暴露字符数 | 关键启示 |
 | :--- | :---: | :---: | :--- |
 | **Lexical Matching（词法匹配）** | 39.5% | 780 chars | 暴露最小，但遇到同义改写/跨句推理召回断崖 |
 | **BM25 Windows** | 60.1% | 1,497 chars | 统计词频加权显著抬升命中率（+20.6 pp） |
@@ -378,7 +442,7 @@ $$r^* = \arg\min_{r \in \mathcal{R}_{o,h}} \widehat{C}(r \mid g) \quad \text{s.t
 
 #### 3. Budgeted Read Gate 预检验证（Figure 8c）与 Native-Fit 经济边界对照（Appendix C / Figure 9）
 
-- **交付前 vs 交付后预算检查（DeepSeek-V4-Flash，5 任务 × 3 重复）**：按 $(E+L)/L$ 归一化统计，**交付后检查**导致 3 次回退升级越界至 **2.10–2.33×** 全量视图；改为**交付前双检**后，全部 6 组暴露比均被严格锁死在 **1.62–1.93×**（15 次运行中 5 次平稳升级，0 次越过 $2L$ 理论天花板）。
+- **交付前 vs 交付后预算检查（DeepSeek-V4-Flash，5 任务 × 3 重复）**：按 $`(E+L)/L`$ 归一化统计，**交付后检查**导致 3 次回退升级越界至 **2.10–2.33×** 全量视图；改为**交付前双检**后，全部 6 组暴露比均被严格锁死在 **1.62–1.93×**（15 次运行中 5 次平稳升级，0 次越过 $`2L`$ 理论天花板）。
 - **Native-Fit 对照集上的“强行稀疏灾难” vs Gate 准入拯救（NanoBot + DeepSeek-V4-Flash，8 项匹配任务）**：
 
 | 任务类型与编号 | 无门控强制稀疏（vs Naive Token 变化） | 启用 Read Gate（vs Naive Token 变化） | 任务得分对比（Naive → Gate） | 体制属性 |
@@ -392,24 +456,24 @@ $$r^* = \arg\min_{r \in \mathcal{R}_{o,h}} \widehat{C}(r \mid g) \quad \text{s.t
 
 ### 3.5 与 SWE-agent 固定 100 行窗口及全量读取的 Token–准确率帕累托前沿剖析
 
-将 **Full-View Native Read**、**SWE-agent 固定 100 行滑窗（NeurIPS 2024）** 与 **SparseRead** 置于统一的 **（Token 成本, 任务解决率）帕累托前沿**坐标系下审视（说明：SWE-agent 未直接参与 arXiv:2608.22237 原文表格测试，以下对比基于 SWE-agent 原文 `arXiv:2405.15793` 的 100 行窗口 + $k=5$ 观测折叠机制与 SparseRead 实测机制的严格体系结构对照，并将在第四节代码 2 中给出 PyTorch 数值仿真验证）：
+将 **Full-View Native Read**、**SWE-agent 固定 100 行滑窗（NeurIPS 2024）** 与 **SparseRead** 置于统一的 **（Token 成本, 任务解决率）帕累托前沿**坐标系下审视（说明：SWE-agent 未直接参与 arXiv:2608.22237 原文表格测试，以下对比基于 SWE-agent 原文 `arXiv:2405.15793` 的 100 行窗口 + $`k=5`$ 观测折叠机制与 SparseRead 实测机制的严格体系结构对照，并将在第四节代码 2 中给出 PyTorch 数值仿真验证）：
 
-1. **全量读取（右下象限 — 高成本、易受稀释）**：单步暴露即达 $100\%\,L$，对单文件小任务实现最高召回，但面对长文档、多文件审计包与 Web 深搜时，Token 消耗居于前沿最右端，且因 94%–97% 噪声导致的注意力稀释与误操作，准确率反而被稀疏方案反超（如多文件审计低 17.8–34.5 pp）。
+1. **全量读取（右下象限 — 高成本、易受稀释）**：单步暴露即达 $`100\%\,L`$，对单文件小任务实现最高召回，但面对长文档、多文件审计包与 Web 深搜时，Token 消耗居于前沿最右端，且因 94%–97% 噪声导致的注意力稀释与误操作，准确率反而被稀疏方案反超（如多文件审计低 17.8–34.5 pp）。
 2. **SWE-agent 固定 100 行窗口（中段折中区 — 低稀疏稳定、高分散退化）**：通过强制 100 行有界视窗消灭了单步 30k Token 刷屏，在单文件局部代码修补上性价比极高；但它本质是**位置驱动而非意图驱动**：
    - 当证据分散在 1,500 行文件的 6–8 个不相邻函数或 10 个异构文件（CSV + YAML + Log + Python）中时，固定 100 行窗口被迫执行大量低信息密度 `scroll_down`/`goto` 试探；
-   - 一旦叠加其默认的 $k=5$ 历史观测折叠，第 1–3 步查到的关键定义在后续步被折叠为占位符，引发重复打开或跨点逻辑断裂；
+   - 一旦叠加其默认的 $`k=5`$ 历史观测折叠，第 1–3 步查到的关键定义在后续步被折叠为占位符，引发重复打开或跨点逻辑断裂；
    - 无法执行“全表处理但仅暴露标量结果”的计算下沉。
 3. **SparseRead（左上帕累托前沿推手 — 低成本、高信噪比、有界兜底）**：
    - 通过 `PreviewPack`（大纲/符号表/Schema）消除盲目翻页，通过 `Read Intent + Adaptive Reader` 直接锚定跨段高信息增益证据，将高稀疏任务的暴露压至 Native 的 **7%–24%**；
-   - 通过 `Budgeted Read Gate` 在 Native-Fit 区域自动退回直通原生工具、在困难案例严格于 $2L$ 边界内无损切换全量视图，确保在全工作负载谱系上**严格支配（Dominate）**固定窗口与无门控稀疏方案。
+   - 通过 `Budgeted Read Gate` 在 Native-Fit 区域自动退回直通原生工具、在困难案例严格于 $`2L`$ 边界内无损切换全量视图，确保在全工作负载谱系上**严格支配（Dominate）**固定窗口与无门控稀疏方案。
 
 ### 3.6 成功前提与四大工程失效边界
 
 作为 Staff 科学家，必须同样清醒地标出 SparseRead 的真实失效边界（其中多条在论文自身与开源 `README.md` 均作了诚实披露）：
 
-1. **小文件与代码密集编辑区的“协议税倒挂”边界**：当目标文件 $< 4\ \text{KiB}$（或处于频繁逐行编辑/执行的 `.py/.sh/.toml` 单代码文件场景）时，`sro_preview → sro_read` 的多轮工具交互序列化开销大于直接读取全文。开源版 `BenefitGate` 因此显式将 `_NATIVE_TEXT_EXTS = {".py", ".sh", ".toml", ".ini", ".cfg", ".conf"}` 与小对象直接放行至 Native 工具。
-2. **多轮回退触发的 KV Prefix Cache 抖动边界**：虽然正常稀疏读严格追加对话历史（对 Prefix Cache 100% 友好），但一旦触发 `FullViewFallback` 并退休先前稀疏观测，编辑点之后的 KV 前缀即刻失效；若回退发生在临近收尾轮次（$R_{\mathrm{rem}} < R_{\mathrm{rem}}^*$），会产生一次性的额外 Prefill 延迟抖动。
-3. **低能力模型或极端模糊意图的退化边界**：虽然协议具备 `HintSpec` 畸形字段自愈和 `scout` 兜底，但若基座模型持续提交极度宽泛、无具名槽位的意图（如“把所有细节告诉我”），控制层会迅速打满 $E \to L$ 并升级全量回退，此时退化为至多 $2L$ 的有界开销而非省 Token。
+1. **小文件与代码密集编辑区的“协议税倒挂”边界**：当目标文件 $`< 4\ \text{KiB}`$（或处于频繁逐行编辑/执行的 `.py/.sh/.toml` 单代码文件场景）时，`sro_preview → sro_read` 的多轮工具交互序列化开销大于直接读取全文。开源版 `BenefitGate` 因此显式将 `_NATIVE_TEXT_EXTS = {".py", ".sh", ".toml", ".ini", ".cfg", ".conf"}` 与小对象直接放行至 Native 工具。
+2. **多轮回退触发的 KV Prefix Cache 抖动边界**：虽然正常稀疏读严格追加对话历史（对 Prefix Cache 100% 友好），但一旦触发 `FullViewFallback` 并退休先前稀疏观测，编辑点之后的 KV 前缀即刻失效；若回退发生在临近收尾轮次（$`R_{\mathrm{rem}} < R_{\mathrm{rem}}^*`$），会产生一次性的额外 Prefill 延迟抖动。
+3. **低能力模型或极端模糊意图的退化边界**：虽然协议具备 `HintSpec` 畸形字段自愈和 `scout` 兜底，但若基座模型持续提交极度宽泛、无具名槽位的意图（如“把所有细节告诉我”），控制层会迅速打满 $`E \to L`$ 并升级全量回退，此时退化为至多 $`2L`$ 的有界开销而非省 Token。
 4. **领域高度特异语法与隐式跨脚本依赖边界（GLM-5.1 AI for Science 唯一回归归因）**：在 MDGYM LAMMPS 脚本生成任务中，科学脚本库往往存在强耦合的物理场参数顺序依赖（力场系数、单位制、边界条件分散在多个样例与头文件隐式约定中）；部分模型在稀疏读取片段时若未能主动发起 `verify` 校验隐式全局约束，可能遗漏耦合参数导致脚本物理合法性略微回退（这正是论文 30 组中唯一出现轻微回归的 1 组）。
 
 ---
@@ -422,12 +486,12 @@ $$r^* = \arg\min_{r \in \mathcal{R}_{o,h}} \widehat{C}(r \mid g) \quad \text{s.t
 
 | 论文核心概念 / 公式 | 开源源码路径（`Liuzedooong/SparseReading`） | 核心类 / 函数 / 常量锚点 | 关键实现细节 |
 | :--- | :--- | :--- | :--- |
-| **Read Intent Protocol**（$h_a, h_s$、五动作 $\mathcal{A}$、`EvidencePack`） | `packages/sparseread-core/src/sparseread/core/models.py` | `HintSpec`, `SlotSpec`, `EvidenceBlock`, `EvidencePack`, `PreviewPack`, `FileCard`, `VALID_MODES` | 定义 `Mode = {"scout","focus","refine","verify","collect"}`、`Want = {"fact","count","verbatim","table","schema","list"}`；内置 `MAX_HINT_NEEDLES=10`、`MAX_HINT_SLOTS=12` 及 LLM 畸形 JSON/DSML 自动修复 `_repair_embedded_slots()` 与溢出针自动转槽位机制 |
+| **Read Intent Protocol**（$`h_a, h_s`$、五动作 $`\mathcal{A}`$、`EvidencePack`） | `packages/sparseread-core/src/sparseread/core/models.py` | `HintSpec`, `SlotSpec`, `EvidenceBlock`, `EvidencePack`, `PreviewPack`, `FileCard`, `VALID_MODES` | 定义 `Mode = {"scout","focus","refine","verify","collect"}`、`Want = {"fact","count","verbatim","table","schema","list"}`；内置 `MAX_HINT_NEEDLES=10`、`MAX_HINT_SLOTS=12` 及 LLM 畸形 JSON/DSML 自动修复 `_repair_embedded_slots()` 与溢出针自动转槽位机制 |
 | **Budgeted Read Gate / 收益准入门控**（Native Bypass vs Sparse Force） | `packages/sparseread-core/src/sparseread/core/benefit_gate.py` | `BenefitGate.decide()`, `_decide_collection()`, `GateContext`, `BenefitDecision` | 维护确定性收益下限 `_DOCUMENT_FORCE_BYTES=4096`、`_COLLECTION_FORCE_BYTES=8192`、`_TEXT_COLLECTION_FORCE_BYTES=24576`、`_COLLECTION_FORCE_FILES=8`；将 `.py/.sh/.toml/.ini/.cfg/.conf` 归入 `_NATIVE_TEXT_EXTS` 直通原生工具；输出三态模式 `force_sro`/`native`/`advisory`（映射动作 `intercept`/`pass`/`nudge`） |
 | **Episode 生命周期与租约控制** | `packages/sparseread-core/src/sparseread/core/episode.py` | `EpisodeController.bind()`, `mark_ready()`, `ReadingEpisode` | 按 `conversation_id` 维护单活跃 Episode 租约（状态机 `open -> evidence_ready -> resolved`）；用 `_related_scope()` 检查父子路径归属，支持目标/覆盖变更触发重开与 `resume_resolved` 续接 |
 | **Algorithm 1 总控编排 + SHA-256 版本校验 + Full-View Fallback** | `packages/sparseread-core/src/sparseread/core/orchestrator.py` | `SparseReadingOrchestrator.card()`, `preview()`, `read()`, `raw()`, `_budget()`, `_collection_budget()` | 公开核心入口 `sro_preview` / `sro_read` / `sro_raw`；在 `read()` 中执行**前后双 SHA-256 哈希校验**（`before == after`）与 PDF 绑定检查防 TOCTOU 脏读；默认单文件字符预算 `scout=1800 / focus=3500 / refine=3500 / verify=1200 / collect=2800`，多文件集合默认 `5000 / 7000 / 20000 / 20000 / 16000`；`raw()` 通过版本绑定 `raw_ref` 提供精确全量/区间/选择器回退（PDF 单单元保护上限 50,000 字符） |
 | **Shell 越权防绕过策略（防偷跑 `cat`/`pdftotext`）** | `packages/sparseread-core/src/sparseread/core/policy.py` | `SparseCommandPolicy.guard()`, `record_result()` | 拦截针对大型支持对象的无界 `cat`/`head`/`tail`、`pdftotext -`、原始 PDF `grep`/`rg`、Office XML `unzip -p`、绕过 SRO 的 Python `open()`/`read_csv()`，以及已就绪 `slot_digest`/集合摘要的重复读取与完全相同的失败重试 |
-| **Adaptive Reader Backends（异构证据平面）** | `packages/sparseread-core/src/sparseread/core/readers/{text,structured,collection,native_pdf}.py` + `preview.py` + `denoise.py` | `TextReader`, `StructuredReader`, `CollectionReader`, `PreviewBuilder`, `denoise_text()` | `TextReader` 提取段落/页眉锚点并解析多槽位 `slot_digest`；`StructuredReader` 负责 CSV/XLSX/JSON/YAML 列投影、键路径与 `calc_ready` TSV 切片；`CollectionReader` 先建多文件清单再聚合跨文件证据；`denoise.py` 执行无损去噪（压缩重复日志块、最小化 JSON/YAML 空白）降低忠实全量视图 $L$ |
+| **Adaptive Reader Backends（异构证据平面）** | `packages/sparseread-core/src/sparseread/core/readers/{text,structured,collection,native_pdf}.py` + `preview.py` + `denoise.py` | `TextReader`, `StructuredReader`, `CollectionReader`, `PreviewBuilder`, `denoise_text()` | `TextReader` 提取段落/页眉锚点并解析多槽位 `slot_digest`；`StructuredReader` 负责 CSV/XLSX/JSON/YAML 列投影、键路径与 `calc_ready` TSV 切片；`CollectionReader` 先建多文件清单再聚合跨文件证据；`denoise.py` 执行无损去噪（压缩重复日志块、最小化 JSON/YAML 空白）降低忠实全量视图 $`L`$ |
 | **跨框架薄适配器与 MCP / Hook 接入** | `packages/sparseread-core/src/sparseread/core/tools.py` + `integrations/{claude,opencode,openclaw,nanobot,codex,pi}/` | `SroPreviewTool`, `SroReadTool`, `SroRawTool`, `SroCardTool`, `SparseReadAgentWrapper` | Claude Code 通过 `claude_mcp.py` + 事件 `hook.py` 注入；OpenCode / OpenClaw 通过 TypeScript 插件 + Python Bridge 桥接；NanoBot 直接注册原生 `AgentLoop` 工具；Codex CLI / Pi 通过项目插件与 MCP 接入 |
 
 ### 4.2 论文理论模型（v3）与开源工程实现（v0.1.4）的四大实战差异
@@ -436,14 +500,14 @@ $$r^* = \arg\min_{r \in \mathcal{R}_{o,h}} \widehat{C}(r \mid g) \quad \text{s.t
 
 1. **容错式协议自愈（Defensive Protocol Self-Healing）**：论文 Algorithm 1 将 `Validate()` 抽象为二值校验，但真实前沿模型（甚至旗舰模型）在高并发工具调用中常把多个 JSON 槽位粘连进单个字符串或混入 XML/DSML 标签，或传错同义词（如把 `want="verbatim"` 写成 `"exact quotes"`）。`models.py` 在 `HintSpec.from_obj()` 中内置了 `WANT_ALIASES` / `SCOPE_ALIASES` 归一化、正则切片 `_repair_embedded_slots()` 与溢出 `needles` 自动转 `SlotSpec`（标记 `repair_ok` 非阻塞告警），大幅降低了协议校验失败引发的空转轮次。
 2. **双 SHA-256 防 TOCTOU（Time-of-Check to Time-of-Use）脏读**：`orchestrator.py` 在读取非 PDF 文本执行 `collect`/多槽位解析时，并非只在进入函数时算一次 SHA-256，而是在调用 `text_reader.read()` **之前计算 `before`、之后立即重算 `after`**；仅当 `before == after` 才缓存该 `slot_digest`，一旦文件在读取期间被并发进程修改，立刻清空该制品的槽位缓存。
-3. **无损紧凑化压缩直接压低全量基准 $L$**：`core/denoise.py` 实现了 HTML 正文抽取、重复日志块折叠与 JSON/YAML 空白最小化。由于 Proposition 4.1 的预算上界 $2L$ 锚定在最便宜的忠实全量视图长度 $L = |f(o)|$ 上，把原始冗长格式无损紧凑化后，不仅直接压低了全量回退成本，还联动收紧了稀疏探索上限！
+3. **无损紧凑化压缩直接压低全量基准 $`L`$**：`core/denoise.py` 实现了 HTML 正文抽取、重复日志块折叠与 JSON/YAML 空白最小化。由于 Proposition 4.1 的预算上界 $`2L`$ 锚定在最便宜的忠实全量视图长度 $`L = |f(o)|`$ 上，把原始冗长格式无损紧凑化后，不仅直接压低了全量回退成本，还联动收紧了稀疏探索上限！
 4. **“防偷跑”命令策略与按扩展名白名单务实妥协**：真实 Coding Agent 往往同时持有 `bash` 工具与 `sro_read` 工具。如果仅靠 Prompt 劝导，模型经常绕过 SparseRead 直接用 `cat huge.log` 或 `python -c "open('big.csv').read()"` 灌爆上下文。`policy.py` 中的 `SparseCommandPolicy.guard()` 提供了底层硬拦截；同时 `benefit_gate.py` 非常务实地对 `.py/.sh/.toml` 等常规代码配置文件放行原生读写，避免在高频写改代码场景下引入不必要的协议税。
 
 ---
 
-### 4.3 最小可运行验真代码 1：SparseRead 分层准入控制与 $2L$ 预算门控引擎（Python 3.11）
+### 4.3 最小可运行验真代码 1：SparseRead 分层准入控制与 $`2L`$ 预算门控引擎（Python 3.11）
 
-下面这段独立脚本完整忠实实现了论文 **Algorithm 1 + Proposition 4.1 + Appendix E 95% Wilson 可靠性选型**，涵盖分层结构化索引（AST/大纲/表头）、双层意图合并、双 SHA-256 防篡改、处理作用域与模型暴露解耦（全表精确聚合暴露 $<2\%$），以及**交付前检查（严格 $\le 2L$）vs 交付后检查（复现 $>2L$ 越界）**的直接对照验真：
+下面这段独立脚本完整忠实实现了论文 **Algorithm 1 + Proposition 4.1 + Appendix E 95% Wilson 可靠性选型**，涵盖分层结构化索引（AST/大纲/表头）、双层意图合并、双 SHA-256 防篡改、处理作用域与模型暴露解耦（全表精确聚合暴露 $`<2\%`$），以及**交付前检查（严格 $`\le 2L`$）vs 交付后检查（复现 $`>2L`$ 越界）**的直接对照验真：
 
 ```python
 from __future__ import annotations
@@ -973,13 +1037,13 @@ if __name__ == "__main__":
     )
 ```
 
-> **实测输出验证（Python 3.11.9）**：高稀疏长文档三槽位审计仅暴露全文 **10.3%** 即实现 100% 槽位覆盖；600 行交易明细全表求和扫描 100% 数据行，仅向模型暴露 **199 / 11,425 字符（1.74%）**；极端对抗连续精读下，交付前检查严格停在 **1.875L（$\le 2L$）**，而交付后检查越界至 **2.096L（$> 2L$）**，精准复现论文 Figure 8(c) 机理。
+> **实测输出验证（Python 3.11.9）**：高稀疏长文档三槽位审计仅暴露全文 **10.3%** 即实现 100% 槽位覆盖；600 行交易明细全表求和扫描 100% 数据行，仅向模型暴露 **199 / 11,425 字符（1.74%）**；极端对抗连续精读下，交付前检查严格停在 **1.875L（$`\le 2L`$）**，而交付后检查越界至 **2.096L（$`> 2L`$）**，精准复现论文 Figure 8(c) 机理。
 
 ---
 
 ### 4.4 最小可运行验真代码 2：PyTorch 2.x 信息增益渐进稀疏阅读与帕累托前沿注意力稀释仿真
 
-本脚本基于 PyTorch 2.x 实现两项关键定量验真：① 构建多头缩放点积自注意力（Multi-Head SDPA）稀释模型，定量观测无关噪声块如何压低有效证据的注意力质量（`evidence_attn_mass`）；② 实现单位回放成本信息增益最大化的渐进式稀疏阅读循环，并在**高稀疏（3.3%）、中稀疏分散（15.0%）、全量 Native-Fit（80.0%）**三大工况下横向对比 **Full-View Native**、**SWE-agent 固定 100 行滑窗（含 $k=5$ 折叠）**、**无门控强制稀疏**与 **SparseRead 完整门控版** 的帕累托前沿：
+本脚本基于 PyTorch 2.x 实现两项关键定量验真：① 构建多头缩放点积自注意力（Multi-Head SDPA）稀释模型，定量观测无关噪声块如何压低有效证据的注意力质量（`evidence_attn_mass`）；② 实现单位回放成本信息增益最大化的渐进式稀疏阅读循环，并在**高稀疏（3.3%）、中稀疏分散（15.0%）、全量 Native-Fit（80.0%）**三大工况下横向对比 **Full-View Native**、**SWE-agent 固定 100 行滑窗（含 $`k=5`$ 折叠）**、**无门控强制稀疏**与 **SparseRead 完整门控版** 的帕累托前沿：
 
 ```python
 from __future__ import annotations
@@ -1275,7 +1339,7 @@ if __name__ == "__main__":
 
 > **实测输出验证（Python 3.11.9 + PyTorch 2.12.1）**：
 > - **高稀疏（3.3% 证据）**：Full-View Native 的 `evidence_attn_mass` 被稀释至 **0.648**（`replay=135,000`），而 SparseRead 将注意力聚焦度抬升至 **0.952**，原始暴露 **1,850 tok（较 Native 降 87.7%、较 SWE-agent 100L 窗降 63.0%）**，缓存计费 **3,615.0**（较 SWE-agent 降 **48.4%**）；
-> - **中稀疏跨段（15.0%，分散于 8 个窗口）**：SWE-agent 因 $k=5$ 历史观测折叠遗失早期窗口锚点，模拟得分跌至 **0.6739**，SparseRead 以 **4,550 tok** 紧凑证据包维持 **0.9820** 高分；
+> - **中稀疏跨段（15.0%，分散于 8 个窗口）**：SWE-agent 因 $`k=5`$ 历史观测折叠遗失早期窗口锚点，模拟得分跌至 **0.6739**，SparseRead 以 **4,550 tok** 紧凑证据包维持 **0.9820** 高分；
 > - **全量 Native-Fit（80.0%）**：无门控强制稀疏导致回放暴露飙升 **+214.8%**（424,950 vs 135,000），而完整门控版精确旁路至 Native 零额外税费。
 
 ---
@@ -1286,7 +1350,7 @@ if __name__ == "__main__":
 
 截至 2026 年底，围绕“百轮长程 Agent 上下文爆炸与成本墙”的治理体系已收敛为**四个相互正交、可逐层叠加的工程平面**，SparseRead 恰好卡位在最上游的**外部准入控制层（L1）**：
 
-1. **L1 准入前阅读控制层（SparseRead, arXiv:2608.22237）**：在外部数据进入上下文**之前**做有状态协议治理、异构后端定位与 $2L$ 预算回退；完全不改动模型权重、不引入额外生成式压缩模型，且允许下游剪枝器以 Reader Backend 形态热插拔。
+1. **L1 准入前阅读控制层（SparseRead, arXiv:2608.22237）**：在外部数据进入上下文**之前**做有状态协议治理、异构后端定位与 $`2L`$ 预算回退；完全不改动模型权重、不引入额外生成式压缩模型，且允许下游剪枝器以 Reader Backend 形态热插拔。
 2. **L2 观测级智能剪枝层（SWE-Pruner, arXiv:2601.16746；SWE-Pruner Pro, arXiv:2607.18213；Squeez, arXiv:2604.04979）**：面向工具返回文本做任务条件化（Task-Conditioned）行级/词级剪枝，其中 SWE-Pruner Pro 甚至利用 Coder LLM 内部隐状态表征决定剪枝行。**协同关系**：正如 SparseRead §7 所指出，SWE-Pruner 与 Squeez 完全可以作为 SparseRead 的插件式 `Reader` 后端，实现“协议状态机 + 神经行级剪枝”双剑合璧。
 3. **L3 轨迹历史折叠与记忆压缩层（ACON, ICML 2026；AgentFold, arXiv:2510.24699；CoACT, arXiv:2607.02911；Observation Masking / Complexity Trap, arXiv:2508.21433；WikiTrace, arXiv:2611.14320）**：针对**已经进入多轮对话历史**的旧轨迹执行主动折叠、动作保持压缩或证据绑定记忆归档，解决超过 30–100 步后的跨任务上下文增长。
 4. **L4 模型原生稀疏注意力与存储协同层（DeepSeek NSA, arXiv:2502.11089；MiniMax MFlashKV + MSA2, 2026.12；Evolving Infra, arXiv:2611.12304）**：在 GPU Tensor Core 与 NVMe SSD 存储层次加速已进入上下文的 KV 读写与注意力计算。
@@ -1297,9 +1361,9 @@ if __name__ == "__main__":
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | **干预时机** | **准入前（Pre-Admission）** | 读取时固定截断 | 工具输出后、入历史前 | 多轮入历史之后 | 检索前 / 迭代中 |
 | **模型权重/微调依赖** | **零（Training-Free）** | 零 | 需轻量剪枝头或内部表征访问 | 需辅助压缩模型或专项微调 | 需 Embedding + Reranker |
-| **Prefix Cache 友好度** | **极高**（普通读纯追加；仅回退退休打破） | 中（$k=5$ 折叠每步变动历史） | 高（入历史前剪枝，入后不变） | 低（改写历史前缀触发重算） | 高 |
+| **Prefix Cache 友好度** | **极高**（普通读纯追加；仅回退退休打破） | 中（$`k=5`$ 折叠每步变动历史） | 高（入历史前剪枝，入后不变） | 低（改写历史前缀触发重算） | 高 |
 | **处理作用域与暴露解耦** | **支持（支持全表精确计算仅暴露标量）** | 不支持 | 不支持 | 不支持 | 不支持 |
-| **Native-Fit 防倒挂机制** | **硬门禁旁路 + 严格 $2L$ 回退界** | 靠多轮 `scroll` 硬扛 | 依赖剪枝模型自判断 | 无预算上界保证 | 无全量兜底易永久漏召回 |
+| **Native-Fit 防倒挂机制** | **硬门禁旁路 + 严格 $`2L`$ 回退界** | 靠多轮 `scroll` 硬扛 | 依赖剪枝模型自判断 | 无预算上界保证 | 无全量兜底易永久漏召回 |
 | **最适核心工作负载** | **异构多文件审计、长文档/PDF、Web 深搜、结构化表分析** | 单仓库 Python 源码局部定位修补 | 终端超长报错日志与单文件代码输出裁剪 | 超百步长程规划与跨会话记忆沉淀 | 百万级海量静态知识库冷检索 |
 
 ### 5.3 大厂生产级 Agent 外部内容准入与多路路由决策图
@@ -1328,25 +1392,25 @@ flowchart LR
    - 仅靠在 System Prompt / `SKILL.md` 里劝导模型主动调用 `sro_preview`/`sro_read`（`advisory` 模式）在冷启动灰度期最安全（`SparseReading` v0.1.4 针对 OpenCode V2 默认先启 `advisory` 模式，稳定运行 48 小时后才建议切 `auto`）；
    - 但在高吞吐生产集群中，模型一旦陷入长程焦虑极易退回 `cat` 或原生 `Read` 整文件。因此大厂落地必须结合 **Hook 拦截 + `SparseCommandPolicy` 命令门禁**，对超阈值文件执行硬拦截并把结构化重导向提示反馈给模型。
 2. **Prefix Cache 协同策略：动态条件退休（Conditional Retirement）取代盲目一刀切**：
-   - 在 vLLM Automatic Prefix Caching / SGLang RadixAttention / 商用 Prompt Caching API 环境下，严格执行前文推导的 $R_{\mathrm{rem}} > R_{\mathrm{rem}}^* = \frac{(1-\alpha)P_{\mathrm{suffix}}}{\alpha E_{\mathrm{retire}}}$ 判据：长程早期回退果断退休旧稀疏观测以释放 KV 显存与降低后续回放账单；临近最终答复阶段（如剩余 $\le 2$ 步）则选择追加不改前缀，彻底规避无谓的 Prefill 尾延迟尖刺。
+   - 在 vLLM Automatic Prefix Caching / SGLang RadixAttention / 商用 Prompt Caching API 环境下，严格执行前文推导的 $`R_{\mathrm{rem}} > R_{\mathrm{rem}}^* = \frac{(1-\alpha)P_{\mathrm{suffix}}}{\alpha E_{\mathrm{retire}}}`$ 判据：长程早期回退果断退休旧稀疏观测以释放 KV 显存与降低后续回放账单；临近最终答复阶段（如剩余 $`\le 2`$ 步）则选择追加不改前缀，彻底规避无谓的 Prefill 尾延迟尖刺。
 3. **多租户与沙箱路径安全边界**：
    - `CollectionReader` 与 `raw(selector=...)` 涉及目录遍历与符号链接解析，在企业级多租户环境中必须强制执行两重硬边界（`orchestrator.py` 已内置参考实现）：① 所有目标路径必须校验 `resolved.relative_to(workspace_root)` 严防 `../` 路径穿越；② 结合宿主审批白名单 `_approved_files` 与只读挂载，杜绝外部文档诱导 Agent 越权读取宿主机密钥或配置。
 4. **线上可观测性与 ROI 闭环看板**：
-   - 严禁用在线无标签点击/复读行为直接反向更新可靠性 $\widehat{p}_{\mathrm{valid}}$（防止自激退化）；线上应将指标严格拆分为两套看板：**成本与效率看板**（在线实时采集：暴露压缩比 $E/L$、单 Episode 回退率、Pre-Delivery 拦截占比、重复读次数、Prefix Cache 命中率）与**可靠性校准看板**（离线金标校准集定期回归 Wilson 下界，新增后端必须先过 $n \ge 20$ 且下界 $\ge 0.6$ 门禁方可放量）。
+   - 严禁用在线无标签点击/复读行为直接反向更新可靠性 $`\widehat{p}_{\mathrm{valid}}`$（防止自激退化）；线上应将指标严格拆分为两套看板：**成本与效率看板**（在线实时采集：暴露压缩比 $`E/L`$、单 Episode 回退率、Pre-Delivery 拦截占比、重复读次数、Prefix Cache 命中率）与**可靠性校准看板**（离线金标校准集定期回归 Wilson 下界，新增后端必须先过 $`n \ge 20`$ 且下界 $`\ge 0.6`$ 门禁方可放量）。
 
 ---
 
 ## 六、字节/阿里/腾讯二三面论文硬核连环追问（5 组深度拷打）
 
-### 追问组 1：Budgeted Read Gate 的 $2L$ 竞争比本质与多维边界拷打
+### 追问组 1：Budgeted Read Gate 的 $`2L`$ 竞争比本质与多维边界拷打
 
-- **面试官原题**：SparseRead 证明了单 Episode 暴露不超过 $2L$，这套机制在数学上到底保证了什么、**没保证什么**？如果我的 Agent 任务在一个 40 轮对话里先后读了 5 个文件、或者把第 1 轮读的内容一直留在上下文里，这个 $2L$ 界是不是就彻底失效了？
+- **面试官原题**：SparseRead 证明了单 Episode 暴露不超过 $`2L`$，这套机制在数学上到底保证了什么、**没保证什么**？如果我的 Agent 任务在一个 40 轮对话里先后读了 5 个文件、或者把第 1 轮读的内容一直留在上下文里，这个 $`2L`$ 界是不是就彻底失效了？
 - **底层考察点**：考察候选人是否真正吃透在线算法（Ski-Rental）的理论假设边界，能否清晰区分“单 Episode 无权重暴露”与“多轮回放账单/端到端延迟/会话级总成本”，以及是否读过论文 Proposition 4.1 的严密声明与 Appendix A 证明。
 - **3 层递进追问与 Staff 级高分回答**：
-  - **L1（基本面 — $2L$ 保证与非保证项的精确切割）**：Proposition 4.1 严格保证的是：**针对单个固定版本制品的单次阅读 Episode，在排除独立有界的 Preview 与协议元数据后，累计无权重原始暴露字符数 $\le 2L \le 2N$**（$L=|f(o)|$ 为最便宜忠实全量视图长度）。它**不直接保证**四件事：① 跨步回放加权成本 $C_{\mathrm{exposure}}=\sum |e_i|R_i$；② 实际 API 计费账单（还受 Prefix Caching 命中率与输出 Token 影响）；③ 端到端墙钟延迟（多轮稀疏交互本身有往返 RTT 延迟）；④ 相对“先知 Oracle”的竞争比（若先知一步直取 5% 证据，SparseRead 回退时相对先知可能达 $40\times$，它锚定的是 **Native 全量基线 $L$**）。
-  - **L2（深化 — Pre-Delivery vs Post-Delivery 差在哪？为什么常数 2 是紧的？）**：这与确定性滑雪租赁问题完全同构——租用成本是稀疏批次 $\Delta E_t$，买断成本是忠实全量视图 $L$。之所以必须在 Algorithm 1 第 11–14 行对**估算长度与无损序列化后实际长度**做交付前双检，是因为若在 $E=L-\epsilon$ 时先放行大小为 $\delta$ 的批次再升级全量回退，最坏暴露就会突破 $2L$ 变成 $2L+\delta$（论文 Fig 8(c) 实测 Post-Delivery 冲到 2.10–2.33×，Pre-Delivery 严锁在 1.62–1.93×）。如果希望进一步压低期望竞争比，理论上可引入随机化滑雪租赁（按指数分布概率在阈值 $b \in [0, L]$ 提前触发回退），把**期望竞争比**从 $2$ 压到 $\frac{e}{e-1} \approx 1.582$；但在确定性工程审计与可复现评测场景下，确定性阈值 $L$ 避免过早放弃高价值局部验证，工程上更稳健。
-  - **L3（架构升维 — 如何扩展到多轮回放加权 $C_{\mathrm{exposure}}$ 与跨文件 Session 预算？）**：单 Episode $2L$ 只是底层防线。在多文件长程生产 Agent 中，应在控制层之上叠加两级预算：① **Episode 内回放感知预算**：把准入检查升级为 $\sum_{j \le k} |e_j| \widehat{R}_j + |b_k|\widehat{R}_k \le \beta \cdot L \cdot \widehat{R}_{\mathrm{full}}$，防止在轨迹极早期就把预算挥霍在低价值批次上；② **Session 级全局 Token 池 + 跨文件 LRU 淘汰/证据摘要归档**：对跨 5 个文件的总上下文施加上限，把已 `resolved` Episode 的非核心中间块折叠为仅保留锚点指针的轻量 `slot_digest`（借鉴 WikiTrace 证据绑定记忆），防止 5 个局部合法的 $2L$ 叠加撑爆全局上下文窗。
-- **高频踩坑排雷**：千万不要把 $2L$ 吹嘘成“总账单或总推理时间不超过原生 2 倍”！面试官只要追问一句“如果稀疏读发起了 6 轮串行 LLM 调用，每轮回放前面历史再加上 6 次网络 RTT，总耗时怎么可能受 $2L$ 约束？”，吹牛者立刻当场社死。
+  - **L1（基本面 — $`2L`$ 保证与非保证项的精确切割）**：Proposition 4.1 严格保证的是：**针对单个固定版本制品的单次阅读 Episode，在排除独立有界的 Preview 与协议元数据后，累计无权重原始暴露字符数 $`\le 2L \le 2N`$**（$`L=|f(o)|`$ 为最便宜忠实全量视图长度）。它**不直接保证**四件事：① 跨步回放加权成本 $`C_{\mathrm{exposure}}=\sum |e_i|R_i`$；② 实际 API 计费账单（还受 Prefix Caching 命中率与输出 Token 影响）；③ 端到端墙钟延迟（多轮稀疏交互本身有往返 RTT 延迟）；④ 相对“先知 Oracle”的竞争比（若先知一步直取 5% 证据，SparseRead 回退时相对先知可能达 $`40\times`$，它锚定的是 **Native 全量基线 $`L`$**）。
+  - **L2（深化 — Pre-Delivery vs Post-Delivery 差在哪？为什么常数 2 是紧的？）**：这与确定性滑雪租赁问题完全同构——租用成本是稀疏批次 $`\Delta E_t`$，买断成本是忠实全量视图 $`L`$。之所以必须在 Algorithm 1 第 11–14 行对**估算长度与无损序列化后实际长度**做交付前双检，是因为若在 $`E=L-\epsilon`$ 时先放行大小为 $`\delta`$ 的批次再升级全量回退，最坏暴露就会突破 $`2L`$ 变成 $`2L+\delta`$（论文 Fig 8(c) 实测 Post-Delivery 冲到 2.10–2.33×，Pre-Delivery 严锁在 1.62–1.93×）。如果希望进一步压低期望竞争比，理论上可引入随机化滑雪租赁（按指数分布概率在阈值 $`b \in [0, L]`$ 提前触发回退），把**期望竞争比**从 $`2`$ 压到 $`\frac{e}{e-1} \approx 1.582`$；但在确定性工程审计与可复现评测场景下，确定性阈值 $`L`$ 避免过早放弃高价值局部验证，工程上更稳健。
+  - **L3（架构升维 — 如何扩展到多轮回放加权 $`C_{\mathrm{exposure}}`$ 与跨文件 Session 预算？）**：单 Episode $`2L`$ 只是底层防线。在多文件长程生产 Agent 中，应在控制层之上叠加两级预算：① **Episode 内回放感知预算**：把准入检查升级为 $`\sum_{j \le k} |e_j| \widehat{R}_j + |b_k|\widehat{R}_k \le \beta \cdot L \cdot \widehat{R}_{\mathrm{full}}`$，防止在轨迹极早期就把预算挥霍在低价值批次上；② **Session 级全局 Token 池 + 跨文件 LRU 淘汰/证据摘要归档**：对跨 5 个文件的总上下文施加上限，把已 `resolved` Episode 的非核心中间块折叠为仅保留锚点指针的轻量 `slot_digest`（借鉴 WikiTrace 证据绑定记忆），防止 5 个局部合法的 $`2L`$ 叠加撑爆全局上下文窗。
+- **高频踩坑排雷**：千万不要把 $`2L`$ 吹嘘成“总账单或总推理时间不超过原生 2 倍”！面试官只要追问一句“如果稀疏读发起了 6 轮串行 LLM 调用，每轮回放前面历史再加上 6 次网络 RTT，总耗时怎么可能受 $`2L`$ 约束？”，吹牛者立刻当场社死。
 
 ---
 
@@ -1355,23 +1419,27 @@ flowchart LR
 - **面试官原题**：SparseRead 声称普通稀疏读不改历史前缀、完美兼容 Prefix Caching，但触发 `FullViewFallback` 时会“退休（Retire）”早期的稀疏观测以防继续回放。如果在字节/阿里的 vLLM APC 或 SGLang RadixAttention 集群上跑，删掉历史消息里的稀疏观测不是直接把后面的 KV Cache 全打穿了吗？你们怎么在工程上做最优决策？
 - **底层考察点**：考察 Track B Infra 与 Track C Agent 交叉纵深——能否把上下文编辑行为定量映射到 KV Cache 前缀树失效、Prefill 算力重算、Decode HBM 带宽与计费模型上。
 - **3 层递进追问与 Staff 级高分回答**：
-  - **L1（机理拆解 — 精确划定 KV 失效范围）**：在 RadixAttention / APC 中，KV 复用依赖 Token 序列的**精确前缀哈希匹配**。假设历史序列形如 `[System + User] + [Obs_sparse_1] + [Thought/Act_1] + [Obs_sparse_2] + [Thought/Act_2]`。当退休 `Obs_sparse_1` 与 `Obs_sparse_2` 时，`[System + User]` 之前的共享前缀 KV **依然命中**，真正被打穿的是夹在第一个被删观测之后的所有非退休段 $P_{\mathrm{suffix}}$（`Thought/Act_1 + Thought/Act_2` 等），这部分必须在下一步以全价 $1.0$ 重新 Prefill。
-  - **L2（数学定量 — 给出盈亏平衡公式与双维度判定）**：如前文第二章严格推导，令缓存折扣因子为 $\alpha \in (0,1]$，被退休的稀疏观测总量为 $E_{\mathrm{retire}}$，受牵连失效重算的后缀为 $P_{\mathrm{suffix}}$，回退后预计剩余调用轮数为 $R_{\mathrm{rem}}$。仅从账单口径看，退休严格占优的充要条件为：
-    $$R_{\mathrm{rem}} > R_{\mathrm{rem}}^* = \frac{(1-\alpha)\,P_{\mathrm{suffix}}}{\alpha\,E_{\mathrm{retire}}}$$
-    例如 $\alpha=0.1, E_{\mathrm{retire}}=12\text{K}, P_{\mathrm{suffix}}=3\text{K}$ 时，$R_{\mathrm{rem}}^* = 2.25$ 轮。从物理硬件口径看，若推理集群处于 **HBM KV 容量瓶颈（并发受限）**或模型处于 **注意力严重稀释临界区**，哪怕 $R_{\mathrm{rem}} = 2$，释放 $E_{\mathrm{retire}}$ 对应的数 GiB KV 显存（70B BF16 下 12K tok ≈ 3.66 GiB）并消除旧稀疏碎片与新全量视图之间的**重复信息双峰注意力干扰**，其系统级 Goodput 收益也常常大于一次 3K Token 的增量 Prefill（在 H100 上 3K Prefill 仅耗时数十毫秒）。
-  - **L3（系统协同 — 如何进一步压低退休带来的缓存破坏？）**：在自研推理栈（vLLM/SGLang）或 Prompt 编排层有三大高阶优化：① **状态外置隔离排布**：把极易退休的临时稀疏观测尽量推迟并集中放置在近期消息尾段，避免在两段稀疏观测之间夹杂超长 CoT 思维链，物理压小 $P_{\mathrm{suffix}}$；② **条件动态退休策略**：结合当前步数与未完成子任务数估计 $\widehat{R}_{\mathrm{rem}}$，当 $\widehat{R}_{\mathrm{rem}} \le 2$ 且 KV 显存不紧张时关闭物理删除、仅通过语义标记声明覆盖；③ **非前缀位置无关缓存（如 CacheBlend / Prompt Cache 模块化复用）**：在支持跨段 KV 拼装与局部重计算的下一代推理引擎上，连 $P_{\mathrm{suffix}}$ 的重算开销也可压缩至仅需重算少数交叉注意力层。
-- **高频踩坑排雷**：切忌只背论文原话“退休旧观测可以减少后续回放”，而忽略对 $P_{\mathrm{suffix}}$ 缓存失效的量化分析；也切忌走另一极端认为“只要打破 Prefix Cache 就绝对不能删”，忽略 12K 冗余观测每轮 Decode 都要吃满 HBM 带宽与稀释注意力。
+  - **L1（机理拆解 — 精确划定 KV 失效范围）**：在 RadixAttention / APC 中，KV 复用依赖 Token 序列的**精确前缀哈希匹配**。假设历史序列形如 `[System + User] + [Obs_sparse_1] + [Thought/Act_1] + [Obs_sparse_2] + [Thought/Act_2]`。当退休 `Obs_sparse_1` 与 `Obs_sparse_2` 时，`[System + User]` 之前的共享前缀 KV **依然命中**，真正被打穿的是夹在第一个被删观测之后的所有非退休段 $`P_{\mathrm{suffix}}`$（`Thought/Act_1 + Thought/Act_2` 等），这部分必须在下一步以全价 $`1.0`$ 重新 Prefill。
+  - **L2（数学定量 — 给出盈亏平衡公式与双维度判定）**：如前文第二章严格推导，令缓存折扣因子为 $`\alpha \in (0,1]`$，被退休的稀疏观测总量为 $`E_{\mathrm{retire}}`$，受牵连失效重算的后缀为 $`P_{\mathrm{suffix}}`$，回退后预计剩余调用轮数为 $`R_{\mathrm{rem}}`$。仅从账单口径看，退休严格占优的充要条件为：
+
+```math
+R_{\mathrm{rem}} > R_{\mathrm{rem}}^* = \frac{(1-\alpha)\,P_{\mathrm{suffix}}}{\alpha\,E_{\mathrm{retire}}}
+```
+
+    例如 $`\alpha=0.1, E_{\mathrm{retire}}=12\text{K}, P_{\mathrm{suffix}}=3\text{K}`$ 时，$`R_{\mathrm{rem}}^* = 2.25`$ 轮。从物理硬件口径看，若推理集群处于 **HBM KV 容量瓶颈（并发受限）**或模型处于 **注意力严重稀释临界区**，哪怕 $`R_{\mathrm{rem}} = 2`$，释放 $`E_{\mathrm{retire}}`$ 对应的数 GiB KV 显存（70B BF16 下 12K tok ≈ 3.66 GiB）并消除旧稀疏碎片与新全量视图之间的**重复信息双峰注意力干扰**，其系统级 Goodput 收益也常常大于一次 3K Token 的增量 Prefill（在 H100 上 3K Prefill 仅耗时数十毫秒）。
+  - **L3（系统协同 — 如何进一步压低退休带来的缓存破坏？）**：在自研推理栈（vLLM/SGLang）或 Prompt 编排层有三大高阶优化：① **状态外置隔离排布**：把极易退休的临时稀疏观测尽量推迟并集中放置在近期消息尾段，避免在两段稀疏观测之间夹杂超长 CoT 思维链，物理压小 $`P_{\mathrm{suffix}}`$；② **条件动态退休策略**：结合当前步数与未完成子任务数估计 $`\widehat{R}_{\mathrm{rem}}`$，当 $`\widehat{R}_{\mathrm{rem}} \le 2`$ 且 KV 显存不紧张时关闭物理删除、仅通过语义标记声明覆盖；③ **非前缀位置无关缓存（如 CacheBlend / Prompt Cache 模块化复用）**：在支持跨段 KV 拼装与局部重计算的下一代推理引擎上，连 $`P_{\mathrm{suffix}}`$ 的重算开销也可压缩至仅需重算少数交叉注意力层。
+- **高频踩坑排雷**：切忌只背论文原话“退休旧观测可以减少后续回放”，而忽略对 $`P_{\mathrm{suffix}}`$ 缓存失效的量化分析；也切忌走另一极端认为“只要打破 Prefix Cache 就绝对不能删”，忽略 12K 冗余观测每轮 Decode 都要吃满 HBM 带宽与稀释注意力。
 
 ---
 
 ### 追问组 3：Adaptive Reader Backends 的 95% Wilson 下界与在线 Bandit 选型之争
 
-- **面试官原题**：Adaptive Reader Backends 用独立校准集的 95% Wilson 置信下界配 $\tau=0.6, n\ge 20$ 来筛选后端，在线时只更新成本 $\widehat{C}$ 而**不更新可靠性 $\widehat{p}_{\mathrm{valid}}$**。在大厂里我们做路由通常直接上 Contextual Bandit（比如 LinUCB 或 Thompson Sampling）根据最终任务成败端到端在线学习，SparseRead 为什么要故意把可靠性锁死在离线校准集上？
+- **面试官原题**：Adaptive Reader Backends 用独立校准集的 95% Wilson 置信下界配 $`\tau=0.6, n\ge 20`$ 来筛选后端，在线时只更新成本 $`\widehat{C}`$ 而**不更新可靠性 $`\widehat{p}_{\mathrm{valid}}`$**。在大厂里我们做路由通常直接上 Contextual Bandit（比如 LinUCB 或 Thompson Sampling）根据最终任务成败端到端在线学习，SparseRead 为什么要故意把可靠性锁死在离线校准集上？
 - **底层考察点**：考察统计推断功底（Wilson 区间 vs Wald 区间）、离线评估防泄漏纪律，以及工业界在线自反馈闭环中“信用分配模糊”与“行为信号不可识别性”的深刻认知。
 - **3 层递进追问与 Staff 级高分回答**：
-  - **L1（统计学细节 — 为什么是 Wilson 而不是 $\hat{p}$ 或正态 Wald 区间？）**：当样本量 $n=20$ 且成功率靠近边界（如 $0.85$ 或 $0.95$）时，朴素点估计 $\hat{p}$ 极易因小样本运气把不可靠后端放进线上；而传统 Wald 区间 $\hat{p} \pm z\sqrt{\hat{p}(1-\hat{p})/n}$ 在 $\hat{p}=1.0$ 时方差塌缩为 $0$ 导致上界/下界退化为 $1.0$，严重低估真实风险。95% Wilson Score 下界对二项分布小样本边界具有优异的覆盖率保真度：手算可知 $n=20$ 时 $16/20$（80%）的下界仅 $0.584 < 0.60$ 会被严格拒之门外，必须达到 $17/20$（85%，下界 $0.6396$）才准入，并且当无任何配置达标时 **Fail-Closed 直接回退全量视图**而非降阈放水。
+  - **L1（统计学细节 — 为什么是 Wilson 而不是 $`\hat{p}`$ 或正态 Wald 区间？）**：当样本量 $`n=20`$ 且成功率靠近边界（如 $`0.85`$ 或 $`0.95`$）时，朴素点估计 $`\hat{p}`$ 极易因小样本运气把不可靠后端放进线上；而传统 Wald 区间 $`\hat{p} \pm z\sqrt{\hat{p}(1-\hat{p})/n}`$ 在 $`\hat{p}=1.0`$ 时方差塌缩为 $`0`$ 导致上界/下界退化为 $`1.0`$，严重低估真实风险。95% Wilson Score 下界对二项分布小样本边界具有优异的覆盖率保真度：手算可知 $`n=20`$ 时 $`16/20`$（80%）的下界仅 $`0.584 < 0.60`$ 会被严格拒之门外，必须达到 $`17/20`$（85%，下界 $`0.6396`$）才准入，并且当无任何配置达标时 **Fail-Closed 直接回退全量视图**而非降阈放水。
   - **L2（因果推断与信用分配 — 为什么坚决禁止在线行为信号更新可靠性？）**：论文 §4.2 的洞见极其犀利——线上 Agent 轨迹中能观测到的“重复读取”“发起 `verify`”“最终任务成功/失败”都**无法识别（Non-Identifiable）**单次 Reader 证据是否合法！具体有三类混杂因子：① **Verify 不是失败**：严谨的高分模型（如 Claude Opus 5）在拿到正确证据后往往仍会发一次 `verify` 交叉核验，若把后续调用判为 Reader 失败会惩罚最优后端；② **模型脑补掩盖漏召回**：强模型靠预训练先验猜对答案，不代表 Reader 返回了正确溯源证据；③ **下游推理出错归咎无辜 Reader**：Reader 精准返回了全部正确证据，但 Agent 在写计算脚本或逻辑归纳时算错了，端到端 Bandit 会错误拉低可靠 Reader 的得分，引发**路由震荡与策略坍塌**。
-  - **L3（工业界折中演进 — 如何在大规模生产上做安全的半在线迭代？）**：保留 SparseRead “**离线校准定可靠性底线 + 在线统计调成本估计**”的核心解耦原则，在此基础上构建**异步阴影回放校准管线（Shadow Calibration Pipeline）**：定期从线上脱敏抽样高价值/高回退请求，交由离线强验证器（执行单元测试校验、精确代码/SQL 执行结果比对、或高置信多裁判交叉核验）生成新的独立校准标签，按周灰度刷新 $(k, n)$ 并重算 Wilson 下界，既吃到线上分布漂移红利，又彻底隔离实时 Bandit 信用错配污染。
+  - **L3（工业界折中演进 — 如何在大规模生产上做安全的半在线迭代？）**：保留 SparseRead “**离线校准定可靠性底线 + 在线统计调成本估计**”的核心解耦原则，在此基础上构建**异步阴影回放校准管线（Shadow Calibration Pipeline）**：定期从线上脱敏抽样高价值/高回退请求，交由离线强验证器（执行单元测试校验、精确代码/SQL 执行结果比对、或高置信多裁判交叉核验）生成新的独立校准标签，按周灰度刷新 $`(k, n)`$ 并重算 Wilson 下界，既吃到线上分布漂移红利，又彻底隔离实时 Bandit 信用错配污染。
 - **高频踩坑排雷**：回答“直接上在线 RL / UCB 联合优化可靠性和成本效果更好”在二三面直接挂掉——这暴露了候选人没有在真实长程 Agent 生产系统里踩过“延迟稀疏奖励 + 多步信用归因污染底层检索路由”的深坑。
 
 ---
@@ -1386,7 +1454,7 @@ flowchart LR
   - **L3（范式对比 — 相对 SWE-agent 100L 与 Claude Code `Read(offset, limit)` 的三层护城河）**：
     1. **意图状态机 vs 无状态偏移切片**：SWE-agent 100 行窗口和 `Read(offset, limit)` 都是无状态的低级 I/O 原语，模型必须自己记“哪行看过、哪个问题还没找到证据”；SparseRead 向上抬升了一层**有状态协议契约（`Read Intent + Slot Coverage + SHA-256`）**，仅协议修复一项就能砍掉 2.1–6.3× Token；
     2. **处理与暴露解耦**：固定行窗只能机械切文本，无法把确定性聚合/列过滤/AST 索引下沉到 Reader 侧；
-    3. **在线经济性门控**：固定窗口和原生工具都没有 $2L$ 竞争比回退保证和 `BenefitGate` 体制路由。因此，在 2026 年最先进的生产 Coding Agent（如 Claude Code + SparseRead MCP/Hook 组合）中，**两者是协同互补而非替代**：小代码文件精修走原生 `Read/Edit`，重型文档、日志、表格与跨仓审计走 SparseRead 控制层！
+    3. **在线经济性门控**：固定窗口和原生工具都没有 $`2L`$ 竞争比回退保证和 `BenefitGate` 体制路由。因此，在 2026 年最先进的生产 Coding Agent（如 Claude Code + SparseRead MCP/Hook 组合）中，**两者是协同互补而非替代**：小代码文件精修走原生 `Read/Edit`，重型文档、日志、表格与跨仓审计走 SparseRead 控制层！
 - **高频踩坑排雷**：千万不要为了吹捧论文而把 SparseRead 包装成“全面取代 IDE/Code Agent 原生读写的银弹”；主动点出 `benefit_gate.py` 对 `.py/.sh` 直通原生恰恰体现了论文“**SparseRead is selective by design**”的克制与工程老练，这在 Staff 面里是极高加分项。
 
 ---

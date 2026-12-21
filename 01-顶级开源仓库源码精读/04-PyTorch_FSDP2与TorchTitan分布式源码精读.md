@@ -354,12 +354,12 @@ FSDP2 在 `_fsdp_param.py` 第 544–600 行与第 763–821 行原生预留了�
 - `reduce_scatter_stream (pri=-1)`：专职反向梯度预除、NCCL `reduce_scatter_tensor`、后除与写回 `sharded_param.grad`；
 - `all_reduce_stream (pri=0)`：专职 HSDP 跨节点 `dist.all_reduce` 或用户自定义 `_all_reduce_hook`，与机内 NVLink 通信物理并行。
 
-但把 `copy_in` 和 `all_gather` 拆到不同流后，出现了一个**致命的内存复用竞态**：`all_gather_input` 是 `all_gather_output.narrow(0, input_numel * rank, input_numel)` 的原地视图！如果第 $i$ 层刚在 Default 流把 `all_gather_output_i` 拷贝出去（`split_with_sizes_copy`），Python 线程就立刻释放 `all_gather_output_i` 的引用，此时 GPU 上第 $i$ 层的 `copy_out` 核函数其实还没执行完，第 $i+1$ 层在 `all_gather_copy_in_stream` 上分配的新 `all_gather_output_{i+1}` 极可能命中 `CUDACachingAllocator` 刚回收的同一块物理地址，直接把第 $i$ 层还没读完的权重踩花！
+但把 `copy_in` 和 `all_gather` 拆到不同流后，出现了一个**致命的内存复用竞态**：`all_gather_input` 是 `all_gather_output.narrow(0, input_numel * rank, input_numel)` 的原地视图！如果第 $`i`$ 层刚在 Default 流把 `all_gather_output_i` 拷贝出去（`split_with_sizes_copy`），Python 线程就立刻释放 `all_gather_output_i` 的引用，此时 GPU 上第 $`i`$ 层的 `copy_out` 核函数其实还没执行完，第 $`i+1`$ 层在 `all_gather_copy_in_stream` 上分配的新 `all_gather_output_{i+1}` 极可能命中 `CUDACachingAllocator` 刚回收的同一块物理地址，直接把第 $`i`$ 层还没读完的权重踩花！
 
 **FSDP2 的零停顿解法（`AllGatherState` 延迟释放协议）**：
-- 第 $i$ 层在 `wait_for_unshard()` 完成 `copy_out` 后，在 Default 流上打一个 `all_gather_copy_out_event`，**不直接释放 `_all_gather_result`**，而是将其打包存入共享上下文 `self.comm_ctx.all_gather_state = AllGatherState(self._all_gather_result, all_gather_copy_out_event)`；
-- 此时第 $i+1$ 层的 `copy_in` 可以毫无顾忌地立即在新显存块上启动，与第 $i$ 层的 `copy_out` 及前向计算 100% 重叠；
-- 直到第 $i+1$ 层进入 `wait_for_unshard()` 时，才让两个 AG 流 `wait_event(prev_all_gather_state.event)` 并将 `self.comm_ctx.all_gather_state = None` 释放第 $i$ 层的旧缓冲；
+- 第 $`i`$ 层在 `wait_for_unshard()` 完成 `copy_out` 后，在 Default 流上打一个 `all_gather_copy_out_event`，**不直接释放 `_all_gather_result`**，而是将其打包存入共享上下文 `self.comm_ctx.all_gather_state = AllGatherState(self._all_gather_result, all_gather_copy_out_event)`；
+- 此时第 $`i+1`$ 层的 `copy_in` 可以毫无顾忌地立即在新显存块上启动，与第 $`i`$ 层的 `copy_out` 及前向计算 100% 重叠；
+- 直到第 $`i+1`$ 层进入 `wait_for_unshard()` 时，才让两个 AG 流 `wait_event(prev_all_gather_state.event)` 并将 `self.comm_ctx.all_gather_state = None` 释放第 $`i`$ 层的旧缓冲；
 - 最后，当前向 Root 退出 `_post_forward()` 时，主动清空末尾残留的 `all_gather_state`，确保零显存滞留！
 
 #### 2. 隐式预取 vs Explicit Prefetch vs `unshard_async_op=True`
@@ -375,11 +375,11 @@ FSDP2 在 `_fsdp_param.py` 第 544–600 行与第 763–821 行原生预留了�
 #### 3. 反向梯度归约：`chunk_cat` 融合拷贝、数值缩放与 HSDP 防污染
 
 阅读 `_fsdp_collectives.py` 第 523–759 行，反向 `foreach_reduce` 同样藏着四项一线工程细节：
-1. **单核融合打包 `torch.ops.fsdp.chunk_cat`**：对于同组内的 $M$ 个参数梯度，每个梯度需要按 `dim=0` 切成 `world_size` 块，并把所有属于 Rank $r$ 的块连续拼在一起，组成 `[world_size, sum_m(padded_shard_numel_m)]` 才能送入单次 `dist.reduce_scatter_tensor`。FSDP2 不做 $M \times W$ 次 Python 切片拷贝，而是直接调用 C++/CUDA 融合内核 `torch._chunk_cat(unsharded_grads, dim=0, num_chunks=world_size, out=reduce_scatter_input.view(world_size, -1))`，且拷贝完后立刻 `unsharded_grads.clear()` 在 Default 流释放所有未分片梯度引用！
+1. **单核融合打包 `torch.ops.fsdp.chunk_cat`**：对于同组内的 $`M`$ 个参数梯度，每个梯度需要按 `dim=0` 切成 `world_size` 块，并把所有属于 Rank $`r`$ 的块连续拼在一起，组成 `[world_size, sum_m(padded_shard_numel_m)]` 才能送入单次 `dist.reduce_scatter_tensor`。FSDP2 不做 $`M \times W`$ 次 Python 切片拷贝，而是直接调用 C++/CUDA 融合内核 `torch._chunk_cat(unsharded_grads, dim=0, num_chunks=world_size, out=reduce_scatter_input.view(world_size, -1))`，且拷贝完后立刻 `unsharded_grads.clear()` 在 Default 流释放所有未分片梯度引用！
 2. **动态数值缩放策略（`_get_gradient_divide_factors`）**：
    - 当 `reduce_dtype` 为 `fp32` 或 `bf16` 且未开启 `force_sum_reduction_for_comms` 时，无溢出风险，直接使用 NCCL 硬件原语 `ReduceOp.AVG`（若用户指定了自定义 `gradient_divide_factor`，则构造 `torch.distributed._make_nccl_premul_sum(1 / factor)`），彻底省去额外的 GPU 除法内核；
-   - 当 `reduce_dtype` 为 `fp16`（动态范围仅 `65504`，直接求和必溢出 `Inf`）时，自动拆分为约 $\sqrt{N}$ 的 `pre_factor`（2 的幂次逼近）与 `post_factor = factor / pre_factor`：ReduceScatter 前先除 `pre_factor`，通信用 `ReduceOp.SUM`，规约后再除 `post_factor`，兼顾防上溢与防下溢！
-   - 当启用 **NCCL Symmetric Memory（`set_symm_mem_for_comm("NCCL")`）** 或零拷贝 SHARP（`set_allocate_memory_from_process_group_for_comm(True)`）时，由于 NCCL 2.29 对称内存 ReduceScatter 仅支持 `ReduceOp.SUM`，需配合 `set_force_sum_reduction_for_comms(True)` 走后置除法（仅对缩小 $W$ 倍的 `reduce_output` 做除法，访存量降为 $1/W$）。
+   - 当 `reduce_dtype` 为 `fp16`（动态范围仅 `65504`，直接求和必溢出 `Inf`）时，自动拆分为约 $`\sqrt{N}`$ 的 `pre_factor`（2 的幂次逼近）与 `post_factor = factor / pre_factor`：ReduceScatter 前先除 `pre_factor`，通信用 `ReduceOp.SUM`，规约后再除 `post_factor`，兼顾防上溢与防下溢！
+   - 当启用 **NCCL Symmetric Memory（`set_symm_mem_for_comm("NCCL")`）** 或零拷贝 SHARP（`set_allocate_memory_from_process_group_for_comm(True)`）时，由于 NCCL 2.29 对称内存 ReduceScatter 仅支持 `ReduceOp.SUM`，需配合 `set_force_sum_reduction_for_comms(True)` 走后置除法（仅对缩小 $`W`$ 倍的 `reduce_output` 做除法，访存量降为 $`1/W`$）。
 3. **HSDP 跨层缓冲保活（`AllReduceState`）**：当采用 `param_dtype=bf16` + `reduce_dtype=bf16` + `orig_dtype=fp32` 且启用 HSDP 时，`reduce_output`（BF16）在 `all_reduce_stream` 发起 `dist.all_reduce` 后，紧接着会被 `_to_dtype_if_needed(reduce_output, fp32)` 上转成一个新的 FP32 张量，导致原本 BF16 的 `reduce_output` 失去局部引用！如果此时跨机 AllReduce 较慢，缓存分配器就会把这块仍在被跨机 RDMA 读取的 BF16 显存分给下一层的 ReduceScatter，造成隐蔽的跨层梯度覆写污染（PyTorch 官方 PR #140044 / 回归测试 PR #180900 修复的经典线上事故）。因此 `foreach_reduce` 显式返回 `(all_reduce_input, all_reduce_event)` 并存入 `self._all_reduce_state = AllReduceState(...)`，直至该参数组下一次反向或 `finalize_backward()` 确认事件完成后才释放！
 4. **`MixedPrecisionPolicy` 与 `CPUOffloadPolicy` 协同**：
    - **模块边界混合精度**：`MixedPrecisionPolicy(param_dtype=bf16, reduce_dtype=fp32)` 只在模块入口把输入转 BF16、在 `all_gather_copy_in` 时把 FP32 分片主权重通过单次 `torch._foreach_copy_` 转成 BF16 打包通信，前向全链路在 BF16 执行且激活值直接以 BF16 保存（天然省一半激活显存），反向归约时通过 `chunk_cat` 直接上转到 FP32 缓冲做高精度 ReduceScatter，最后原地写回 FP32 `sharded_param.grad` 供 FP32 优化器步进——无需维护任何冗余主权重副本！
@@ -391,9 +391,12 @@ FSDP2 在 `_fsdp_param.py` 第 544–600 行与第 763–821 行原生预留了�
 
 #### 1. `ParallelDims.build_mesh()` 坐标映射与展平不变式
 
-在 `torchtitan/distributed/parallel_dims.py` 中，给定集群总卡数 $W$ 与五维配置 `(pp, dp_replicate, dp_shard, cp, tp)`（允许 `dp_shard = -1` 表示自动吃掉剩余卡数）：
+在 `torchtitan/distributed/parallel_dims.py` 中，给定集群总卡数 $`W`$ 与五维配置 `(pp, dp_replicate, dp_shard, cp, tp)`（允许 `dp_shard = -1` 表示自动吃掉剩余卡数）：
 
-$$W = P_{\text{pp}} \times P_{\text{dp\_rep}} \times P_{\text{dp\_shard}} \times P_{\text{cp}} \times P_{\text{tp}}$$
+```math
+W = P_{\text{pp}} \times P_{\text{dp\_rep}} \times P_{\text{dp\_shard}} \times P_{\text{cp}} \times P_{\text{tp}}
+```
+
 
 `build_mesh()` 首先过滤掉度为 1 的冗余维度（或保持完整 5D 骨架以便统一查询），按严格顺序调用 `init_device_mesh("cuda", dims, mesh_dim_names=names)`。随后执行关键的**复合维度展平**：
 - **`dp_shard_cp`**：当 `dp_shard * cp > 1` 时，将相邻的 `("dp_shard", "cp")` 展平为逻辑一维轴 `dp_shard_cp`。FSDP2 1D 分片时传入 `world_mesh["dp_shard_cp"]`；HSDP 2D 分片时传入 `world_mesh["dp_replicate", "dp_shard_cp"]`！
@@ -1345,48 +1348,69 @@ if __name__ == "__main__":
 
 ### 5.1 可手算解析公式（显存、通信量、重叠临界与扩展性）
 
-设模型总参数量为 $\Psi$，Transformer 层数为 $L$，单层参数量为 $\Psi_{\text{layer}}$；混合精度配置为 `MixedPrecisionPolicy(param_dtype=bf16, reduce_dtype=fp32)`，优化器为 FP32 AdamW；5D 并行配置为 $(P_{\text{pp}}, P_{\text{dp\_rep}}, P_{\text{dp\_shard}}, P_{\text{cp}}, P_{\text{tp}})$，其中 FSDP2 实际参数分片池为 $N_{\text{fsdp}} = P_{\text{dp\_shard}} \cdot P_{\text{cp}}$，单卡承担的逻辑有效参数分片分母为 $N_{\text{eff}} = P_{\text{pp}} \cdot P_{\text{tp}} \cdot N_{\text{fsdp}}$。
+设模型总参数量为 $`\Psi`$，Transformer 层数为 $`L`$，单层参数量为 $`\Psi_{\text{layer}}`$；混合精度配置为 `MixedPrecisionPolicy(param_dtype=bf16, reduce_dtype=fp32)`，优化器为 FP32 AdamW；5D 并行配置为 $`(P_{\text{pp}}, P_{\text{dp\_rep}}, P_{\text{dp\_shard}}, P_{\text{cp}}, P_{\text{tp}})`$，其中 FSDP2 实际参数分片池为 $`N_{\text{fsdp}} = P_{\text{dp\_shard}} \cdot P_{\text{cp}}`$，单卡承担的逻辑有效参数分片分母为 $`N_{\text{eff}} = P_{\text{pp}} \cdot P_{\text{tp}} \cdot N_{\text{fsdp}}`$。
 
 #### 1. FSDP2 单卡显存精确账本
 
-$$M_{\text{static}} = \frac{16\,\Psi}{N_{\text{eff}}} \quad (\text{FP32 主权重 } 4\text{B} + \text{FP32 分片梯度 } 4\text{B} + \text{AdamW 一/二阶矩 } 8\text{B})$$
+```math
+M_{\text{static}} = \frac{16\,\Psi}{N_{\text{eff}}} \quad (\text{FP32 主权重 } 4\text{B} + \text{FP32 分片梯度 } 4\text{B} + \text{AdamW 一/二阶矩 } 8\text{B})
+```
 
-开启 `CPUOffloadPolicy(pin_memory=True)` 时，$M_{\text{static}}^{\text{GPU}} = 0$，但主机锁页内存（Pinned RAM）占用约为 $M_{\text{static}}^{\text{Host}} \approx \frac{16\,\Psi}{N_{\text{eff}}}$（若叠加 Async DCP Pinned Staging，还需额外预留 1 份暂存池 $\approx \frac{12\,\Psi}{N_{\text{eff}}}$）。
 
-单卡动态通信与未分片权重瞬态峰值显存 $M_{\text{transient}}$ 由 `reshard_after_forward` 策略决定：
+开启 `CPUOffloadPolicy(pin_memory=True)` 时，$`M_{\text{static}}^{\text{GPU}} = 0`$，但主机锁页内存（Pinned RAM）占用约为 $`M_{\text{static}}^{\text{Host}} \approx \frac{16\,\Psi}{N_{\text{eff}}}`$（若叠加 Async DCP Pinned Staging，还需额外预留 1 份暂存池 $`\approx \frac{12\,\Psi}{N_{\text{eff}}}`$）。
+
+单卡动态通信与未分片权重瞬态峰值显存 $`M_{\text{transient}}`$ 由 `reshard_after_forward` 策略决定：
 - `reshard_after_forward=True`（标准 ZeRO-3 态，且开启默认隐式预取）：任意时刻最多存在当前计算层未分片 BF16 权重 + 1 份延迟释放的 `AllGatherState` + 1 份在途预取 AG 缓冲（反向进入 `post_backward` 时先 `reshard` 释放权重再分配 FP32 `reduce_scatter_input`，二者错峰）：
 
-$$M_{\text{transient}}^{\text{reshard=True}} \approx \max\!\left(6\,\frac{\Psi_{\text{layer}}}{P_{\text{tp}}},\; 4\,\frac{\Psi_{\text{layer}}}{P_{\text{tp}}} + 2\,\frac{\Psi_{\text{layer}}}{P_{\text{tp}}}\right) \approx 6\,\frac{\Psi_{\text{layer}}}{P_{\text{tp}}}$$
+```math
+M_{\text{transient}}^{\text{reshard=True}} \approx \max\!\left(6\,\frac{\Psi_{\text{layer}}}{P_{\text{tp}}},\; 4\,\frac{\Psi_{\text{layer}}}{P_{\text{tp}}} + 2\,\frac{\Psi_{\text{layer}}}{P_{\text{tp}}}\right) \approx 6\,\frac{\Psi_{\text{layer}}}{P_{\text{tp}}}
+```
+
 
 - `reshard_after_forward=False`（ZeRO-2 态，保留全部 BF16 未分片权重免去反向 AG）：
 
-$$M_{\text{transient}}^{\text{reshard=False}} \approx 2\,\frac{\Psi}{P_{\text{pp}} \cdot P_{\text{tp}}} + 4\,\frac{\Psi_{\text{layer}}}{P_{\text{tp}}}$$
+```math
+M_{\text{transient}}^{\text{reshard=False}} \approx 2\,\frac{\Psi}{P_{\text{pp}} \cdot P_{\text{tp}}} + 4\,\frac{\Psi_{\text{layer}}}{P_{\text{tp}}}
+```
 
-- `reshard_after_forward=K`（整数域内重分片，如 $K=8$ 对应单机 8 卡 NVLink）：前向后仅保留 $1/K$ 的 BF16 权重切片（`SHARDED_POST_FORWARD` 态），总额外显存为 $\frac{2\Psi}{K \cdot P_{\text{pp}} \cdot P_{\text{tp}}}$，但把反向 AllGather 从跨机 IB 缩减为纯机内 NVLink！
+
+- `reshard_after_forward=K`（整数域内重分片，如 $`K=8`$ 对应单机 8 卡 NVLink）：前向后仅保留 $`1/K`$ 的 BF16 权重切片（`SHARDED_POST_FORWARD` 态），总额外显存为 $`\frac{2\Psi}{K \cdot P_{\text{pp}} \cdot P_{\text{tp}}}`$，但把反向 AllGather 从跨机 IB 缩减为纯机内 NVLink！
 
 #### 2. 单步通信量与计算-通信重叠临界条件
 
-在 `reshard_after_forward=True` 且 `param_dtype=bf16, reduce_dtype=fp32` 下，每层每步经历 2 次 BF16 AllGather（前向 + 反向）与 1 次 FP32 ReduceScatter（若为 HSDP，额外加 1 次跨节点 `dp_replicate` 维的 AllReduce）。对于规模为 $N_{\text{fsdp}}$ 的 Ring/Tree 集合通信，单卡单层流量为：
+在 `reshard_after_forward=True` 且 `param_dtype=bf16, reduce_dtype=fp32` 下，每层每步经历 2 次 BF16 AllGather（前向 + 反向）与 1 次 FP32 ReduceScatter（若为 HSDP，额外加 1 次跨节点 `dp_replicate` 维的 AllReduce）。对于规模为 $`N_{\text{fsdp}}`$ 的 Ring/Tree 集合通信，单卡单层流量为：
 
-$$V_{\text{AG}}^{\text{layer}} = 2\,\frac{\Psi_{\text{layer}}}{P_{\text{tp}}} \cdot \frac{N_{\text{fsdp}} - 1}{N_{\text{fsdp}}} \;\text{Bytes}, \qquad V_{\text{RS}}^{\text{layer}} = 4\,\frac{\Psi_{\text{layer}}}{P_{\text{tp}}} \cdot \frac{N_{\text{fsdp}} - 1}{N_{\text{fsdp}}} \;\text{Bytes}$$
+```math
+V_{\text{AG}}^{\text{layer}} = 2\,\frac{\Psi_{\text{layer}}}{P_{\text{tp}}} \cdot \frac{N_{\text{fsdp}} - 1}{N_{\text{fsdp}}} \;\text{Bytes}, \qquad V_{\text{RS}}^{\text{layer}} = 4\,\frac{\Psi_{\text{layer}}}{P_{\text{tp}}} \cdot \frac{N_{\text{fsdp}} - 1}{N_{\text{fsdp}}} \;\text{Bytes}
+```
 
-若为 HSDP（$P_{\text{dp\_rep}} > 1$），跨节点 AllReduce 单卡每层流量为：
 
-$$V_{\text{AR}}^{\text{layer}} = 2 \cdot 4\,\frac{\Psi_{\text{layer}}}{P_{\text{tp}} \cdot N_{\text{fsdp}}} \cdot \frac{P_{\text{dp\_rep}} - 1}{P_{\text{dp\_rep}}} \;\text{Bytes}$$
+若为 HSDP（$`P_{\text{dp\_rep}} > 1`$），跨节点 AllReduce 单卡每层流量为：
 
-要将前向 AllGather 完全掩盖在单层前向 GEMM 计算时间 $T_{\text{fwd}}^{\text{layer}} \approx \frac{2\,\Psi_{\text{layer}} \cdot B_{\text{tok}}}{P_{\text{tp}} \cdot F_{\text{eff}}}$（其中 $B_{\text{tok}}$ 为单卡局部微批次 Token 数，$F_{\text{eff}}$ 为单卡有效算力 FLOP/s）之下，需满足 $T_{\text{fwd}}^{\text{layer}} \ge \frac{V_{\text{AG}}^{\text{layer}}}{B_{\text{bus}}}$，解出**零通信暴露所需的最小单卡微批次 Token 数临界公式**：
+```math
+V_{\text{AR}}^{\text{layer}} = 2 \cdot 4\,\frac{\Psi_{\text{layer}}}{P_{\text{tp}} \cdot N_{\text{fsdp}}} \cdot \frac{P_{\text{dp\_rep}} - 1}{P_{\text{dp\_rep}}} \;\text{Bytes}
+```
 
-$$B_{\text{tok}}^{\min} \approx \frac{F_{\text{eff}}}{B_{\text{bus}}} \cdot \frac{N_{\text{fsdp}} - 1}{N_{\text{fsdp}}}$$
 
-**极其震撼的 Roofline 结论**：注意公式中 $\Psi_{\text{layer}}$ 和 $P_{\text{tp}}$ 被完全消去了！临界微批次 Token 数**只取决于单卡有效算力与集合通信总线带宽的比值（机器平衡点 Ops/Byte）**：
-- 在 **H100 机内 NVLink**（$F_{\text{eff}} \approx 550\text{ TFLOPS}$，$B_{\text{bus}} \approx 360\text{ GB/s}$）下，$B_{\text{tok}}^{\min} \approx \frac{550 \times 10^{12}}{360 \times 10^9} \approx 1528\text{ tokens}$，几乎任意序列长度都能 100% 掩盖！
-- 在 **H100 跨机 IB**（单卡有效跨机总线带宽 $B_{\text{bus}} \approx 42\text{ GB/s}$）下，$B_{\text{tok}}^{\min} \approx \frac{550 \times 10^{12}}{42 \times 10^9} \approx 13095\text{ tokens}$——这就是为什么在 1D 跨机 FSDP2 上，若单卡 `mbs=1, seq=4096`（仅 4096 tokens），前向 AG 必暴露 68% 以上，MFU 断崖式跌破 35%；必须提升局部微批至 $\ge 16\text{K}$ tokens、或引入 `reshard_after_forward=8` / TP / 域内 HSDP！
+要将前向 AllGather 完全掩盖在单层前向 GEMM 计算时间 $`T_{\text{fwd}}^{\text{layer}} \approx \frac{2\,\Psi_{\text{layer}} \cdot B_{\text{tok}}}{P_{\text{tp}} \cdot F_{\text{eff}}}`$（其中 $`B_{\text{tok}}`$ 为单卡局部微批次 Token 数，$`F_{\text{eff}}`$ 为单卡有效算力 FLOP/s）之下，需满足 $`T_{\text{fwd}}^{\text{layer}} \ge \frac{V_{\text{AG}}^{\text{layer}}}{B_{\text{bus}}}`$，解出**零通信暴露所需的最小单卡微批次 Token 数临界公式**：
+
+```math
+B_{\text{tok}}^{\min} \approx \frac{F_{\text{eff}}}{B_{\text{bus}}} \cdot \frac{N_{\text{fsdp}} - 1}{N_{\text{fsdp}}}
+```
+
+
+**极其震撼的 Roofline 结论**：注意公式中 $`\Psi_{\text{layer}}`$ 和 $`P_{\text{tp}}`$ 被完全消去了！临界微批次 Token 数**只取决于单卡有效算力与集合通信总线带宽的比值（机器平衡点 Ops/Byte）**：
+- 在 **H100 机内 NVLink**（$`F_{\text{eff}} \approx 550\text{ TFLOPS}`$，$`B_{\text{bus}} \approx 360\text{ GB/s}`$）下，$`B_{\text{tok}}^{\min} \approx \frac{550 \times 10^{12}}{360 \times 10^9} \approx 1528\text{ tokens}`$，几乎任意序列长度都能 100% 掩盖！
+- 在 **H100 跨机 IB**（单卡有效跨机总线带宽 $`B_{\text{bus}} \approx 42\text{ GB/s}`$）下，$`B_{\text{tok}}^{\min} \approx \frac{550 \times 10^{12}}{42 \times 10^9} \approx 13095\text{ tokens}`$——这就是为什么在 1D 跨机 FSDP2 上，若单卡 `mbs=1, seq=4096`（仅 4096 tokens），前向 AG 必暴露 68% 以上，MFU 断崖式跌破 35%；必须提升局部微批至 $`\ge 16\text{K}`$ tokens、或引入 `reshard_after_forward=8` / TP / 域内 HSDP！
 
 #### 3. Pipeline Parallelism 气泡率解析式
 
-设每个微批次在单 Stage 上的前反向耗时分别为 $t_f, t_b$，虚拟 Stage 数为 $v$（1F1B 时 $v=1$，Interleaved 1F1B 时 $v \ge 2$），微批次数为 $M$：
+设每个微批次在单 Stage 上的前反向耗时分别为 $`t_f, t_b`$，虚拟 Stage 数为 $`v`$（1F1B 时 $`v=1`$，Interleaved 1F1B 时 $`v \ge 2`$），微批次数为 $`M`$：
 
-$$\text{Bubble}_{\text{1F1B}} = \frac{P_{\text{pp}} - 1}{M + P_{\text{pp}} - 1}, \qquad \text{Bubble}_{\text{Interleaved}} = \frac{P_{\text{pp}} - 1}{v \cdot M + P_{\text{pp}} - 1}$$
+```math
+\text{Bubble}_{\text{1F1B}} = \frac{P_{\text{pp}} - 1}{M + P_{\text{pp}} - 1}, \qquad \text{Bubble}_{\text{Interleaved}} = \frac{P_{\text{pp}} - 1}{v \cdot M + P_{\text{pp}} - 1}
+```
+
 
 TorchTitan 配合 PyTorch 2.10+ 的 `ScheduleZBVZeroBubble` / `ScheduleDualPipeV` 将反向拆解为输入梯度 `B`（关键路径）与权重梯度 `W`（可延迟填缝），可将流水线气泡率进一步压缩至趋近于 0（代价是需保留额外一层激活或双向通信带宽）。
 
@@ -1396,9 +1420,9 @@ TorchTitan 配合 PyTorch 2.10+ 的 `ScheduleZBVZeroBubble` / `ScheduleDualPipeV
 
 #### 账本 A：64 卡 H100 80GB SXM5（8 节点 × 8 卡，900 GB/s NVLink + 8×400Gbps IB）训练 Llama-3 70B
 
-模型基线：Llama-3 70B（$\Psi = 70.55\text{B}$，$L = 80$，$\Psi_{\text{layer}} = 0.856\text{B}$），BF16 计算 + FP32 主权重/ReduceScatter，Selective AC。单卡有效算力按 $F_{\text{eff}} = 550\text{ TFLOPS}$，机内 NVLink BusBW $= 360\text{ GB/s}$，跨机 IB 单卡有效 BusBW $= 42\text{ GB/s}$ 核算：
+模型基线：Llama-3 70B（$`\Psi = 70.55\text{B}`$，$`L = 80`$，$`\Psi_{\text{layer}} = 0.856\text{B}`$），BF16 计算 + FP32 主权重/ReduceScatter，Selective AC。单卡有效算力按 $`F_{\text{eff}} = 550\text{ TFLOPS}`$，机内 NVLink BusBW $`= 360\text{ GB/s}`$，跨机 IB 单卡有效 BusBW $`= 42\text{ GB/s}`$ 核算：
 
-| 并行方案（64 × H100 80GB） | $N_{\text{eff}}$ | 静态模型态 / 卡 | 瞬态通信缓冲 / 卡 | 激活+框架预留 / 卡（`mbs=2, seq=8K`） | 单卡总峰值显存 | 单层前向 AG 流量 & 耗时 | 单层前向计算耗时 | 重叠判定与预估 MFU |
+| 并行方案（64 × H100 80GB） | $`N_{\text{eff}}`$ | 静态模型态 / 卡 | 瞬态通信缓冲 / 卡 | 激活+框架预留 / 卡（`mbs=2, seq=8K`） | 单卡总峰值显存 | 单层前向 AG 流量 & 耗时 | 单层前向计算耗时 | 重叠判定与预估 MFU |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
 | **方案 1：纯 1D FSDP2** (`dp_shard=64`) | 64 | 17.64 GB | 5.14 GB | ~34.0 GB | **56.8 GB**（安全） | 1.68 GB（跨 IB） / **40.0 ms** | 51.0 ms | 勉强掩盖（若 `mbs=1` 仅 25.5ms 则严重暴露）；MFU ~44%–49% |
 | **方案 2：纯 HSDP(8,8)** (`dp_rep=8, dp_shard=8`) | 8 | 141.1 GB | 5.14 GB | ~34.0 GB | **180.2 GB（OOM）** | 1.50 GB（NVLink） / 4.2 ms | 51.0 ms | **直接 OOM**，70B 单节点 8 卡装不下 16B/param 静态态 |
@@ -1408,11 +1432,11 @@ TorchTitan 配合 PyTorch 2.10+ 的 `ScheduleZBVZeroBubble` / `ScheduleDualPipeV
 
 #### 账本 B：单机 RTX 5070 Ti 16GB（GDDR7 16GB，PCIe 5.0 x16 ≈ 50 GB/s 有效单向带宽）全参微调 Qwen3-8B / Llama-3 8B
 
-模型基线：8B 稠密模型（$\Psi = 8.03\text{B}$，$L = 32$，$\Psi_{\text{layer}} = 0.218\text{B}$），配置 `fully_shard` + `MixedPrecisionPolicy(param_dtype=bf16, reduce_dtype=fp32)` + `CPUOffloadPolicy(pin_memory=True)` + Full AC，单步 `mbs=1, seq=4096`：
+模型基线：8B 稠密模型（$`\Psi = 8.03\text{B}`$，$`L = 32`$，$`\Psi_{\text{layer}} = 0.218\text{B}`$），配置 `fully_shard` + `MixedPrecisionPolicy(param_dtype=bf16, reduce_dtype=fp32)` + `CPUOffloadPolicy(pin_memory=True)` + Full AC，单步 `mbs=1, seq=4096`：
 
 | 资源维度 | 无 CPU Offload（单卡直接跑） | FSDP2 + `CPUOffloadPolicy(pin_memory=True)` + Full AC | 关键瓶颈定位 |
 | :--- | :--- | :--- | :--- |
-| **GPU 静态模型态** | 128.5 GB（直接 OOM） | **0.00 GB**（全量卸载至主机锁页内存） | 主机需配备 $\ge 192\text{ GB}$ 物理 DDR5 RAM（128.5 GB 锁页 + 系统与缓冲） |
+| **GPU 静态模型态** | 128.5 GB（直接 OOM） | **0.00 GB**（全量卸载至主机锁页内存） | 主机需配备 $`\ge 192\text{ GB}`$ 物理 DDR5 RAM（128.5 GB 锁页 + 系统与缓冲） |
 | **GPU 瞬态权重 + 梯度缓冲** | — | **~1.75 GB**（2 层 BF16 权重 0.87 GB + 1 层 FP32 梯度暂存 0.87 GB） | 逐层 `storage.resize_(0)` 严格封顶 |
 | **GPU 激活值 + Logits + CUDA 上下文** | — | **~7.80 GB**（Full AC 输入 1.07 GB + 单层重算 2.2 GB + 128K Vocab Logits 2.5 GB + 上下文 2.0 GB） | **总 GPU 峰值 ~9.55 GB < 16 GB，稳跑零 OOM** |
 | **单层 H2D / D2H PCIe 耗时** | — | H2D (BF16 0.436 GB): **8.7 ms**；D2H (FP32 0.872 GB): **17.4 ms** | `non_blocking=True` + `grad_offload_event` 将 H2D/D2H 重叠于计算流；但每步 CPU AdamW 更新 8B 参数访存 ~128 GB（DDR5 100 GB/s 下耗时 ~1.28 s）成为首要端到端瓶颈，需增大梯度累积步数摊薄优化器步耗时 |
@@ -1423,10 +1447,10 @@ TorchTitan 配合 PyTorch 2.10+ 的 `ScheduleZBVZeroBubble` / `ScheduleDualPipeV
 
 #### P0 事故 1：显存总量远未超标却突发 OOM 或单步耗时突刺 5×（`CUDACachingAllocator` 跨流显存碎片与 `cudaMallocRetries` 风暴）
 
-- **线上现象**：256 卡 H100 跑 TorchTitan Llama-3 70B（`pp=4, dp_shard=8, tp=8`，Interleaved 1F1B 虚拟 Stage $v=2$），静态 + 激活理论峰值仅 54 GB（远低于 80 GB），但训练到第 37 步随机在某几张卡突发 `CUDA out of memory`，或者未 OOM 但每隔 20 步出现一次单步耗时从 1.2s 飙升至 6.5s 的毛刺。
+- **线上现象**：256 卡 H100 跑 TorchTitan Llama-3 70B（`pp=4, dp_shard=8, tp=8`，Interleaved 1F1B 虚拟 Stage $`v=2`$），静态 + 激活理论峰值仅 54 GB（远低于 80 GB），但训练到第 37 步随机在某几张卡突发 `CUDA out of memory`，或者未 OOM 但每隔 20 步出现一次单步耗时从 1.2s 飙升至 6.5s 的毛刺。
 - **源码级根因**：
   1. `FSDPCommContext.lazy_init()` 为每个 FSDP Root 创建了 4 条独立 CUDA 流（`all_gather_copy_in_stream`、`all_gather_stream`、`reduce_scatter_stream`、`all_reduce_stream`）。在 PyTorch `CUDACachingAllocator` 中，**每条流维护独立的块归属与 `record_stream` 延迟回收队列**；
-  2. 在 Interleaved 1F1B 中，如果每个虚拟 Stage（`model_parts[0]`, `model_parts[1]`）各自成为独立的 FSDP Root 且**忘记调用 `_fully_shard.py` 第 797 行的 `share_comm_ctx(model_parts)`**，单卡会瞬间冒出 $2 \times 4 = 8$ 条通信流互相争抢缓存段，同一大小的通信大块无法跨流复用，迅速触发 `cudaMallocRetries` 强制 `cudaDeviceSynchronize()` 清扫缓存（表现为 5× 耗时毛刺），严重时缓存池出现大量不可合并空洞直接 OOM！
+  2. 在 Interleaved 1F1B 中，如果每个虚拟 Stage（`model_parts[0]`, `model_parts[1]`）各自成为独立的 FSDP Root 且**忘记调用 `_fully_shard.py` 第 797 行的 `share_comm_ctx(model_parts)`**，单卡会瞬间冒出 $`2 \times 4 = 8`$ 条通信流互相争抢缓存段，同一大小的通信大块无法跨流复用，迅速触发 `cudaMallocRetries` 强制 `cudaDeviceSynchronize()` 清扫缓存（表现为 5× 耗时毛刺），严重时缓存池出现大量不可合并空洞直接 OOM！
   3. 即使单 Stage，若未开启 `expandable_segments:True`，大尺寸 `all_gather_output` 与 `reduce_scatter_input` 在通信流和计算流之间交替释放也会导致虚拟地址碎片化。
 - **核心监控 / Profiler 指标**：
   - `torch.cuda.memory_stats()["num_alloc_retries"]` 持续飙升（正常值必须恒为 `0`）；
@@ -1442,14 +1466,14 @@ TorchTitan 配合 PyTorch 2.10+ 的 `ScheduleZBVZeroBubble` / `ScheduleDualPipeV
 - **线上现象**：512 卡 H100 采用 HSDP（`dp_replicate=8, dp_shard=8, tp=8`）+ 4 步梯度累积（`grad_accum=4`），启用 `MixedPrecisionPolicy(param_dtype=bf16, reduce_dtype=bf16)`，单机 8 卡测试 Loss 收敛完美，扩到跨机 512 卡后约第 300 步起频繁出现 Loss 尖刺甚至 NaN，且难以单机复现。
 - **源码级根因（双重合击）**：
   1. **跨层 AllReduce Buffer 提前复用污染（PyTorch 历史经典 Bug，见 `_fsdp_collectives.py` 第 663–672 行源码注释 PR #140044 / #180900）**：当 `orig_dtype=fp32` 而 `reduce_dtype=bf16` 时，`reduce_output`（BF16）在 `all_reduce_stream` 提交跨机 AllReduce 后立即被 `_to_dtype_if_needed` 上转为新的 FP32 张量，若使用老版本 PyTorch（未持有 `AllReduceState` 保活）或自定义 `_all_reduce_hook` 未正确绑定 `record_stream`，在跨机 IB 拥塞导致 AR 滞后时，缓存分配器会把这块仍在 RDMA 发送中的 BF16 显存复用给下一层的 ReduceScatter，造成隐蔽的跨层梯度覆写！
-  2. **梯度累积中错配 `set_requires_gradient_sync` 与 `set_is_last_backward`**：业务方为了减少前 3 个微批次的跨机通信，在前 3 步写了 `model.set_requires_gradient_sync(False)` 却**忘记同步设置 `model.set_is_last_backward(False)`**（或未在最后一步恢复 `True`）。阅读 `_fsdp_state.py` 第 363–373 行可见：当 `is_last_backward=True` 时，每个微批次结束都会清空 `comm_ctx.post_forward_order` 并调用 `finalize_backward()`，破坏多微批次状态衔接；更致命的是，对于 HSDP 场景，更优做法是在前 $k-1$ 步保持机内 NVLink ReduceScatter（释放大显存的未分片梯度）而仅用 `model.set_requires_all_reduce(False)` 屏蔽跨机 AllReduce（将分片梯度暂存到 `self._partial_reduce_output` 持续累加），若错误调用 `set_requires_gradient_sync(False)` 还会导致每个微批次都在 GPU 上囤积完整 `unsharded_accumulated_grad` 引发 OOM 或忘记除以微批次数导致有效学习率放大 4×！
+  2. **梯度累积中错配 `set_requires_gradient_sync` 与 `set_is_last_backward`**：业务方为了减少前 3 个微批次的跨机通信，在前 3 步写了 `model.set_requires_gradient_sync(False)` 却**忘记同步设置 `model.set_is_last_backward(False)`**（或未在最后一步恢复 `True`）。阅读 `_fsdp_state.py` 第 363–373 行可见：当 `is_last_backward=True` 时，每个微批次结束都会清空 `comm_ctx.post_forward_order` 并调用 `finalize_backward()`，破坏多微批次状态衔接；更致命的是，对于 HSDP 场景，更优做法是在前 $`k-1`$ 步保持机内 NVLink ReduceScatter（释放大显存的未分片梯度）而仅用 `model.set_requires_all_reduce(False)` 屏蔽跨机 AllReduce（将分片梯度暂存到 `self._partial_reduce_output` 持续累加），若错误调用 `set_requires_gradient_sync(False)` 还会导致每个微批次都在 GPU 上囤积完整 `unsharded_accumulated_grad` 引发 OOM 或忘记除以微批次数导致有效学习率放大 4×！
 - **核心监控 / Profiler 指标**：
   - 梯度全局 L2 Norm（`grad_norm`）出现周期性或偶发 10× 跳变；
   - 对比 `dp_replicate` 不同副本组内同位置 Rank 的 `sharded_param.grad` 校验和（Checksum），正常应严格相等，若出现跨副本发散即可 100% 实锤 AllReduce 同步异常或污染；
   - NCCL Trace 中 `all_reduce_stream` 时长显著长于后续层的 `reduce_scatter_stream` 发起间隔。
 - **根治修复方案**：
   1. 升级至包含 `AllReduceState` 保活修复的 PyTorch 2.6+ 稳定版本，并将大参数模型预训练的 `reduce_dtype` 固定为 `torch.float32`（BF16 仅 7 位尾数在跨 64–512 副本累加时舍入误差极大）；
-  2. 规范化 HSDP 微批次梯度累积编排模板：前 $k-1$ 步设置 `model.set_requires_all_reduce(False)` + `model.set_is_last_backward(False)`（保留机内 RS 省显存，仅跳过跨机 AR），第 $k$ 步恢复 `model.set_requires_all_reduce(True)` + `model.set_is_last_backward(True)`，并通过 `model.set_gradient_divide_factor(dp_world_size * grad_accum)` 利用 NCCL `PreMulSum` 一次精确缩放。
+  2. 规范化 HSDP 微批次梯度累积编排模板：前 $`k-1`$ 步设置 `model.set_requires_all_reduce(False)` + `model.set_is_last_backward(False)`（保留机内 RS 省显存，仅跳过跨机 AR），第 $`k`$ 步恢复 `model.set_requires_all_reduce(True)` + `model.set_is_last_backward(True)`，并通过 `model.set_gradient_divide_factor(dp_world_size * grad_accum)` 利用 NCCL `PreMulSum` 一次精确缩放。
 
 #### P0 事故 3：大规模训练随机卡死并触发 600 秒 NCCL Watchdog Timeout
 
@@ -1509,13 +1533,13 @@ TorchTitan 配合 PyTorch 2.10+ 的 `ScheduleZBVZeroBubble` / `ScheduleDualPipeV
 
 1. **追问 1：在 `FSDPCommContext.lazy_init()` 里到底有哪几条流，优先级分别是多少？为什么一定要把 `all_gather_copy_in_stream` 和 `all_gather_stream` 拆开？**
    - **满分回答**：共 4 条流：3 条 `priority=-1` 的高优先级流（`all_gather_copy_in_stream`、`all_gather_stream`、`reduce_scatter_stream`）和 1 条默认优先级流（`all_reduce_stream`，专供 HSDP 跨机 AR 或自定义 AR Hook）。设为高优先级是为了防止通信流上的拷贝/前置算子被 Default 流上排满的超大 GEMM 抢占 SM 导致关键通信饥饿阻塞。
-   - 拆出 `all_gather_copy_in_stream` 的核心原因是**实现前向跨层 `copy_in` 与 `all_gather` 的流水线重叠**：在 BF16 混合精度下，`copy_in` 不仅要做聚合拷贝，还要做 FP32→BF16 的 dtype 转换（`_get_param_all_gather_inputs` 中的 `_foreach_copy_`）。如果跟 NCCL AllGather 挤在同一条流里，Layer $i+1$ 的转换与拷贝必须苦等 Layer $i$ 的跨卡网络传输结束才能干活；拆开之后，只要 Layer $i$ 的 `copy_in` 完成（通过 `all_gather_stream.wait_stream(all_gather_copy_in_stream)` 同步），Layer $i+1$ 的 `copy_in` 就能立刻与 Layer $i$ 的 NCCL 传输并行执行！
+   - 拆出 `all_gather_copy_in_stream` 的核心原因是**实现前向跨层 `copy_in` 与 `all_gather` 的流水线重叠**：在 BF16 混合精度下，`copy_in` 不仅要做聚合拷贝，还要做 FP32→BF16 的 dtype 转换（`_get_param_all_gather_inputs` 中的 `_foreach_copy_`）。如果跟 NCCL AllGather 挤在同一条流里，Layer $`i+1`$ 的转换与拷贝必须苦等 Layer $`i`$ 的跨卡网络传输结束才能干活；拆开之后，只要 Layer $`i`$ 的 `copy_in` 完成（通过 `all_gather_stream.wait_stream(all_gather_copy_in_stream)` 同步），Layer $`i+1`$ 的 `copy_in` 就能立刻与 Layer $`i`$ 的 NCCL 传输并行执行！
 
-2. **追问 2：既然 `all_gather_input` 是 `all_gather_output` 里的一个原地 `narrow` 视图，Layer $i+1$ 提前在 `copy_in` 流申请新内存，怎么防止它把 Layer $i$ 正在 Default 流做 `copy_out` 的旧 `all_gather_output` 给覆写踩花了？**
+2. **追问 2：既然 `all_gather_input` 是 `all_gather_output` 里的一个原地 `narrow` 视图，Layer $`i+1`$ 提前在 `copy_in` 流申请新内存，怎么防止它把 Layer $`i`$ 正在 Default 流做 `copy_out` 的旧 `all_gather_output` 给覆写踩花了？**
    - **满分回答**：这正是 `_fsdp_param_group.py` 顶部注释 `[Note: Overlapping all-gather copy-in and all-gather]` 与 `AllGatherState` 存在的唯一原因！
-     - 当 Layer $i$ 在 Default 流执行完 `foreach_all_gather_copy_out` 后，记录事件 `all_gather_copy_out_event`，**故意不释放 `self._all_gather_result`**，而是把它保存到共享的 `self.comm_ctx.all_gather_state = AllGatherState(self._all_gather_result, all_gather_copy_out_event)`；
-     - 因为引用还在，`CUDACachingAllocator` 绝不会把 Layer $i$ 的缓冲块分给正在并发执行 `copy_in` 的 Layer $i+1$，彻底杜绝地址竞争；
-     - 等到 Layer $i+1$ 进入 `wait_for_unshard()` 时，才让两条 AG 流 `wait_event(prev_all_gather_state.event)`，然后置 `self.comm_ctx.all_gather_state = None` 安全释放 Layer $i$ 的旧缓冲；最后前向 Root 在 `_post_forward` 负责兜底清空最后一块残留状态。
+     - 当 Layer $`i`$ 在 Default 流执行完 `foreach_all_gather_copy_out` 后，记录事件 `all_gather_copy_out_event`，**故意不释放 `self._all_gather_result`**，而是把它保存到共享的 `self.comm_ctx.all_gather_state = AllGatherState(self._all_gather_result, all_gather_copy_out_event)`；
+     - 因为引用还在，`CUDACachingAllocator` 绝不会把 Layer $`i`$ 的缓冲块分给正在并发执行 `copy_in` 的 Layer $`i+1`$，彻底杜绝地址竞争；
+     - 等到 Layer $`i+1`$ 进入 `wait_for_unshard()` 时，才让两条 AG 流 `wait_event(prev_all_gather_state.event)`，然后置 `self.comm_ctx.all_gather_state = None` 安全释放 Layer $`i`$ 的旧缓冲；最后前向 Root 在 `_post_forward` 负责兜底清空最后一块残留状态。
 
 3. **追问 3：这套默认多流方案在什么场景下会“翻车”？`set_modules_to_forward_prefetch` 和 `_set_unshard_async_op(True)` 分别用来解什么问题？**
    - **满分回答**：有两类典型翻车场景：
@@ -1570,13 +1594,13 @@ TorchTitan 配合 PyTorch 2.10+ 的 `ScheduleZBVZeroBubble` / `ScheduleDualPipeV
      - 反向 `foreach_reduce` 时 `chunk_cat` 直接将梯度上转到 `reduce_dtype=fp32` 做高精度规约，累加回常驻的 FP32 分片主权重对应的 `.grad`，完全不需要额外维护任何“主权重副本”。
 
 2. **追问 2：`_get_gradient_divide_factors()` 里，为什么 BF16/FP32 直接用 `ReduceOp.AVG` 或 `PreMulSum`，而 FP16 要拆成一个 2 的幂次 `pre_factor` 和 `post_factor`？**
-   - **满分回答**：FP16 的指数位只有 5 位，最大值仅 `65504`，而正规数下限约 `6e-5`。如果跨 $N = 64$ 或 $512$ 张卡直接 `ReduceOp.SUM` 再除 $N$，求和阶段极易突破 `65504` 直接变 `Inf/NaN`；反过来如果先除 $N$ 再求和，极小梯度在 FP16 下又会直接下溢成 `0.0` 丢失更新！
-   - 因此 `_fsdp_collectives.py` 第 828–837 行写了一个非常优雅的启发式循环：从 `pre_factor = 1` 起不断乘 2 逼近 $\sqrt{N}$（保持整除且 `factor / pre_factor > pre_factor`），通信前先除 `pre_factor`（约 $\sqrt{N}$），用 `ReduceOp.SUM` 归约，通信后再除 `post_factor = factor / pre_factor`（约 $\sqrt{N}$），把动态范围安全裕度平分给防上溢和防下溢两头！而 FP32/BF16 动态范围极大（最大约 `3.4e38`），无溢出风险，直接下沉给 NCCL 硬件原语 `ReduceOp.AVG` 或 `_make_nccl_premul_sum(1/factor)`，彻底省去额外访存内核。
+   - **满分回答**：FP16 的指数位只有 5 位，最大值仅 `65504`，而正规数下限约 `6e-5`。如果跨 $`N = 64`$ 或 $`512`$ 张卡直接 `ReduceOp.SUM` 再除 $`N`$，求和阶段极易突破 `65504` 直接变 `Inf/NaN`；反过来如果先除 $`N`$ 再求和，极小梯度在 FP16 下又会直接下溢成 `0.0` 丢失更新！
+   - 因此 `_fsdp_collectives.py` 第 828–837 行写了一个非常优雅的启发式循环：从 `pre_factor = 1` 起不断乘 2 逼近 $`\sqrt{N}`$（保持整除且 `factor / pre_factor > pre_factor`），通信前先除 `pre_factor`（约 $`\sqrt{N}`$），用 `ReduceOp.SUM` 归约，通信后再除 `post_factor = factor / pre_factor`（约 $`\sqrt{N}`$），把动态范围安全裕度平分给防上溢和防下溢两头！而 FP32/BF16 动态范围极大（最大约 `3.4e38`），无溢出风险，直接下沉给 NCCL 硬件原语 `ReduceOp.AVG` 或 `_make_nccl_premul_sum(1/factor)`，彻底省去额外访存内核。
 
 3. **追问 3：开启 `set_symm_mem_for_comm("NCCL")` 走 Copy Engine All-Gather 有什么硬件收益？为什么它对 `ReduceScatter` 要求配合 `set_force_sum_reduction_for_comms(True)`？**
    - **满分回答**：常规 NCCL Ring/Tree AllGather 会抢占 GPU 上 8–16 个甚至更多 SM（CTA）来做数据搬运与归约，在重叠区间会直接挤占 GEMM 的 TensorCore 算力（造成严重的 SM 争用降频效应，实测让并行 GEMM 变慢 10%–20%）。
    - PyTorch 2.11–2.12 在 `_fsdp_collectives.py` 引入了 `SymmMemAllGather` / `SymmMemReduceScatter`：通过 `symm_mem.get_mem_pool(device)` 复用对称内存池并执行 `symm_mem.rendezvous()`，配合 `NCCL_CTA_POLICY=2`（`NCCL_CTA_POLICY_ZERO`），机内 NVLink AllGather 可完全交给硬件 DMA **Copy Engine** 执行，**占用 0 个计算 SM**，把 100% TensorCore 算力还给矩阵乘法！
-   - 而截至 NCCL 2.29.3，NCCL 对称内存优化路径下的 ReduceScatter 仅支持 `ReduceOp.SUM`（不支持 `AVG`/`PreMulSum`），因此 `_fsdp_param_group.py` 第 298 行显式检查 `if self.force_sum_reduction_for_comms:` 才启用 `SymmMemReduceScatter`，把缩放操作后移到体积已缩小 $W$ 倍的 `reduce_output` 上执行后置除法（仅增加极微小的 $1/W$ 访存成本）。
+   - 而截至 NCCL 2.29.3，NCCL 对称内存优化路径下的 ReduceScatter 仅支持 `ReduceOp.SUM`（不支持 `AVG`/`PreMulSum`），因此 `_fsdp_param_group.py` 第 298 行显式检查 `if self.force_sum_reduction_for_comms:` 才启用 `SymmMemReduceScatter`，把缩放操作后移到体积已缩小 $`W`$ 倍的 `reduce_output` 上执行后置除法（仅增加极微小的 $`1/W`$ 访存成本）。
 
 - **高频踩坑红线**：
   - 红线 1：以为 `CPUOffloadPolicy(pin_memory=True)` 在梯度累积时每步也都能异步 D2H 重叠——错！查看 `_fsdp_collectives.py` 第 706 行源码：`non_blocking = fsdp_param.pin_memory and not to_accumulate_grad`，一旦进入梯度累积（`sharded_param.grad is not None`），因为后续 CPU 加法核强依赖 D2H 拷贝完成且无法挂为 CUDA 回调，FSDP2 被迫退回同步阻塞 D2H！
@@ -1604,7 +1628,7 @@ TorchTitan 配合 PyTorch 2.10+ 的 `ScheduleZBVZeroBubble` / `ScheduleDualPipeV
 
 3. **追问 3：当集群故障缩容或调整并行度（比如从 `tp=8, dp_shard=8` 改成 `tp=4, dp_shard=12`）恢复续训时，DCP 底层如何无损恢复带 `_StridedShard` 的 2D 模型权重和 AdamW 状态？**
    - **满分回答**：秘密藏在 DCP 的 **全局坐标元数据（`.metadata`）+ 两阶段 LoadPlanner** 中：
-     - 保存时，`DefaultSavePlanner` 并不把分片当成黑盒字节流，而是解析每个 `DTensor` 的 `_spec`（含 `DeviceMesh`、全局 `tensor_meta.shape`、以及包含 `Shard` / `_StridedShard` 的完整 `placements`），把每张卡持有的局部数据精确翻译为全局张量空间中的若干矩形超块列表 `ChunkStorageMetadata(offsets, sizes)` 写入 `.metadata` 文件（同时针对 HSDP 的 `dp_replicate` 副本自动去重，仅由副本组内 Rank 0 落盘，节省 $P_{\text{dp\_rep}}$ 倍存储与带宽！）。
+     - 保存时，`DefaultSavePlanner` 并不把分片当成黑盒字节流，而是解析每个 `DTensor` 的 `_spec`（含 `DeviceMesh`、全局 `tensor_meta.shape`、以及包含 `Shard` / `_StridedShard` 的完整 `placements`），把每张卡持有的局部数据精确翻译为全局张量空间中的若干矩形超块列表 `ChunkStorageMetadata(offsets, sizes)` 写入 `.metadata` 文件（同时针对 HSDP 的 `dp_replicate` 副本自动去重，仅由副本组内 Rank 0 落盘，节省 $`P_{\text{dp\_rep}}`$ 倍存储与带宽！）。
      - 加载时，新拓扑上的每张卡先用空壳模型构造出目标 `DTensorSpec`（计算出新拓扑下本 Rank 需要的目标超块坐标），`DefaultLoadPlanner` 在全局坐标系下将“新需求超块”与 `.metadata` 里的“旧存储超块”做几何求交（Intersection），生成最小化的精确读取计划 `ReadItem`（精确到哪个 `.distcp` 文件的哪段字节偏移），各 Rank 按需局部读取、拼装还原；对于 Optimizer State，借助 `get_optimizer_state_dict` / `set_optimizer_state_dict` 将优化器按参数 FQN（而非脆弱的数字索引 `param_id`）对齐模型参数的 `DTensor` 布局，从而实现跨任意 5D 拓扑、含 `_StridedShard` 交错分片的 100% 比特无损弹性续训！
 
 - **高频踩坑红线**：

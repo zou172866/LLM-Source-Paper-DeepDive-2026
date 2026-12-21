@@ -20,14 +20,14 @@
 
 ### 1.1 瓶颈一：跨领域梯度冲突与行为形态互斥
 
-不同能力域对策略分布 $\pi_\theta(y|x)$ 的最优输出形态存在结构性张力：
+不同能力域对策略分布 $`\pi_\theta(y|x)`$ 的最优输出形态存在结构性张力：
 
 - **RLHF 对话对齐域**：人类偏好奖励模型（RM）强烈偏好结构清晰、表达自然、拒绝冗长车轱辘话的回复，通常压缩思维链冗余度与重复片段；但它对机械硬格式约束往往不敏感，甚至为了文风流畅而破坏硬性格式（实证中 Nemotron-Cascade-8B 在纯 RLHF 阶段后 ArenaHard 暴涨 20.1 分至 90.1，但严格指令遵循指标 IFEval 却从 70.8 骤降至 50.1）。
 - **指令遵循（IF-RL）域**：要求模型对字数上限、JSON Schema、禁词、段落数等刚性规则做到近 100% 精准遵守，回复通常较短（0.5K–4K tokens），局部关键词的微小概率偏移即决定奖励 0/1 翻转。
 - **数学与竞赛代码（Math / Code RLVR）域**：需要 8K–48K tokens 的长程自我反思、反例试探、回溯与边界验证；策略需要大幅提高“顿悟/验证/重算”类转折 token 的条件概率，并拉长高难问题的探索步数。
 - **软件工程（SWE-RL）域**：输入包含数万 token 的跨文件代码上下文，输出是严格的统一差异补丁（Unified Diff）或结构化编辑指令，容错率极低。
 
-当这五类梯度在同一梯度步叠加时，更新方向在共享注意力与 FFN 子空间中相互抵消；更棘手的是，各领域最优学习率 $\eta_d$、采样温度 $\tau_d$、裁剪区间 $[\epsilon_{\text{low}}, \epsilon_{\text{high}}]$、组采样数 $G_d$ 和 KL 正则系数 $\beta_d$ 截然不同，混合训练迫使全领域退化到一套“处处次优”的折中超参。
+当这五类梯度在同一梯度步叠加时，更新方向在共享注意力与 FFN 子空间中相互抵消；更棘手的是，各领域最优学习率 $`\eta_d`$、采样温度 $`\tau_d`$、裁剪区间 $`[\epsilon_{\text{low}}, \epsilon_{\text{high}}]`$、组采样数 $`G_d`$ 和 KL 正则系数 $`\beta_d`$ 截然不同，混合训练迫使全领域退化到一套“处处次优”的折中超参。
 
 ### 1.2 瓶颈二：奖励尺度、稀疏度与信噪比失衡
 
@@ -36,16 +36,16 @@
 | 能力域 | 奖励信号形式 | 数值范围与统计分布 | 典型噪声源 | 单次验证延迟 |
 | :--- | :--- | :--- | :--- | :--- |
 | RLHF 对话对齐 | 神经网络偏好 RM 标量打分 | 连续实数（跨度常达数个标准差） | 长度偏置、风格黑客、RM 外推误差 | 100 ms – 500 ms |
-| IF-RL 指令遵循 | 确定性规则/正则/AST 检查器 | 离散二值或子约束平均得分 $[0,1]$ | 多约束组合稀疏性 | 1 ms – 10 ms |
-| Math RLVR | 符号代数等价比对（SymPy / 规则抽取） | 稀疏二值 $\{0, 1\}$ | 末位等价表达误判、长链稀疏奖励 | 5 ms – 50 ms |
-| Code RLVR | 沙箱多测试用例编译与运行时判定 | 二值 $\{0,1\}$ 或通过率分档 | TLE/MLE 超时、并发 I/O 抖动 | 1 s – 30 s |
-| SWE-RL 软件工程 | 容器回归单测 或 补丁相似度代理奖励 | 二值 $\{0,1\}$ 或语义概率 $[0,1]$ | 仓库环境依赖冲突、长单测阻塞 | Docker 30–300 s；Execution-Free 0.1–0.5 s |
+| IF-RL 指令遵循 | 确定性规则/正则/AST 检查器 | 离散二值或子约束平均得分 $`[0,1]`$ | 多约束组合稀疏性 | 1 ms – 10 ms |
+| Math RLVR | 符号代数等价比对（SymPy / 规则抽取） | 稀疏二值 $`\{0, 1\}`$ | 末位等价表达误判、长链稀疏奖励 | 5 ms – 50 ms |
+| Code RLVR | 沙箱多测试用例编译与运行时判定 | 二值 $`\{0,1\}`$ 或通过率分档 | TLE/MLE 超时、并发 I/O 抖动 | 1 s – 30 s |
+| SWE-RL 软件工程 | 容器回归单测 或 补丁相似度代理奖励 | 二值 $`\{0,1\}`$ 或语义概率 $`[0,1]`$ | 仓库环境依赖冲突、长单测阻塞 | Docker 30–300 s；Execution-Free 0.1–0.5 s |
 
-在混合 Batch 中，连续稠密奖励（每组几乎都有非零方差 $\sigma_G > 0$）在每一步都能产生有效策略梯度，而高难度数学/代码题经常整组 8 条轨迹全对或全错（$\sigma_G = 0$，有效优势坍缩为零）。若未做精细动态重采样与域间梯度归一化，高频低方差域会持续主导参数更新，挤占高难推理域的有效优化带宽。
+在混合 Batch 中，连续稠密奖励（每组几乎都有非零方差 $`\sigma_G > 0`$）在每一步都能产生有效策略梯度，而高难度数学/代码题经常整组 8 条轨迹全对或全错（$`\sigma_G = 0`$，有效优势坍缩为零）。若未做精细动态重采样与域间梯度归一化，高频低方差域会持续主导参数更新，挤占高难推理域的有效优化带宽。
 
 ### 1.3 瓶颈三：同步 Rollout 长度跨度导致的 GPU 长尾气泡爆炸
 
-现代大厂同步 On-Policy GRPO 架构（例如 8 节点 64×H100，全局 Prompt 批大小 $B=128$，组大小 $G=8$，单步并行生成 1024 条轨迹）存在天然的**木桶同步屏障（Synchronization Barrier）**：训练引擎必须等待整个 Batch 中**最长的一条轨迹解码完成并拿到验证奖励**后，才能进入反向传播与权重更新。
+现代大厂同步 On-Policy GRPO 架构（例如 8 节点 64×H100，全局 Prompt 批大小 $`B=128`$，组大小 $`G=8`$，单步并行生成 1024 条轨迹）存在天然的**木桶同步屏障（Synchronization Barrier）**：训练引擎必须等待整个 Batch 中**最长的一条轨迹解码完成并拿到验证奖励**后，才能进入反向传播与权重更新。
 
 在混合多域 RL 中，同一个 Step 的 1024 条轨迹里，IF/RLHF 轨迹在 1.5K–3K tokens 处早已生成完毕，但同批的竞赛代码或长数学题会持续解码到 32K–48K tokens。大量推理卡在等待少数超长尾轨迹时处于 KV Cache 稀疏、计算单元极低利用率的空转气泡期。量化估算表明，当 4 类平均长度分别为 2K / 8K / 24K / 44K 的任务等比混合在单一同步 Step 中时，平均有效解码 token 仅占最大长度槽位的 **44.3%**，超过一半的 rollout 墙钟算力被长尾等待吞噬！
 
@@ -90,135 +90,150 @@ flowchart TD
 
 | 符号 | 含义 | 张量形状 / 物理量纲 |
 | :--- | :--- | :--- |
-| $\theta^{(k)}$ | 第 $k \in \{0,1,\dots,K\}$ 阶段结束时的策略模型参数（$k=0$ 为 SFT 权重） | $\mathbb{R}^P$（参数量 $P \in \{8\text{B}, 14\text{B}, 31.6\text{B}\}$） |
-| $x \sim \mathcal{D}_k$ | 第 $k$ 领域的提示词（Prompt）样本 | 整数 token 序列，长度 $L_x \in \mathbb{N}^+$ |
-| $o_i = (o_{i,1},\dots,o_{i,L_i})$ | 对同一提示 $x$ 采样的第 $i \in \{1,\dots,G\}$ 条响应轨迹 | 整数序列，长度 $L_i = |o_i| \le L_{\max}^{(k)}$ |
-| $B,\; G$ | 全局单步 Prompt 批大小、组采样数（典型 $B=128,\; G=8$） | 无量纲正整数（单步共 $B \cdot G = 1024$ 条轨迹） |
-| $\pi_\theta(o_{i,t} \mid x, o_{i,<t})$ | 当前策略在第 $t$ 步生成 token $o_{i,t}$ 的条件概率 | 标量 $\in (0,1]$（logits 形状 $[B\cdot G, T, V]$） |
-| $\rho_{i,t}(\theta)$ | Token 级重要性采样比 $\frac{\pi_\theta(o_{i,t} \mid x, o_{i,<t})}{\pi_{\theta_{\text{old}}}(o_{i,t} \mid x, o_{i,<t})}$ | 标量 $\in (0, +\infty)$，严格同策略单步更新时 $\equiv 1$ |
-| $r_i = R_k(x, o_i)$ | 第 $k$ 域验证器或奖励模型赋予轨迹 $o_i$ 的标量奖励 | 标量 $\in \mathbb{R}$（RLVR 多为 $\{0,1\}$） |
-| $\hat{A}_{i}$ | 组内相对归一化优势（Group-Relative Advantage） | 标量 $\in \mathbb{R}$，广播至 $[B\cdot G, T]$ |
-| $F_j(\theta)$ | 第 $j$ 域分布下的策略 Fisher 信息矩阵 | $\mathbb{R}^{P \times P}$ 半正定矩阵 |
-| $A_{t}^{\text{OPD}}$ | Cascade 2 MOPD 的 Token 级逆向 KL 稠密优势 | 标量 $\in \mathbb{R}$，张量 $[B, T]$ |
-| $\text{TPS}_{\text{decode}}$ | 单卡/集群单序列有效自回归解码速率 | tokens / s |
-| $M_{\text{KV}}$ | 单条 64K 上下文序列的 BF16 注意力 KV Cache 显存占用 | Bytes / MiB |
+| $`\theta^{(k)}`$ | 第 $`k \in \{0,1,\dots,K\}`$ 阶段结束时的策略模型参数（$`k=0`$ 为 SFT 权重） | $`\mathbb{R}^P`$（参数量 $`P \in \{8\text{B}, 14\text{B}, 31.6\text{B}\}`$） |
+| $`x \sim \mathcal{D}_k`$ | 第 $`k`$ 领域的提示词（Prompt）样本 | 整数 token 序列，长度 $`L_x \in \mathbb{N}^+`$ |
+| $`o_i = (o_{i,1},\dots,o_{i,L_i})`$ | 对同一提示 $`x`$ 采样的第 $`i \in \{1,\dots,G\}`$ 条响应轨迹 | 整数序列，长度 $`L_i = \vert o_i\vert  \le L_{\max}^{(k)}`$ |
+| $`B,\; G`$ | 全局单步 Prompt 批大小、组采样数（典型 $`B=128,\; G=8`$） | 无量纲正整数（单步共 $`B \cdot G = 1024`$ 条轨迹） |
+| $`\pi_\theta(o_{i,t} \mid x, o_{i,<t})`$ | 当前策略在第 $`t`$ 步生成 token $`o_{i,t}`$ 的条件概率 | 标量 $`\in (0,1]`$（logits 形状 $`[B\cdot G, T, V]`$） |
+| $`\rho_{i,t}(\theta)`$ | Token 级重要性采样比 $`\frac{\pi_\theta(o_{i,t} \mid x, o_{i,<t})}{\pi_{\theta_{\text{old}}}(o_{i,t} \mid x, o_{i,<t})}`$ | 标量 $`\in (0, +\infty)`$，严格同策略单步更新时 $`\equiv 1`$ |
+| $`r_i = R_k(x, o_i)`$ | 第 $`k`$ 域验证器或奖励模型赋予轨迹 $`o_i`$ 的标量奖励 | 标量 $`\in \mathbb{R}`$（RLVR 多为 $`\{0,1\}`$） |
+| $`\hat{A}_{i}`$ | 组内相对归一化优势（Group-Relative Advantage） | 标量 $`\in \mathbb{R}`$，广播至 $`[B\cdot G, T]`$ |
+| $`F_j(\theta)`$ | 第 $`j`$ 域分布下的策略 Fisher 信息矩阵 | $`\mathbb{R}^{P \times P}`$ 半正定矩阵 |
+| $`A_{t}^{\text{OPD}}`$ | Cascade 2 MOPD 的 Token 级逆向 KL 稠密优势 | 标量 $`\in \mathbb{R}`$，张量 $`[B, T]`$ |
+| $`\text{TPS}_{\text{decode}}`$ | 单卡/集群单序列有效自回归解码速率 | tokens / s |
+| $`M_{\text{KV}}`$ | 单条 64K 上下文序列的 BF16 注意力 KV Cache 显存占用 | Bytes / MiB |
 
 ---
 
 ### 2.2 推导 1：多域混合 RL 的梯度负迁移条件与奖励尺度失衡机理
 
-设混合训练同时优化 $K$ 个领域 $\{1,\dots,K\}$，其各自策略目标为 $J_k(\theta) = \mathbb{E}_{x \sim \mathcal{D}_k, y \sim \pi_\theta(\cdot|x)}[R_k(x, y)]$，单域梯度为 $g_k = \nabla_\theta J_k(\theta)$，混合批次采样权重为 $w_k > 0$（$\sum_{k=1}^K w_k = 1$）。混合更新方向为：
+设混合训练同时优化 $`K`$ 个领域 $`\{1,\dots,K\}`$，其各自策略目标为 $`J_k(\theta) = \mathbb{E}_{x \sim \mathcal{D}_k, y \sim \pi_\theta(\cdot|x)}[R_k(x, y)]`$，单域梯度为 $`g_k = \nabla_\theta J_k(\theta)`$，混合批次采样权重为 $`w_k > 0`$（$`\sum_{k=1}^K w_k = 1`$）。混合更新方向为：
 
-$$
+```math
 g_{\text{mix}} = \sum_{k=1}^{K} w_k g_k
-$$
+```
 
-沿步长 $\eta > 0$ 执行单步梯度上升 $\theta' = \theta + \eta g_{\text{mix}}$，对任意目标域 $j$ 的期望回报做二阶泰勒展开（设 $H_j = -\nabla_\theta^2 J_j(\theta)$ 为局部负 Hessian / 近似曲率矩阵）：
 
-$$
+沿步长 $`\eta > 0`$ 执行单步梯度上升 $`\theta' = \theta + \eta g_{\text{mix}}`$，对任意目标域 $`j`$ 的期望回报做二阶泰勒展开（设 $`H_j = -\nabla_\theta^2 J_j(\theta)`$ 为局部负 Hessian / 近似曲率矩阵）：
+
+```math
 \Delta J_j(\theta) = J_j(\theta') - J_j(\theta) \approx \eta \langle g_j, g_{\text{mix}} \rangle - \frac{\eta^2}{2} g_{\text{mix}}^\top H_j g_{\text{mix}}
-$$
+```
 
-将 $g_{\text{mix}}$ 拆分为本域分量 $w_j g_j$ 与其余域叠加分量 $g_{-j} = \sum_{k \neq j} w_k g_k$，记 $\phi_j$ 为 $g_j$ 与 $g_{-j}$ 的夹角，得到一阶增益项：
 
-$$
+将 $`g_{\text{mix}}`$ 拆分为本域分量 $`w_j g_j`$ 与其余域叠加分量 $`g_{-j} = \sum_{k \neq j} w_k g_k`$，记 $`\phi_j`$ 为 $`g_j`$ 与 $`g_{-j}`$ 的夹角，得到一阶增益项：
+
+```math
 \langle g_j, g_{\text{mix}} \rangle = w_j \|g_j\|_2^2 + \|g_j\|_2 \|g_{-j}\|_2 \cos \phi_j
-$$
+```
+
 
 由此立即得到**跨领域负迁移（Destructive Gradient Interference）的精确充要条件**：当且仅当
 
-$$
+```math
 \cos \phi_j < -\frac{w_j \|g_j\|_2}{\|g_{-j}\|_2}
-$$
+```
 
-时，一阶项为负，领域 $j$ 在该混合步中不仅没有收益，反而被其他领域的梯度直接“推下山坡”。即便 $\cos \phi_j \approx 0$（两域梯度近乎正交），注意二阶曲率惩罚项：
 
-$$
+时，一阶项为负，领域 $`j`$ 在该混合步中不仅没有收益，反而被其他领域的梯度直接“推下山坡”。即便 $`\cos \phi_j \approx 0`$（两域梯度近乎正交），注意二阶曲率惩罚项：
+
+```math
 -\frac{\eta^2}{2} \left( w_j^2 g_j^\top H_j g_j + 2 w_j g_j^\top H_j g_{-j} + g_{-j}^\top H_j g_{-j} \right)
-$$
+```
 
-只要共享主干参数空间中 $g_{-j}^\top H_j g_{-j} > 0$ 且其余域梯度范数 $\|g_{-j}\|_2 \gg w_j \|g_j\|_2$（例如稠密 RLHF 奖励尺度为 $[0, 5]$ 而高难数学题组内全零失败导致 $g_{\text{math}}$ 稀疏微弱），即便一阶夹角略大于零，二阶曲率项仍会迫使全局学习率 $\eta$ 被压缩至 $\eta \ll \frac{2 w_j \|g_j\|_2^2}{g_{-j}^\top H_j g_{-j}}$，造成所有稀疏推理域收敛停滞。
 
-进一步考察奖励尺度对有效梯度范数的影响。在策略梯度 $g_k = \mathbb{E}[\sum_t \nabla_\theta \log \pi_\theta(y_t|x, y_{<t}) A_k]$ 中，若未做严格的分域组内方差归一化，某域奖励从 $R_k$ 线性放大 $c$ 倍（例如 RM logits 尺度与 $\{0,1\}$ 二值奖励之间天然存在 $3\times\text{–}10\times$ 尺度差），则其梯度范数直接放大 $c$ 倍，使上述冲突阈值 $\frac{w_j \|g_j\|_2}{\|g_{-j}\|_2}$ 缩小 $c$ 倍，彻底淹没二值验证域。
+只要共享主干参数空间中 $`g_{-j}^\top H_j g_{-j} > 0`$ 且其余域梯度范数 $`\|g_{-j}\|_2 \gg w_j \|g_j\|_2`$（例如稠密 RLHF 奖励尺度为 $`[0, 5]`$ 而高难数学题组内全零失败导致 $`g_{\text{math}}`$ 稀疏微弱），即便一阶夹角略大于零，二阶曲率项仍会迫使全局学习率 $`\eta`$ 被压缩至 $`\eta \ll \frac{2 w_j \|g_j\|_2^2}{g_{-j}^\top H_j g_{-j}}`$，造成所有稀疏推理域收敛停滞。
+
+进一步考察奖励尺度对有效梯度范数的影响。在策略梯度 $`g_k = \mathbb{E}[\sum_t \nabla_\theta \log \pi_\theta(y_t|x, y_{<t}) A_k]`$ 中，若未做严格的分域组内方差归一化，某域奖励从 $`R_k`$ 线性放大 $`c`$ 倍（例如 RM logits 尺度与 $`\{0,1\}`$ 二值奖励之间天然存在 $`3\times\text{–}10\times`$ 尺度差），则其梯度范数直接放大 $`c`$ 倍，使上述冲突阈值 $`\frac{w_j \|g_j\|_2}{\|g_{-j}\|_2}`$ 缩小 $`c`$ 倍，彻底淹没二值验证域。
 
 ---
 
-### 2.3 推导 2：Token-Level 严格 On-Policy GRPO 消除长度偏置与 $\beta_{\text{KL}}=0$ 机理
+### 2.3 推导 2：Token-Level 严格 On-Policy GRPO 消除长度偏置与 $`\beta_{\text{KL}}=0`$ 机理
 
-在 Nemotron-Cascade 的每一个独立 RL 阶段 $k$ 中，算法核心是**Token-Level 严格 On-Policy GRPO（Group Relative Policy Optimization）**。对每个 Prompt $x \in \mathcal{B}_k$，从当前策略 $\pi_{\theta_{\text{old}}}$ 采样 $G$ 条完整轨迹 $\{o_1,\dots,o_G\}$，获得阶段专属奖励 $\{r_1,\dots,r_G\}$，并计算组内相对优势：
+在 Nemotron-Cascade 的每一个独立 RL 阶段 $`k`$ 中，算法核心是**Token-Level 严格 On-Policy GRPO（Group Relative Policy Optimization）**。对每个 Prompt $`x \in \mathcal{B}_k`$，从当前策略 $`\pi_{\theta_{\text{old}}}`$ 采样 $`G`$ 条完整轨迹 $`\{o_1,\dots,o_G\}`$，获得阶段专属奖励 $`\{r_1,\dots,r_G\}`$，并计算组内相对优势：
 
-$$
+```math
 \hat{A}_i = \frac{r_i - \mu_G}{\sigma_G + \varepsilon}, \qquad \mu_G = \frac{1}{G}\sum_{m=1}^{G} r_m, \qquad \sigma_G = \sqrt{\frac{1}{G}\sum_{m=1}^{G}(r_m - \mu_G)^2}
-$$
+```
+
 
 对比传统 **Sequence-Level GRPO** 与 Nemotron-Cascade（以及 DAPO）采用的 **Token-Level GRPO** 代理目标：
 
-1. **传统 Sequence-Level GRPO 目标**：先在每条轨迹内部对 token 平均（除以 $|o_i|$），再对组内与批次平均：
+1. **传统 Sequence-Level GRPO 目标**：先在每条轨迹内部对 token 平均（除以 $`|o_i|`$），再对组内与批次平均：
 
-$$
+```math
 \mathcal{J}_{\text{seq}}(\theta) = \frac{1}{B \cdot G} \sum_{x \in \mathcal{B}} \sum_{i=1}^{G} \frac{1}{|o_i|} \sum_{t=1}^{|o_i|} \min\!\Big(\rho_{i,t}(\theta)\hat{A}_i,\; \text{clip}\big(\rho_{i,t}(\theta), 1-\epsilon_{\text{low}}, 1+\epsilon_{\text{high}}\big)\hat{A}_i\Big)
-$$
+```
 
-2. **Nemotron-Cascade Token-Level GRPO 目标**（RLVR 阶段令 $\beta_{\text{KL}} = 0$，零熵正则）：
 
-$$
+2. **Nemotron-Cascade Token-Level GRPO 目标**（RLVR 阶段令 $`\beta_{\text{KL}} = 0`$，零熵正则）：
+
+```math
 \mathcal{J}_{\text{tok}}(\theta) = \frac{1}{\sum_{x \in \mathcal{B}}\sum_{i=1}^{G} |o_i|} \sum_{x \in \mathcal{B}} \sum_{i=1}^{G} \sum_{t=1}^{|o_i|} \min\!\Big(\rho_{i,t}(\theta)\hat{A}_i,\; \text{clip}\big(\rho_{i,t}(\theta), 1-\epsilon_{\text{low}}, 1+\epsilon_{\text{high}}\big)\hat{A}_i\Big) - \beta_{\text{KL}}^{(k)} \hat{D}_{\text{KL}}(\pi_\theta \,\|\, \pi_{\text{ref}}^{(k)})
-$$
+```
 
-**逐行求导揭示长度偏置差异**：在严格 On-Policy 单次梯度更新下，$\pi_{\theta_{\text{old}}} = \pi_\theta$，故 $\rho_{i,t}(\theta) \equiv 1$ 且处于未裁剪线性区，因此 $\nabla_\theta \rho_{i,t}(\theta) = \nabla_\theta \log \pi_\theta(o_{i,t} \mid x, o_{i,<t})$。计算任意单个 token $(i, t)$ 对总梯度的贡献权重：
 
-- 在 Sequence-Level 目标下，token $(i,t)$ 的梯度系数为：
+**逐行求导揭示长度偏置差异**：在严格 On-Policy 单次梯度更新下，$`\pi_{\theta_{\text{old}}} = \pi_\theta`$，故 $`\rho_{i,t}(\theta) \equiv 1`$ 且处于未裁剪线性区，因此 $`\nabla_\theta \rho_{i,t}(\theta) = \nabla_\theta \log \pi_\theta(o_{i,t} \mid x, o_{i,<t})`$。计算任意单个 token $`(i, t)`$ 对总梯度的贡献权重：
 
-$$
+- 在 Sequence-Level 目标下，token $`(i,t)`$ 的梯度系数为：
+
+```math
 \left\|\frac{\partial \mathcal{J}_{\text{seq}}}{\partial \log \pi_\theta(o_{i,t})}\right\| = \frac{|\hat{A}_i|}{B \cdot G \cdot |o_i|} \propto \frac{1}{|o_i|}
-$$
+```
 
-考虑同一 Prompt 下两条轨迹：短轨迹 $|o_{\text{short}}| = 2\text{K}$ 与长轨迹 $|o_{\text{long}}| = 8\text{K}$（$4\times$ 长度差）。Sequence-Level 会给短轨迹中每个 token 赋予 **$4.0\times$** 于长轨迹单个 token 的梯度权重！后果具有双重畸变：
-  - 若短轨迹答对（$\hat{A} > 0$）而长轨迹答错（$\hat{A} < 0$），系统压制长链试错；
-  - 若短轨迹答错（$\hat{A} < 0$）而长轨迹经深度反思后答对（$\hat{A} > 0$），长轨迹上每个正确推理 token 仅拿到 $1/4$ 激励，而短错轨迹被剧烈惩罚，导致模型宁可无脑堆砌废话拉长回复来“摊薄负梯度惩罚”（长度黑客 / 冗长崩溃）。
 
-- 在 Token-Level 目标下，所有有效 token 共享统一归一化分母 $N_{\text{tok}} = \sum_{x,i} |o_i|$：
+考虑同一 Prompt 下两条轨迹：短轨迹 $`|o_{\text{short}}| = 2\text{K}`$ 与长轨迹 $`|o_{\text{long}}| = 8\text{K}`$（$`4\times`$ 长度差）。Sequence-Level 会给短轨迹中每个 token 赋予 **$`4.0\times`$** 于长轨迹单个 token 的梯度权重！后果具有双重畸变：
+  - 若短轨迹答对（$`\hat{A} > 0`$）而长轨迹答错（$`\hat{A} < 0`$），系统压制长链试错；
+  - 若短轨迹答错（$`\hat{A} < 0`$）而长轨迹经深度反思后答对（$`\hat{A} > 0`$），长轨迹上每个正确推理 token 仅拿到 $`1/4`$ 激励，而短错轨迹被剧烈惩罚，导致模型宁可无脑堆砌废话拉长回复来“摊薄负梯度惩罚”（长度黑客 / 冗长崩溃）。
 
-$$
+- 在 Token-Level 目标下，所有有效 token 共享统一归一化分母 $`N_{\text{tok}} = \sum_{x,i} |o_i|`$：
+
+```math
 \left\|\frac{\partial \mathcal{J}_{\text{tok}}}{\partial \log \pi_\theta(o_{i,t})}\right\| = \frac{|\hat{A}_i|}{N_{\text{tok}}}
-$$
+```
 
-短轨迹与长轨迹的**单 token 梯度权重比严格等于 $1.00\times$**（第 4 节 Script 1 实测精确验证 `4.00x` vs `1.00x`），彻底消除长度归一带来的结构性偏置！
 
-**为何 Cascade RL 在 RLVR 阶段可以令 $\beta_{\text{KL}}^{(k)} = 0$？**
-传统 PPO / 早期 GRPO 依赖显式 KL 项 $\beta_{\text{KL}} D_{\text{KL}}(\pi_\theta \| \pi_{\text{ref}})$（常用 Schulman $k_3$ 无偏估计器 $\hat{d}_{i,t} = \exp(\log\pi_{\text{ref}} - \log\pi_\theta) - (\log\pi_{\text{ref}} - \log\pi_\theta) - 1 \ge 0$）以防策略跑飞。然而对深度推理模型而言，SFT 锚点 $\pi_{\text{SFT}}$ 的推理长度与策略分布远不如 RL 探索后的最优策略：保留显著 $\beta_{\text{KL}} > 0$ 会产生指向 $\pi_{\text{ref}}$ 的持续拉回梯度 $\beta_{\text{KL}}(\frac{\pi_{\text{ref}}}{\pi_\theta} - 1)\nabla_\theta \log \pi_\theta$，直接封锁模型在 16K→48K 区间涌现新自我验证行为的空间。
+短轨迹与长轨迹的**单 token 梯度权重比严格等于 $`1.00\times`$**（第 4 节 Script 1 实测精确验证 `4.00x` vs `1.00x`），彻底消除长度归一带来的结构性偏置！
 
-Nemotron-Cascade 之所以在 IF-RL / Math RL / Code RL / SWE RL 阶段能安全去除 KL 惩罚（$\beta_{\text{KL}} = 0$，仅在 RLHF 阶段视需微调极小值），依托于三重**隐式信赖域（Implicit Trust Region）**：
-1. **严格同策略（Strict On-Policy）约束**：每批采样仅做单次或极少次小步更新，$\rho_{i,t}$ 紧贴 $1$，消除异步旧策略过时梯度引起的大幅漂移；
-2. **极低学习率与零熵项**：采用 $\eta \approx 2\text{–}3\times 10^{-6}$（AdamW）且不人为注入熵奖励（避免把低概率垃圾 token 抬升引发胡言乱语）；
+**为何 Cascade RL 在 RLVR 阶段可以令 $`\beta_{\text{KL}}^{(k)} = 0`$？**
+传统 PPO / 早期 GRPO 依赖显式 KL 项 $`\beta_{\text{KL}} D_{\text{KL}}(\pi_\theta \| \pi_{\text{ref}})`$（常用 Schulman $`k_3`$ 无偏估计器 $`\hat{d}_{i,t} = \exp(\log\pi_{\text{ref}} - \log\pi_\theta) - (\log\pi_{\text{ref}} - \log\pi_\theta) - 1 \ge 0`$）以防策略跑飞。然而对深度推理模型而言，SFT 锚点 $`\pi_{\text{SFT}}`$ 的推理长度与策略分布远不如 RL 探索后的最优策略：保留显著 $`\beta_{\text{KL}} > 0`$ 会产生指向 $`\pi_{\text{ref}}`$ 的持续拉回梯度 $`\beta_{\text{KL}}(\frac{\pi_{\text{ref}}}{\pi_\theta} - 1)\nabla_\theta \log \pi_\theta`$，直接封锁模型在 16K→48K 区间涌现新自我验证行为的空间。
+
+Nemotron-Cascade 之所以在 IF-RL / Math RL / Code RL / SWE RL 阶段能安全去除 KL 惩罚（$`\beta_{\text{KL}} = 0`$，仅在 RLHF 阶段视需微调极小值），依托于三重**隐式信赖域（Implicit Trust Region）**：
+1. **严格同策略（Strict On-Policy）约束**：每批采样仅做单次或极少次小步更新，$`\rho_{i,t}`$ 紧贴 $`1`$，消除异步旧策略过时梯度引起的大幅漂移；
+2. **极低学习率与零熵项**：采用 $`\eta \approx 2\text{–}3\times 10^{-6}`$（AdamW）且不人为注入熵奖励（避免把低概率垃圾 token 抬升引发胡言乱语）；
 3. **分阶段长度课程（Response Length Curriculum）**：例如 Math 阶段先在 8K 上限稳定收敛，再放开至 24K（Code/SWE 再扩展至 44K–48K），把单阶段策略分布的 KL 偏移平滑分解在受控的可验证流形内部。
 
 ---
 
 ### 2.4 推导 3：Cascade RL 防灾难性遗忘与正反向迁移的局部几何机理
 
-工业界对串行多阶段 RL 最大的疑虑是：**阶段 $k$（如 Math RL 或 SWE RL）完全不混入阶段 $j < k$（如 ArenaHard / IFEval / Math）的数据，为什么没有像串行 SFT 那样发生灾难性遗忘，甚至多次出现前序指标反向提升？**
+工业界对串行多阶段 RL 最大的疑虑是：**阶段 $`k`$（如 Math RL 或 SWE RL）完全不混入阶段 $`j < k`$（如 ArenaHard / IFEval / Math）的数据，为什么没有像串行 SFT 那样发生灾难性遗忘，甚至多次出现前序指标反向提升？**
 
-下面用二阶局部几何与同策略采样支撑集（Support Set）性质给出严谨解释。设第 $k$ 阶段从参数 $\theta^{(k-1)}$ 更新至 $\theta^{(k)} = \theta^{(k-1)} + \Delta\theta_k$，考虑前序域 $j$ 的期望回报变化：
+下面用二阶局部几何与同策略采样支撑集（Support Set）性质给出严谨解释。设第 $`k`$ 阶段从参数 $`\theta^{(k-1)}`$ 更新至 $`\theta^{(k)} = \theta^{(k-1)} + \Delta\theta_k`$，考虑前序域 $`j`$ 的期望回报变化：
 
-$$
+```math
 J_j(\theta^{(k)}) - J_j(\theta^{(k-1)}) \approx \nabla_\theta J_j(\theta^{(k-1)})^\top \Delta\theta_k - \frac{1}{2}\Delta\theta_k^\top F_j(\theta^{(k-1)}) \Delta\theta_k
-$$
+```
 
-关键在于**比较串行 SFT 与串行 On-Policy RL 在参数位移 $\Delta\theta_k$ 上的本质差异**：
 
-1. **策略依赖采样（Policy-Dependent On-Policy Sampling）极大压缩 Fisher 距离 $\|\Delta\theta_k\|_{F_j}^2$**：
-   - 在 **串行 SFT** 中，梯度 $\nabla_\theta \mathbb{E}_{(x, y^*) \sim \mathcal{D}_k}[\log \pi_\theta(y^*|x)]$ 强迫模型拟合**分布外（Off-Policy）外部教师轨迹 $y^*$**。当 $\pi_{\theta^{(k-1)}}(y^*|x) \ll 1$ 时，交叉熵梯度极大，必须暴力改写深层特征空间来硬塞入新分布，导致 $\|\Delta\theta_k\|_{F_j}^2$ 剧烈膨胀，瞬间冲毁旧域能力。
-   - 在 **串行 On-Policy Cascade RL** 中，所有训练样本 $y \sim \pi_{\theta^{(k-1)}}(\cdot|x)$ 都采自**模型自身已经学会的策略支撑集内**！RL 做的并非“强行注入陌生语言分布”，而是**在自身已有策略分布内部对高回报推理路径做选择性重加权（Selective Reweighting）**。因为单阶段平均 token 级 KL 位移受控，更新量主要落在当前域任务子空间内，对前序域高曲率方向（大特征值对应的 Fisher 特征向量）扰动极小。
+关键在于**比较串行 SFT 与串行 On-Policy RL 在参数位移 $`\Delta\theta_k`$ 上的本质差异**：
+
+1. **策略依赖采样（Policy-Dependent On-Policy Sampling）极大压缩 Fisher 距离 $`\|\Delta\theta_k\|_{F_j}^2`$**：
+   - 在 **串行 SFT** 中，梯度 $`\nabla_\theta \mathbb{E}_{(x, y^*) \sim \mathcal{D}_k}[\log \pi_\theta(y^*|x)]`$ 强迫模型拟合**分布外（Off-Policy）外部教师轨迹 $`y^*`$**。当 $`\pi_{\theta^{(k-1)}}(y^*|x) \ll 1`$ 时，交叉熵梯度极大，必须暴力改写深层特征空间来硬塞入新分布，导致 $`\|\Delta\theta_k\|_{F_j}^2`$ 剧烈膨胀，瞬间冲毁旧域能力。
+   - 在 **串行 On-Policy Cascade RL** 中，所有训练样本 $`y \sim \pi_{\theta^{(k-1)}}(\cdot|x)`$ 都采自**模型自身已经学会的策略支撑集内**！RL 做的并非“强行注入陌生语言分布”，而是**在自身已有策略分布内部对高回报推理路径做选择性重加权（Selective Reweighting）**。因为单阶段平均 token 级 KL 位移受控，更新量主要落在当前域任务子空间内，对前序域高曲率方向（大特征值对应的 Fisher 特征向量）扰动极小。
 
 2. **前置 RLHF 的分布锐化效应（Why RLHF-First Boosts Downstream RLVR）**：
-   - SFT 阶段模型往往存在显著的**长尾冗余与复读机陷阱**：在推理中途陷入循环重复或格式漂移，导致采样出的 $G=8$ 条轨迹中大量样本在截断前未能输出最终答案，有效正确率低、探索噪声大。
-   - 将 **RLHF 放在级联第一棒**，偏好模型对“逻辑清晰、少废话、不复读、少幻觉”的高质量回答施加稠密正反馈，相当于对策略先验 $\pi_{\theta^{(0)}}$ 执行了一次全局**熵锐化与去噪（Distribution Sharpening）**：
-     $$\mathbb{P}_{y \sim \pi_{\theta^{(1)}}}(y \text{ 完整且无复读}) \gg \mathbb{P}_{y \sim \pi_{\theta^{(0)}}}(y \text{ 完整且无复读})$$
+   - SFT 阶段模型往往存在显著的**长尾冗余与复读机陷阱**：在推理中途陷入循环重复或格式漂移，导致采样出的 $`G=8`$ 条轨迹中大量样本在截断前未能输出最终答案，有效正确率低、探索噪声大。
+   - 将 **RLHF 放在级联第一棒**，偏好模型对“逻辑清晰、少废话、不复读、少幻觉”的高质量回答施加稠密正反馈，相当于对策略先验 $`\pi_{\theta^{(0)}}`$ 执行了一次全局**熵锐化与去噪（Distribution Sharpening）**：
+
+```math
+\mathbb{P}_{y \sim \pi_{\theta^{(1)}}}(y \text{ 完整且无复读}) \gg \mathbb{P}_{y \sim \pi_{\theta^{(0)}}}(y \text{ 完整且无复读})
+```
+
    - 于是哪怕尚未看到一条额外代码 RL 数据，模型在 LiveCodeBench v5 上的 Pass@1 就从 SFT 的 **59.2** 一步跃升至 RLHF 后的 **70.2（+11.0）**，AIME 2024 从 **83.6 → 86.1**，GPQA-Diamond 从 **63.5 → 66.8**！这为后续 Math/Code RL 提供了信噪比远高于 SFT 的初始探索分布。
 
 3. **跨域结构共享带来的正向反哺（Positive Backward Transfer）**：
-   - Math RL 强化了严格的逻辑步骤校验与精确边界约束意识（满足 $\nabla J_{\text{IF}}^\top \Delta\theta_{\text{Math}} > 0$），实证中使 IFEval 从 IF-RL 结束时的 **90.4** 进一步升至 **92.1（+1.7）**，SWE Verified 从 **28.3** 升至 **30.6**；
+   - Math RL 强化了严格的逻辑步骤校验与精确边界约束意识（满足 $`\nabla J_{\text{IF}}^\top \Delta\theta_{\text{Math}} > 0`$），实证中使 IFEval 从 IF-RL 结束时的 **90.4** 进一步升至 **92.1（+1.7）**，SWE Verified 从 **28.3** 升至 **30.6**；
    - Code RL 强化了严谨的算法抽象与多条件推导能力，实证中将 GPQA-Diamond 推至全链路最高点 **67.4（+1.7）**；
    - SWE-RL 强化了长上下文复杂规范遵循能力，使 IFBench 攀升至全链路最高点 **40.8**，MMLU Pro 攀升至 **75.7**。
 
@@ -226,92 +241,127 @@ $$
 
 ### 2.5 推导 4：同步 Rollout 气泡模型与 64×H100 真实硬件数值验算
 
-考察一个同步 On-Policy GRPO 步的端到端墙钟时间 $T_{\text{step}}$：
+考察一个同步 On-Policy GRPO 步的端到端墙钟时间 $`T_{\text{step}}`$：
 
-$$
+```math
 T_{\text{step}} = T_{\text{prefill}} + \frac{\max_{i \in \mathcal{B}} L_i}{\text{TPS}_{\text{decode}}} + \max_{i \in \mathcal{B}} T_{\text{verify}}(i) + T_{\text{train}}
-$$
+```
+
 
 定义同步 Rollout 解码阶段的有效计算利用率（排除长尾等待气泡）：
 
-$$
+```math
 \eta_{\text{rollout}} = \frac{\frac{1}{B \cdot G} \sum_{i=1}^{B \cdot G} L_i}{\max_{i \in \mathcal{B}} L_i}
-$$
+```
 
-#### 数值代入验算 1（64×H100 80GB，14B Dense，$B=128,\; G=8 \Rightarrow 1024$ 轨迹/步）
 
-假设单序列在 FP8/BF16 vLLM 引擎下的稳态解码速率 $\text{TPS}_{\text{decode}} \approx 65\;\text{tokens/s}$，单步 Prefill + 反向更新耗时 $T_{\text{prefill}} + T_{\text{train}} \approx 35\;\text{s}$。
+#### 数值代入验算 1（64×H100 80GB，14B Dense，$`B=128,\; G=8 \Rightarrow 1024`$ 轨迹/步）
+
+假设单序列在 FP8/BF16 vLLM 引擎下的稳态解码速率 $`\text{TPS}_{\text{decode}} \approx 65\;\text{tokens/s}`$，单步 Prefill + 反向更新耗时 $`T_{\text{prefill}} + T_{\text{train}} \approx 35\;\text{s}`$。
 
 - **场景 A：传统 Unified Multi-Domain RL（4 域等比混合）**
   - 批内同时包含 IF（平均 2,048 tok）、Math（平均 8,192 tok）、Code（平均 24,576 tok）、SWE（平均 45,056 tok，Docker 单测长尾 90 s）。
-  - 批内平均响应长度：$\bar{L}_{\text{uni}} = (2048 + 8192 + 24576 + 45056)/4 = 19,968\;\text{tok}$；最大长度 $L_{\max} = 45,056\;\text{tok}$。
+  - 批内平均响应长度：$`\bar{L}_{\text{uni}} = (2048 + 8192 + 24576 + 45056)/4 = 19,968\;\text{tok}`$；最大长度 $`L_{\max} = 45,056\;\text{tok}`$。
   - Rollout 有效解码利用率：
-    $$\eta_{\text{rollout}}^{\text{uni}} = \frac{19,968}{45,056} \approx \mathbf{44.3\%}$$
+
+```math
+\eta_{\text{rollout}}^{\text{uni}} = \frac{19,968}{45,056} \approx \mathbf{44.3\%}
+```
+
     （高达 **55.7%** 的推理槽位在等待长尾轨迹中白白空转！）
   - 单步总耗时：
-    $$T_{\text{step}}^{\text{uni}} \approx 35 + \frac{45,056}{65} + 90 = 35 + 693.2 + 90 = \mathbf{818.2\;\text{s/step}}$$
+
+```math
+T_{\text{step}}^{\text{uni}} \approx 35 + \frac{45,056}{65} + 90 = 35 + 693.2 + 90 = \mathbf{818.2\;\text{s/step}}
+```
+
   - 每秒有效推理学习吞吐：
-    $$\Phi_{\text{uni}} = \frac{1024 \times 19,968}{818.2} \approx \mathbf{24,992\;\text{effective tok/s}}$$
+
+```math
+\Phi_{\text{uni}} = \frac{1024 \times 19,968}{818.2} \approx \mathbf{24,992\;\text{effective tok/s}}
+```
+
 
 - **场景 B：Nemotron-Cascade 分阶段课程（以 Math 24K 阶段 & Execution-Free SWE 阶段为例）**
   - **Math 阶段（24K 课程段，组内轨迹集中于 16K–24K，均值 20,480，最大 24,576，SymPy 验证 <0.05 s）**：
-    $$\eta_{\text{rollout}}^{\text{math}} = \frac{20,480}{24,576} \approx \mathbf{83.3\%} \quad (\text{较 Unified 提升 } \mathbf{1.88\times})$$
-    $$T_{\text{step}}^{\text{math}} \approx 35 + \frac{24,576}{65} + 0.05 = \mathbf{413.1\;\text{s/step}}$$
-    $$\Phi_{\text{math}} = \frac{1024 \times 20,480}{413.1} \approx \mathbf{50,766\;\text{effective tok/s}} \quad (\mathbf{2.03\times}\;\text{吞吐跃升})$$
+
+```math
+\eta_{\text{rollout}}^{\text{math}} = \frac{20,480}{24,576} \approx \mathbf{83.3\%} \quad (\text{较 Unified 提升 } \mathbf{1.88\times})
+```
+
+```math
+T_{\text{step}}^{\text{math}} \approx 35 + \frac{24,576}{65} + 0.05 = \mathbf{413.1\;\text{s/step}}
+```
+
+```math
+\Phi_{\text{math}} = \frac{1024 \times 20,480}{413.1} \approx \mathbf{50,766\;\text{effective tok/s}} \quad (\mathbf{2.03\times}\;\text{吞吐跃升})
+```
+
   - **SWE 阶段采用 Execution-Free Patch Reward（替代 Docker 回归测试）**：
-    - 验证等待时间从 $90\;\text{s}$（甚至极端仓库 300 s 超时挂起）骤降至 **0.3 s**（词法 Diff 相似度 + 72B RM 单次前向评分），彻底消除容器 OOM / 锁死风险，同时让 SWE 单步训练无需与 IF/Math 混跑。
+    - 验证等待时间从 $`90\;\text{s}`$（甚至极端仓库 300 s 超时挂起）骤降至 **0.3 s**（词法 Diff 相似度 + 72B RM 单次前向评分），彻底消除容器 OOM / 锁死风险，同时让 SWE 单步训练无需与 IF/Math 混跑。
 
 ---
 
 ### 2.6 推导 5：Nemotron-Cascade 2 的 MOPD 逆向 KL 梯度手推与 30B-A3B 智能密度验算
 
-在 `arXiv:2603.19220`（Nemotron-Cascade 2）中，NVIDIA 将 Cascade RL 扩展到更广泛的推理与 Agentic 领域，并在级联关键节点引入 **MOPD（Multi-Domain On-Policy Distillation，多域同策略蒸馏）**，用以从各领域最强的中间专家教师模型 $\{\pi_{\text{teacher}}^{(d)}\}_{d=1}^{D}$ 处进行稠密信号蒸馏与回归恢复。
+在 `arXiv:2603.19220`（Nemotron-Cascade 2）中，NVIDIA 将 Cascade RL 扩展到更广泛的推理与 Agentic 领域，并在级联关键节点引入 **MOPD（Multi-Domain On-Policy Distillation，多域同策略蒸馏）**，用以从各领域最强的中间专家教师模型 $`\{\pi_{\text{teacher}}^{(d)}\}_{d=1}^{D}`$ 处进行稠密信号蒸馏与回归恢复。
 
 #### 1) MOPD 逆向 KL 目标与 Token-Level 稠密优势梯度逐行手推
 
-对领域 $d$ 的提示 $x \sim \mathcal{D}_d$，MOPD 最小化学生策略 $\pi_\theta$ 相对于该域专家教师 $\pi_{\text{teacher}}^{(d)}$ 的**逆向 KL 散度（Reverse KL Divergence）**：
+对领域 $`d`$ 的提示 $`x \sim \mathcal{D}_d`$，MOPD 最小化学生策略 $`\pi_\theta`$ 相对于该域专家教师 $`\pi_{\text{teacher}}^{(d)}`$ 的**逆向 KL 散度（Reverse KL Divergence）**：
 
-$$
+```math
 \mathcal{L}_{\text{MOPD}}^{(d)}(\theta) = \mathbb{E}_{x \sim \mathcal{D}_d}\Big[ D_{\text{KL}}\!\big(\pi_\theta(\cdot \mid x) \,\|\, \pi_{\text{teacher}}^{(d)}(\cdot \mid x)\big) \Big] = \mathbb{E}_{x \sim \mathcal{D}_d,\; y \sim \pi_\theta(\cdot|x)} \left[ \sum_{t=1}^{|y|} \log \frac{\pi_\theta(y_t \mid x, y_{<t})}{\pi_{\text{teacher}}^{(d)}(y_t \mid x, y_{<t})} \right]
-$$
+```
 
-对其关于学生参数 $\theta$ 求梯度（应用对数导数技巧 $\nabla_\theta \pi_\theta(y|x) = \pi_\theta(y|x) \nabla_\theta \log \pi_\theta(y|x)$）：
 
-$$
+对其关于学生参数 $`\theta`$ 求梯度（应用对数导数技巧 $`\nabla_\theta \pi_\theta(y|x) = \pi_\theta(y|x) \nabla_\theta \log \pi_\theta(y|x)`$）：
+
+```math
 \nabla_\theta \mathcal{L}_{\text{MOPD}}^{(d)}(\theta) = \mathbb{E}_{x} \left[ \sum_{y} \Big(\nabla_\theta \pi_\theta(y|x)\Big) \log \frac{\pi_\theta(y|x)}{\pi_{\text{teacher}}^{(d)}(y|x)} + \sum_{y} \pi_\theta(y|x) \nabla_\theta \log \pi_\theta(y|x) \right]
-$$
+```
 
-利用概率归一恒等式 $\sum_y \pi_\theta(y|x) \nabla_\theta \log \pi_\theta(y|x) = \nabla_\theta \sum_y \pi_\theta(y|x) = \nabla_\theta (1) = 0$，第二项严格为零！再逐 token 展开第一项，在因果序下可写为（利用 $\mathbb{E}_{y_{>t}}[\nabla_\theta \log \pi_\theta(y_t|x,y_{<t})] = \nabla_\theta \log \pi_\theta(y_t|x,y_{<t})$ 及单步局部近似）：
 
-$$
+利用概率归一恒等式 $`\sum_y \pi_\theta(y|x) \nabla_\theta \log \pi_\theta(y|x) = \nabla_\theta \sum_y \pi_\theta(y|x) = \nabla_\theta (1) = 0`$，第二项严格为零！再逐 token 展开第一项，在因果序下可写为（利用 $`\mathbb{E}_{y_{>t}}[\nabla_\theta \log \pi_\theta(y_t|x,y_{<t})] = \nabla_\theta \log \pi_\theta(y_t|x,y_{<t})`$ 及单步局部近似）：
+
+```math
 \nabla_\theta \mathcal{L}_{\text{MOPD}}^{(d)}(\theta) = -\mathbb{E}_{x \sim \mathcal{D}_d,\; y \sim \pi_\theta(\cdot|x)} \left[ \sum_{t=1}^{|y|} \nabla_\theta \log \pi_\theta(y_t \mid x, y_{<t}) \cdot \underbrace{\text{sg}\!\Big(\log \pi_{\text{teacher}}^{(d)}(y_t \mid x, y_{<t}) - \log \pi_\theta(y_t \mid x, y_{<t})\Big)}_{A_{t}^{\text{OPD}} \text{（Token 级稠密逆向 KL 优势）}} \right]
-$$
+```
 
-其中 $\text{sg}(\cdot)$ 表示停止梯度（Stop-Gradient）。上式揭示了 MOPD 极为优雅的统一本质：
-- **形式上与 GRPO 完全同构**：只需把 GRPO 的稀疏标量组优势 $\hat{A}_i$ 替换为 **Token-Level 稠密逆向对数概率差 $A_t^{\text{OPD}} = \log \pi_{\text{teacher}}^{(d)} - \log \pi_\theta$**，即可直接复用 `NVIDIA-NeMo/RL` 的整套分布式策略梯度训练栈！
+
+其中 $`\text{sg}(\cdot)`$ 表示停止梯度（Stop-Gradient）。上式揭示了 MOPD 极为优雅的统一本质：
+- **形式上与 GRPO 完全同构**：只需把 GRPO 的稀疏标量组优势 $`\hat{A}_i`$ 替换为 **Token-Level 稠密逆向对数概率差 $`A_t^{\text{OPD}} = \log \pi_{\text{teacher}}^{(d)} - \log \pi_\theta`$**，即可直接复用 `NVIDIA-NeMo/RL` 的整套分布式策略梯度训练栈！
 - **为何逆向 KL（On-Policy）碾压前向 KL（Off-Policy SFT）？**
-  - **前向 KL** $D_{\text{KL}}(\pi_{\text{teacher}} \| \pi_\theta)$ 在教师轨迹上采样，具有 **Mode-Covering（覆盖全部模式）** 倾向：容量较小的学生模型被迫在多个教师模式之间摊薄概率质量，且推理时一旦自己走偏就陷入未见过的状态空间（**暴露偏差 / Exposure Bias**）；
-  - **逆向 KL** $D_{\text{KL}}(\pi_\theta \| \pi_{\text{teacher}})$ 在**学生自己采样的同策略轨迹**上逐 token 纠偏，具有 **Mode-Seeking（锁定高概率尖峰模式）** 特性：只要学生吐出教师极不认可的 token（$\log\pi_{\text{teacher}} \ll \log\pi_\theta$），该 token 立即获得极强负优势 $A_t^{\text{OPD}} \ll 0$ 被精准压制，样本效率较纯稀疏结果奖励 RL 提升一个数量级，且能同时从 Math / Code / SWE 多个中间最强教师检查点处“无损回血”。
+  - **前向 KL** $`D_{\text{KL}}(\pi_{\text{teacher}} \| \pi_\theta)`$ 在教师轨迹上采样，具有 **Mode-Covering（覆盖全部模式）** 倾向：容量较小的学生模型被迫在多个教师模式之间摊薄概率质量，且推理时一旦自己走偏就陷入未见过的状态空间（**暴露偏差 / Exposure Bias**）；
+  - **逆向 KL** $`D_{\text{KL}}(\pi_\theta \| \pi_{\text{teacher}})`$ 在**学生自己采样的同策略轨迹**上逐 token 纠偏，具有 **Mode-Seeking（锁定高概率尖峰模式）** 特性：只要学生吐出教师极不认可的 token（$`\log\pi_{\text{teacher}} \ll \log\pi_\theta`$），该 token 立即获得极强负优势 $`A_t^{\text{OPD}} \ll 0`$ 被精准压制，样本效率较纯稀疏结果奖励 RL 提升一个数量级，且能同时从 Math / Code / SWE 多个中间最强教师检查点处“无损回血”。
 
 #### 2) 数值代入验算 2：Nemotron-Cascade 2 (30B-A3B Hybrid Mamba-MoE) 的 64K 推理显存与激活计算优势
 
 依据 `arXiv:2603.19220` 与官方模型卡，**Nemotron-Cascade-2-30B-A3B** 基于 **Nemotron-Nano-V3（Nemotron-3-Nano-30B-A3B-Base）** 混合架构：
-- 总参数约 **31.6B**，单 token 激活参数仅 **3.2B–3.6B**（含 Embedding 约 3.6B），词表 131,072，隐藏维度 $d_{\text{model}} = 2,688$，上下文支持 **1M tokens**；
-- 全网共 **52 层**：**23 层 Mamba-2** 状态空间层 + **23 层稀疏 MoE**（128 路由专家 + 1 共享专家，Sigmoid 门控每 token 激活 Top-6 专家）+ 仅 **6 层 GQA 注意力层**（32 Query 头 / 2 KV 头，NoPE，单头维度 $d_h = 2688 / 32 = 84$）。
+- 总参数约 **31.6B**，单 token 激活参数仅 **3.2B–3.6B**（含 Embedding 约 3.6B），词表 131,072，隐藏维度 $`d_{\text{model}} = 2,688`$，上下文支持 **1M tokens**；
+- 全网共 **52 层**：**23 层 Mamba-2** 状态空间层 + **23 层稀疏 MoE**（128 路由专家 + 1 共享专家，Sigmoid 门控每 token 激活 Top-6 专家）+ 仅 **6 层 GQA 注意力层**（32 Query 头 / 2 KV 头，NoPE，单头维度 $`d_h = 2688 / 32 = 84`$）。
 
-计算单条 $L = 65,536$（64K）深度思考轨迹在 **BF16（2 Bytes/elem）** 下的推理状态显存与单 token 激活 FLOPs（近似 $2 P_{\text{active}}$）：
+计算单条 $`L = 65,536`$（64K）深度思考轨迹在 **BF16（2 Bytes/elem）** 下的推理状态显存与单 token 激活 FLOPs（近似 $`2 P_{\text{active}}`$）：
 
 1. **64K 上下文 Attention KV Cache 显存对比**：
-   - `Nemotron-Cascade-2-30B-A3B`（仅 6 层 GQA，$n_{\text{kv}}=2,\; d_h=84$）：
-     $$M_{\text{KV}}^{\text{NC2}} = 6 \times 2 \times 2 \times 84 \times 65,536 \times 2\;\text{Bytes} = 264,241,152\;\text{Bytes} = \mathbf{252.0\;\text{MiB}}$$
-     加上 23 层 Mamba-2 的定长循环状态（以典型 `d_inner=5376, d_state=128, BF16` 估算，单层约 1.38 MiB，23 层合计仅约 **32 MiB**，且与序列长度 $L$ 无关为 $O(1)$ 常数！），单条 64K 轨迹总推理状态仅约 **284 MiB**！
-   - 对比 `Qwen3-14B / Nemotron-Cascade-14B` 稠密 Transformer（40 层 GQA，$n_{\text{kv}}=8,\; d_h=128$）：
-     $$M_{\text{KV}}^{\text{14B}} = 40 \times 2 \times 8 \times 128 \times 65,536 \times 2\;\text{Bytes} = 10,737,418,240\;\text{Bytes} = \mathbf{10,240.0\;\text{MiB}\;(10.0\;\text{GiB})}$$
-   - **压缩倍数**：仅 Attention KV Cache 一项即缩小 **$10240 / 252 = \mathbf{40.6\times}$**（含 Mamba-2 循环状态仍缩小 **$\mathbf{36\times}$**）！这意味着在 64K 深度推理 RL rollout 期间，同一张 80GB H100 上可并发承载的 Batch Size 暴增一个数量级，从根本上把 RLVR 的推理解码瓶颈解放出来。
+   - `Nemotron-Cascade-2-30B-A3B`（仅 6 层 GQA，$`n_{\text{kv}}=2,\; d_h=84`$）：
+
+```math
+M_{\text{KV}}^{\text{NC2}} = 6 \times 2 \times 2 \times 84 \times 65,536 \times 2\;\text{Bytes} = 264,241,152\;\text{Bytes} = \mathbf{252.0\;\text{MiB}}
+```
+
+     加上 23 层 Mamba-2 的定长循环状态（以典型 `d_inner=5376, d_state=128, BF16` 估算，单层约 1.38 MiB，23 层合计仅约 **32 MiB**，且与序列长度 $`L`$ 无关为 $`O(1)`$ 常数！），单条 64K 轨迹总推理状态仅约 **284 MiB**！
+   - 对比 `Qwen3-14B / Nemotron-Cascade-14B` 稠密 Transformer（40 层 GQA，$`n_{\text{kv}}=8,\; d_h=128`$）：
+
+```math
+M_{\text{KV}}^{\text{14B}} = 40 \times 2 \times 8 \times 128 \times 65,536 \times 2\;\text{Bytes} = 10,737,418,240\;\text{Bytes} = \mathbf{10,240.0\;\text{MiB}\;(10.0\;\text{GiB})}
+```
+
+   - **压缩倍数**：仅 Attention KV Cache 一项即缩小 **$`10240 / 252 = \mathbf{40.6\times}`$**（含 Mamba-2 循环状态仍缩小 **$`\mathbf{36\times}`$**）！这意味着在 64K 深度推理 RL rollout 期间，同一张 80GB H100 上可并发承载的 Batch Size 暴增一个数量级，从根本上把 RLVR 的推理解码瓶颈解放出来。
 
 2. **与 671B 竞品（DeepSeek-V3.2-Speciale-671B-A37B）的智能密度对比**：
-   - 总参数量：$31.6\text{B}$ vs $671\text{B} \Rightarrow \mathbf{21.2\times}$ **参数压缩**；
-   - 单 token 激活矩阵乘 FLOPs：$2 \times 3.5\text{B} \approx 7.0\;\text{GFLOPs/tok}$ vs $2 \times 37\text{B} \approx 74.0\;\text{GFLOPs/tok} \Rightarrow \mathbf{10.6\times}$ **单步算力压缩**；
+   - 总参数量：$`31.6\text{B}`$ vs $`671\text{B} \Rightarrow \mathbf{21.2\times}`$ **参数压缩**；
+   - 单 token 激活矩阵乘 FLOPs：$`2 \times 3.5\text{B} \approx 7.0\;\text{GFLOPs/tok}`$ vs $`2 \times 37\text{B} \approx 74.0\;\text{GFLOPs/tok} \Rightarrow \mathbf{10.6\times}`$ **单步算力压缩**；
    - 却共同成为全球仅有的两款斩获 IMO + IOI + ICPC 2025 三金的开源权重模型，直观诠释了“算法范式（Cascade RL + MOPD）× 混合架构（Mamba-2 + MoE）”带来的极高**智能密度（Intelligence Density）**。
 
 ---
@@ -401,9 +451,9 @@ NVIDIA 罕见地开源了 8B 模型在 Cascade RL 全链路每一个中间阶段
    - Cascade RL 要求严格遵循 **通用对齐 → 刚性格式约束 → 高信噪比可验证推理 → 复杂代理任务** 的有向拓扑（RLHF → IF-RL → Math → Code → SWE）。
    - 如果反过来把 RLHF 放在 Math/Code 之后，对话 RM 的长度惩罚与风格偏置会直接截断模型在 Math/Code 阶段习得的 24K–48K 深度自我反思链，并再次把 IFEval 打回 50 分区间。
 
-2. **失效边界 2：异步大延迟 Off-Policy 下强行令 $\beta_{\text{KL}} = 0$**
-   - Cascade 1 在 RLVR 阶段敢设 $\beta_{\text{KL}} = 0$，前提是**严格同策略更新（或极小 off-policy 滞后）+ 低学习率（$2\text{–}3\times 10^{-6}$）+ 渐进长度课程（8K→24K→44K）**。
-   - 若团队在全异步解耦架构（Rollout 与 Trainer 滞后 4–16 步）中贸然去掉 KL 锚定，过时策略产生的高方差重要性比率 $\rho_{i,t}$ 会迅速诱导 Reward Hacking、语言混杂（中英夹杂乱码）或熵坍缩。工程实践中遇到高异步度或长程代理任务时，必须在阶段边界启用轻量 KL 锚定（如 $\beta \in [10^{-3}, 10^{-2}]$）或小比例（5%–15%）前序域数据回放。
+2. **失效边界 2：异步大延迟 Off-Policy 下强行令 $`\beta_{\text{KL}} = 0`$**
+   - Cascade 1 在 RLVR 阶段敢设 $`\beta_{\text{KL}} = 0`$，前提是**严格同策略更新（或极小 off-policy 滞后）+ 低学习率（$`2\text{–}3\times 10^{-6}`$）+ 渐进长度课程（8K→24K→44K）**。
+   - 若团队在全异步解耦架构（Rollout 与 Trainer 滞后 4–16 步）中贸然去掉 KL 锚定，过时策略产生的高方差重要性比率 $`\rho_{i,t}`$ 会迅速诱导 Reward Hacking、语言混杂（中英夹杂乱码）或熵坍缩。工程实践中遇到高异步度或长程代理任务时，必须在阶段边界启用轻量 KL 锚定（如 $`\beta \in [10^{-3}, 10^{-2}]`$）或小比例（5%–15%）前序域数据回放。
 
 3. **失效边界 3：Execution-Free 代理奖励的天花板效应**
    - Cascade 1 在 SWE-RL 中用词法 Diff + 72B 语义 RM 替代 Docker 单测，极大降低了工程成本并拿下 14B 43.1% 优异成绩；但代理奖励存在固有的**等价补丁假阴性**（模型写出与 Golden Patch 风格不同但完全正确的重构方案却被判低分）与**表面相似假阳性**（变量名/结构像 Golden Patch 却漏掉一行边界条件）。因此当目标突破 50%+ 真实仓库解决率时（如 Cascade 2 / Cascade 3），必须升级到真实多轮沙箱环境（OpenHands / Terminal）并配合 MOPD 吸收多环境能力。
@@ -420,11 +470,11 @@ NVIDIA 罕见地开源了 8B 模型在 Cascade RL 全链路每一个中间阶段
 
 | 论文核心模块 / 公式 | `NVIDIA-NeMo/RL` 真实源码位置与核心类/函数 | 主流社区 `verl` 对照锚点 | 核心实现要点与张量流说明 |
 | :--- | :--- | :--- | :--- |
-| Token-Level GRPO 策略梯度损失 $\mathcal{J}_{\text{tok}}(\theta)$ | `nemo_rl/algorithms/loss/loss_functions.py` 中的 `ClippedPGLossFn` & `ClippedPGLossConfig` | `verl/trainer/ppo/core_algos.py` 中 `compute_policy_loss` (`loss_agg_mode="token-mean"`) | 对有效 `response_mask` 内全部 token 统一除以 `mask.sum()`，消除 sequence-level 除以 `|o_i|` 带来的长短轨迹梯度权重偏差 |
-| 组内相对优势估计 $\hat{A}_i = (r_i - \mu_G)/(\sigma_G + \varepsilon)$ | `nemo_rl/algorithms/grpo.py`（GRPO 主训练循环与 advantage estimator） | `verl/trainer/ppo/core_algos.py` 中 `compute_grpo_outcome_advantage` | 按 Prompt 分组 `[B, G]` 统计组内均值与标准差；对全对/全错组（$\sigma_G \approx 0$）自动零优势或配合动态过滤 |
-| 严格 On-Policy 单步更新与零 KL 开关 ($\beta_{\text{KL}}=0$) | `nemo_rl/algorithms/grpo.py` + `ClippedPGLossConfig`（`kl_penalty_coef=0.0`、`entropy_coef=0.0`） | `verl/trainer/ppo/ray_trainer.py`（`use_kl_loss=False`, `ppo_epochs=1`, `ppo_mini_batch_size=train_batch_size`） | 令 `mini_batch == global_batch` 且 `epochs=1`，保证 $\rho_{i,t} \equiv 1$ 严格同策略；仅在 RLHF 阶段或阶段锚定实验时开启 Schulman $k_3$ KL |
+| Token-Level GRPO 策略梯度损失 $`\mathcal{J}_{\text{tok}}(\theta)`$ | `nemo_rl/algorithms/loss/loss_functions.py` 中的 `ClippedPGLossFn` & `ClippedPGLossConfig` | `verl/trainer/ppo/core_algos.py` 中 `compute_policy_loss` (`loss_agg_mode="token-mean"`) | 对有效 `response_mask` 内全部 token 统一除以 `mask.sum()`，消除 sequence-level 除以 `|o_i|` 带来的长短轨迹梯度权重偏差 |
+| 组内相对优势估计 $`\hat{A}_i = (r_i - \mu_G)/(\sigma_G + \varepsilon)`$ | `nemo_rl/algorithms/grpo.py`（GRPO 主训练循环与 advantage estimator） | `verl/trainer/ppo/core_algos.py` 中 `compute_grpo_outcome_advantage` | 按 Prompt 分组 `[B, G]` 统计组内均值与标准差；对全对/全错组（$`\sigma_G \approx 0`$）自动零优势或配合动态过滤 |
+| 严格 On-Policy 单步更新与零 KL 开关 ($`\beta_{\text{KL}}=0`$) | `nemo_rl/algorithms/grpo.py` + `ClippedPGLossConfig`（`kl_penalty_coef=0.0`、`entropy_coef=0.0`） | `verl/trainer/ppo/ray_trainer.py`（`use_kl_loss=False`, `ppo_epochs=1`, `ppo_mini_batch_size=train_batch_size`） | 令 `mini_batch == global_batch` 且 `epochs=1`，保证 $`\rho_{i,t} \equiv 1`$ 严格同策略；仅在 RLHF 阶段或阶段锚定实验时开启 Schulman $`k_3`$ KL |
 | 多阶段级联流水线与长度课程（8K→24K→44K） | `nemo_rl/algorithms/grpo.py`（逐阶段加载上一阶段 checkpoint，独立 YAML 配置 `max_new_tokens`、验证器回调与学习率） | `verl` 多阶段独立作业编排（每阶段切换 `reward_fn` 与 `data.max_response_length`） | 各阶段完全解耦：权重顺序接力，但验证器环境、温度、batch 长度上限与数据配比按域独立调优 |
-| Cascade 2 MOPD 多域同策略逆向 KL 蒸馏 | `nemo_rl/algorithms/distillation.py` + `nemo_rl/algorithms/loss/loss_functions.py` 中的 `DistillationLossFn` / `DistillationLossConfig` / `DistillationLossDataDict` | 社区 On-Policy Distillation 扩展（vLLM 学生采样 + 教师服务前向 logprob 打分） | 学生在线采样 $y \sim \pi_\theta(\cdot|x)$，按域路由至对应中间专家教师计算 $\log \pi_{\text{teacher}}^{(d)}(y_t)$，以 $A_t^{\text{OPD}} = \text{sg}(\log\pi_{\text{teacher}}^{(d)} - \log\pi_\theta)$ 驱动稠密策略梯度 |
+| Cascade 2 MOPD 多域同策略逆向 KL 蒸馏 | `nemo_rl/algorithms/distillation.py` + `nemo_rl/algorithms/loss/loss_functions.py` 中的 `DistillationLossFn` / `DistillationLossConfig` / `DistillationLossDataDict` | 社区 On-Policy Distillation 扩展（vLLM 学生采样 + 教师服务前向 logprob 打分） | 学生在线采样 $`y \sim \pi_\theta(\cdot\vert x)`$，按域路由至对应中间专家教师计算 $`\log \pi_{\text{teacher}}^{(d)}(y_t)`$，以 $`A_t^{\text{OPD}} = \text{sg}(\log\pi_{\text{teacher}}^{(d)} - \log\pi_\theta)`$ 驱动稠密策略梯度 |
 
 ---
 
@@ -1055,7 +1105,7 @@ if __name__ == "__main__":
 
 ### 5.1 2025–2026 四大主流后训练范式横向选型决策矩阵
 
-到 2026 年底，一线大厂的后训练体系已经从“唯混合 RL 论”分化为四条边界清晰的工程路线。团队选型时不应盲目追捧单一范式，而应依据**目标领域数 $K$、验证器异构程度、算力集群规模与组织协作形态**做量化权衡：
+到 2026 年底，一线大厂的后训练体系已经从“唯混合 RL 论”分化为四条边界清晰的工程路线。团队选型时不应盲目追捧单一范式，而应依据**目标领域数 $`K`$、验证器异构程度、算力集群规模与组织协作形态**做量化权衡：
 
 | 对比维度 | 路线 A：Unified Multi-Domain RL（传统大混合） | 路线 B：Cascade RL（Nemotron-Cascade 1） | 路线 C：Cascade RL + MOPD（Nemotron-Cascade 2 / 3） | 路线 D：全异步解耦 Off-Policy RL（AReaL / Async GSPO） |
 | :--- | :--- | :--- | :--- | :--- |
@@ -1063,7 +1113,7 @@ if __name__ == "__main__":
 | 梯度冲突与调参成本 | 极高（奖励尺度与超参互相掣肘） | **极低**（每阶段独立调优，单域可控） | **低**（单域专家先做到极致，MOPD 无缝合流） | 中高（需精细控制重要性采样截断与策略滞后） |
 | 同步长尾气泡损耗 | 严重（4 域混合气泡可达 55%+） | **极低**（按域定制长度课程，利用率 >80%） | **极低**（叠加 Hybrid Mamba-MoE 释放 40× KV 并发） | **近零**（流式补齐彻底消除木桶屏障） |
 | 验证器 Infra 复杂度 | 极高（RM/沙箱/Docker 强耦合） | **极低**（任一时刻仅运行当前域验证器） | 中等（MOPD 阶段需常驻多领域教师推理池） | 高（需要高可用异步队列、版本控制与回放存储） |
-| 防灾难性遗忘能力 | 天然无串行遗忘，但各域互相拖累上限 | $K \le 6$ 域内实证近零遗忘并有正向反哺 | **$K > 8$ 广域/多轮 Agent 强保障**（周期性回血） | 依赖混合采样配比与滞后 KL 锚定 |
+| 防灾难性遗忘能力 | 天然无串行遗忘，但各域互相拖累上限 | $`K \le 6`$ 域内实证近零遗忘并有正向反哺 | **$`K > 8`$ 广域/多轮 Agent 强保障**（周期性回血） | 依赖混合采样配比与滞后 KL 锚定 |
 | 团队组织并行度 | 差（多人改同一混合配方极易互相打架） | 中（严格流水线接力，下游需等上游出检查点） | **最优**（各专项组并行冲单域专家教师，主干定期 MOPD 汇合） | 中高（Infra 门槛极高，需专职系统团队维护） |
 | 最优落地场景 | 领域少（2–3 个）、长度相近的小规模快速实验 | 64–512 卡团队打造 8B–32B 通用推理底座 | **旗舰通用推理/多环境 Agent 大厂主力研发体系** | 超大规模千卡级长程多轮沙箱/浏览器 Agentic RL |
 
@@ -1071,7 +1121,7 @@ if __name__ == "__main__":
 
 2026 年围绕 Nemotron-Cascade 展开的三大技术主线已成为大厂后训练的标准演进方向：
 1. **从单串行到“分叉专精 + MOPD 合流”的组织级并行范式**：在 Nemotron-Cascade 2（`arXiv:2603.19220`）乃至后续面向终端/网络安全/重度软件工程的 `Nemotron-Labs-Cascade-3-30B-A3B` 中，研发流水线不再是死板的单线串联——而是先通过前置 RLHF + 基础级联拉起统一底座，随后允许 Math、Competitive Code、SWE、Terminal、Cybersecurity 等多个专项小组并行做单域深度 RL 冲榜，最后用 **MOPD（逆向 KL 同策略蒸馏）** 在数天内把所有专项最强检查点的能力无损合流回单一主干，极大释放了大厂百人级后训练团队的并行吞吐。
-2. **从“纯算法优化”迈向“Hybrid 架构 × 长程 RL 协同设计”**：Nemotron-Cascade 2 将 **Mamba-2 + 稀疏 MoE + 极少层 NoPE GQA** 与 Cascade RL 深度绑定。长思考 RL 最大的成本瓶颈不在反向传播，而在 32K–64K Rollout 阶段的显存带宽与 KV Cache 容量。把 40 层全注意力压成 6 层 2-KV-Head 注意力 + 23 层 $O(1)$ 状态 Mamba-2，直接把 64K 推理状态压低 36–40 倍，让 30B-A3B 模型可以在极低算力开销下跑完海量的长程验证 Rollout，形成架构与 RLVR 的正向飞轮。
+2. **从“纯算法优化”迈向“Hybrid 架构 × 长程 RL 协同设计”**：Nemotron-Cascade 2 将 **Mamba-2 + 稀疏 MoE + 极少层 NoPE GQA** 与 Cascade RL 深度绑定。长思考 RL 最大的成本瓶颈不在反向传播，而在 32K–64K Rollout 阶段的显存带宽与 KV Cache 容量。把 40 层全注意力压成 6 层 2-KV-Head 注意力 + 23 层 $`O(1)`$ 状态 Mamba-2，直接把 64K 推理状态压低 36–40 倍，让 30B-A3B 模型可以在极低算力开销下跑完海量的长程验证 Rollout，形成架构与 RLVR 的正向飞轮。
 3. **测试时扩展（TIR / Test-Time Scaling）与级联训练的贯通**：Nemotron-Cascade 2 借助工具集成推理（TIR）将 AIME 2025 从 92.4% 进一步推至 **98.6%**、LCB v6 从 87.2% 推至 **88.4%**，14B-Thinking 借助测试时验证将 SWE-bench Verified 从 43.1% 推至 **~53.8%**，证明高质量的级联基座能够提供更高的 Pass@K 覆盖率与自检校准度，使测试时算力（Test-Time Compute）转化率显著提升。
 
 ### 5.3 大厂后训练范式工程选型决策流图
@@ -1113,7 +1163,7 @@ flowchart LR
      - SFT 阶段为了同时注入海量解题知识与双模式能力，交叉熵训练会在长上下文解码中保留显著的**熵冗余、逻辑复读与格式漂移长尾**。在 LiveCodeBench 这类对代码完整性极敏感的评测中，哪怕模型懂算法，只要在 20K 思维链里陷入循环或漏写边界输出，Pass@1 直接归零。
      - 前置 RLHF 依靠稠密人类偏好信号，对**结构化表达、减少无意义重复、抑制幻觉与提前收束废话**提供了远比 0/1 结果奖励密集得多的反馈。它在参数空间中完成了一次全局的**采样分布锐化（Distribution Sharpening）**，直接把原本“懂但写不完/写乱了”的样本转化为完整可执行解，因此不靠任何代码执行器就把 LCB v5 从 59.2 拉至 70.2、AIME24 从 83.6 拉至 86.1、GPQA 从 63.5 拉至 66.8。
   2. **第二层（为何 IFEval 暴跌 20.7 分？不混着训 IF-RL 怎么解释？）**：
-     - 通用对话 RM 是在开放问答偏好数据上训练的，它偏好自然分段、礼貌承接和适度润色，天然排斥诸如“全篇禁止出现字母 e”“严格输出 3 段且每段以特定词开头”这类反直觉的机械约束，因此偏好梯度与严格格式约束梯度在局部存在明显负夹角（$\cos\phi < 0$），导致 IFEval 从 70.8 跌至 50.1。
+     - 通用对话 RM 是在开放问答偏好数据上训练的，它偏好自然分段、礼貌承接和适度润色，天然排斥诸如“全篇禁止出现字母 e”“严格输出 3 段且每段以特定词开头”这类反直觉的机械约束，因此偏好梯度与严格格式约束梯度在局部存在明显负夹角（$`\cos\phi < 0`$），导致 IFEval 从 70.8 跌至 50.1。
      - 如果把 RLHF 和 IF-RL 强行混在一起，连续稠密 RM 分数与稀疏二值格式校验会在每个 Batch 里反复拉锯，双方都无法收敛到极致。而级联拆分后，阶段 1 先让 ArenaHard 冲上 90.1 并把底座推理分布洗干净；阶段 2 紧接短上下文、高吞吐的 IF-RL，仅用极低算力就将 IFEval 暴力拉升 +40.3 分至 **90.4**，且由于是严格同策略微调，ArenaHard 仅轻微回撤 2.1 分（保持 88.0 高位），彻底避免了拉锯战。
   3. **第三层（如果反向把 RLHF 放最后当收尾会怎样？）**：
      - 放最后是致命反模式：其一，Math/Code/SWE 阶段已经将有效思维链延展至 24K–48K，而通用偏好 RM 通常是在 2K–8K 短中上下文对话上训练的，放在最后会产生剧烈的**长度分布外推失真**，直接截断模型宝贵的深度自检链条；其二，末段 RLHF 会再次把辛辛苦苦训到 90+ 的 IFEval 打回 50–60 分区间，破坏前序全链路成果。
@@ -1129,12 +1179,12 @@ flowchart LR
 - **底层考察点**：考察候选人对 SFT 与 On-Policy RL 梯度几何的本质区分能力、Fisher 信息曲率直觉，以及从学术论文到工业级广域落地的风险预判能力。
 - **3 层递进追问与 Staff 级高分回答**：
   1. **第一层（核心理论差异：为何串行 On-Policy RL 远比串行 SFT 抗遗忘？）**：
-     - 串行 SFT 是 **Off-Policy 分布外强拟合**：当新任务教师标签落在旧策略低概率区时，交叉熵梯度极大，强迫网络大规模改写浅层与深层表征，导致旧域 Fisher 距离 $\Delta\theta^\top F_j \Delta\theta$ 爆炸。
-     - 串行 Cascade RL 是 **策略依赖的同策略重加权（Policy-Dependent On-Policy Sampling）**：每个阶段的所有训练轨迹都由模型自身当前策略采样生成，天然贴合旧模型已经习得的流形支撑集；配合极低学习率（$2\text{–}3\times 10^{-6}$）和单步更新，参数只在新域相关的低曲率/正交子空间微调。更关键的是，Math/Code/SWE 在底层共享“分步验证、严守边界条件、长上下文聚焦”等元推理技能，产生 $\nabla J_j^\top \Delta\theta_k > 0$ 的正向反哺。
+     - 串行 SFT 是 **Off-Policy 分布外强拟合**：当新任务教师标签落在旧策略低概率区时，交叉熵梯度极大，强迫网络大规模改写浅层与深层表征，导致旧域 Fisher 距离 $`\Delta\theta^\top F_j \Delta\theta`$ 爆炸。
+     - 串行 Cascade RL 是 **策略依赖的同策略重加权（Policy-Dependent On-Policy Sampling）**：每个阶段的所有训练轨迹都由模型自身当前策略采样生成，天然贴合旧模型已经习得的流形支撑集；配合极低学习率（$`2\text{–}3\times 10^{-6}`$）和单步更新，参数只在新域相关的低曲率/正交子空间微调。更关键的是，Math/Code/SWE 在底层共享“分步验证、严守边界条件、长上下文聚焦”等元推理技能，产生 $`\nabla J_j^\top \Delta\theta_k > 0`$ 的正向反哺。
   2. **第二层（12 个业务域能不能无限串行？崩溃临界点在哪里？）**：
      - **绝对不能无限串行！** 仔细读 8B 消融表就会发现微漂移已埋下伏笔：Code RL 让 AIME25 从 81.9 微降至 80.5（-1.4），SWE RL 再微降至 80.1（累计 -1.8）。当串联域从 5 个扩到 12 个（例如再串联多语言创意写作、客服话术、SQL、终端运维、安全拒答、多轮工具调用）时，两个崩溃机制会爆发：
        1. **微漂移线性叠加**：每阶段 1.5% 的回撤经过 8 轮就会演变成 10%+ 的显著退化；
-       2. **非兼容风格域撕裂**：如高度拟人化情感陪伴域与极度严谨的代码/金融合规域在输出分布上不再共享元技能，$\nabla J_j^\top \Delta\theta_k \ll 0$，单靠 on-policy 无法免疫遗忘。
+       2. **非兼容风格域撕裂**：如高度拟人化情感陪伴域与极度严谨的代码/金融合规域在输出分布上不再共享元技能，$`\nabla J_j^\top \Delta\theta_k \ll 0`$，单靠 on-policy 无法免疫遗忘。
   3. **第三层（工业级超过 6 个业务域时该如何设计架构？）**：
      - 直接升级到 **Nemotron-Cascade 2 范式（分组 Cascade RL + MOPD 多师合流）**：
        1. 先对 12 个业务域按**长度分布、验证器延迟、输出风格相关性**聚类成 3–5 个兼容域组（同组内小幅混合，异组间级联或并行分支）；
@@ -1146,20 +1196,20 @@ flowchart LR
 
 ---
 
-### 第 3 组：$\beta_{\text{KL}} = 0$ 零 KL 正则的隐藏前提与工程防炸药箱
+### 第 3 组：$`\beta_{\text{KL}} = 0`$ 零 KL 正则的隐藏前提与工程防炸药箱
 
-- **面试官原题**：Nemotron-Cascade 在 RLVR 阶段干脆把 KL 惩罚系数设成了 0，也不加熵正则。但我们自己团队在 32B 模型上跑 GRPO，一去掉 KL 就出现奖励飙升但验证集崩盘、甚至输出乱码死循环。同样是 $\beta_{\text{KL}}=0$，为什么 NVIDIA 稳如泰山而很多团队一跑就炸？
+- **面试官原题**：Nemotron-Cascade 在 RLVR 阶段干脆把 KL 惩罚系数设成了 0，也不加熵正则。但我们自己团队在 32B 模型上跑 GRPO，一去掉 KL 就出现奖励飙升但验证集崩盘、甚至输出乱码死循环。同样是 $`\beta_{\text{KL}}=0`$，为什么 NVIDIA 稳如泰山而很多团队一跑就炸？
 - **底层考察点**：考察候选人是否真正干过一线大规模 RLVR 调参，能否识别严格 On-Policy、裁剪不对称性、长度课程、奖励清洗与异步滞后之间的耦合关系。
 - **3 层递进追问与 Staff 级高分回答**：
   1. **第一层（为何要去掉 KL，以及“零 KL 稳住”的四个刚性前提？）**：
-     - **为何去 KL**：SFT 教师模型（哪怕是 671B DeepSeek-R1）在特定编码/推理分布上仍非最优，强 KL 惩罚（如 $\beta=0.04$）会在每个 token 上把探索出的长链自检强行拉回 SFT 分布，形成天花板（第 4 节 Script 1 直观显示重度 KL 将 Math 准确率锁死在 0.148 vs 零 KL 的 1.000）。
-     - **稳住的四大前提**：① **严格 On-Policy**（单批 rollout 仅更新 1 步或极小步，保证 $\rho_{i,t} \approx 1$，不让过时旧策略驱动大步更新）；② **极低学习率**（$\eta \approx 2\text{–}3\times 10^{-6}$，把每步自然梯度步长压在安全信赖域内）；③ **高质量前置 RLHF + 干净可验证奖励**（杜绝可钻漏洞的规则奖励和噪声样本）；④ **长度课程（8K→24K→44K）与 Token-Level 损失归一**（消除 Sequence-Level 引发的负优势长度黑客）。
+     - **为何去 KL**：SFT 教师模型（哪怕是 671B DeepSeek-R1）在特定编码/推理分布上仍非最优，强 KL 惩罚（如 $`\beta=0.04`$）会在每个 token 上把探索出的长链自检强行拉回 SFT 分布，形成天花板（第 4 节 Script 1 直观显示重度 KL 将 Math 准确率锁死在 0.148 vs 零 KL 的 1.000）。
+     - **稳住的四大前提**：① **严格 On-Policy**（单批 rollout 仅更新 1 步或极小步，保证 $`\rho_{i,t} \approx 1`$，不让过时旧策略驱动大步更新）；② **极低学习率**（$`\eta \approx 2\text{–}3\times 10^{-6}`$，把每步自然梯度步长压在安全信赖域内）；③ **高质量前置 RLHF + 干净可验证奖励**（杜绝可钻漏洞的规则奖励和噪声样本）；④ **长度课程（8K→24K→44K）与 Token-Level 损失归一**（消除 Sequence-Level 引发的负优势长度黑客）。
   2. **第二层（你们团队一去 KL 就崩盘，按排查优先级最可能是哪 3 个 Bug？）**：
-     - **排查 1 — 隐性 Off-Policy 过大**：很多团队用 `verl` 默认配置 `ppo_mini_batch_size << train_batch_size`（例如全局 128 拆成 8 个 mini-batch 连更 8 步，再跑 2 个 epochs = 16 次连续梯度步），第 10 步以后 $\rho_{i,t}$ 严重偏离 1，缺乏 KL 兜底必然触发策略飞逸；
+     - **排查 1 — 隐性 Off-Policy 过大**：很多团队用 `verl` 默认配置 `ppo_mini_batch_size << train_batch_size`（例如全局 128 拆成 8 个 mini-batch 连更 8 步，再跑 2 个 epochs = 16 次连续梯度步），第 10 步以后 $`\rho_{i,t}`$ 严重偏离 1，缺乏 KL 兜底必然触发策略飞逸；
      - **排查 2 — 长度截断掩码（Overlong Truncation Masking）与 Sequence-Level 偏置**：若超长被强行截断的轨迹仍被当成答错直接给负奖励，叠加 sequence-level 归一，极易诱导模型为了躲惩罚而输出极短乱码或无限复读；
      - **排查 3 — 精度失配（Rollout FP8/vLLM vs Trainer BF16/Megatron）**：无 KL 时，推理引擎与训练引擎在长序列 32K 处的 logits 数值漂移会被重要采样比指数放大，引发局部 token 梯度爆炸。
   3. **第三层（工程监控与兜底“防炸药箱”怎么配？）**：
-     - 监控 4 条黄金曲线：**响应熵曲线**（防急跌坍缩或无界发散）、**Clip Fraction**（超过 15% 立刻告警）、**平均响应长度与截断率**、以及**无惩罚监测 KL**（即使 $\beta_{\text{KL}}=0$ 不进 loss，也要后台日志记录对阶段初 checkpoint 的 KL 散度，单阶段超过阈值即触发 Checkpoint 回滚或启用 Clip-Higher / 轻量 $\beta=10^{-3}$ 阻尼）。
+     - 监控 4 条黄金曲线：**响应熵曲线**（防急跌坍缩或无界发散）、**Clip Fraction**（超过 15% 立刻告警）、**平均响应长度与截断率**、以及**无惩罚监测 KL**（即使 $`\beta_{\text{KL}}=0`$ 不进 loss，也要后台日志记录对阶段初 checkpoint 的 KL 散度，单阶段超过阈值即触发 Checkpoint 回滚或启用 Clip-Higher / 轻量 $`\beta=10^{-3}`$ 阻尼）。
 - **高频踩坑排雷**：
   - 踩坑 1：只说“调小学习率”，完全忽略 `mini_batch_size` 带来的隐性多步 Off-Policy 效应和 vLLM/Megatron 跨引擎 logprob 精度漂移；
   - 踩坑 2：把 `entropy_coef > 0` 当成救命稻草——实操中在长思维链 RLVR 里加正熵系数极易迅速诱发高频胡言乱语乱码。
@@ -1192,15 +1242,15 @@ flowchart LR
 - **3 层递进追问与 Staff 级高分回答**：
   1. **第一层（为什么权重平均 Model Merging 在深度 RL 后的 30B-A3B MoE 上会严重失灵？）**：
      - Model Merging 成立的数学前提是多个待合并检查点位于**同一线性模式连通盆地（Linear Mode Connectivity Basin）**内。
-     - 但在经历数万步无 KL 深度 RLVR（尤其涉及 48K 长思考与多轮 Agent 轨迹）后，不同领域专家的参数已经漂移到相距甚远的局部极小值；更重要的是，Nemotron-Cascade 2 是 **128 路由专家的稀疏 MoE + Mamba-2 混合架构**——Sigmoid 路由器权重哪怕发生微小线性插值偏移，就会导致 token 被路由到错误专家组合，同时 Mamba-2 的循环状态转移矩阵 $(A, B, C)$ 对线性插值极度敏感，直接合并极易引发推理雪崩与奥赛级精度暴跌。
+     - 但在经历数万步无 KL 深度 RLVR（尤其涉及 48K 长思考与多轮 Agent 轨迹）后，不同领域专家的参数已经漂移到相距甚远的局部极小值；更重要的是，Nemotron-Cascade 2 是 **128 路由专家的稀疏 MoE + Mamba-2 混合架构**——Sigmoid 路由器权重哪怕发生微小线性插值偏移，就会导致 token 被路由到错误专家组合，同时 Mamba-2 的循环状态转移矩阵 $`(A, B, C)`$ 对线性插值极度敏感，直接合并极易引发推理雪崩与奥赛级精度暴跌。
   2. **第二层（为什么不用离线 SFT 蒸馏，而必须用基于逆向 KL 的同策略 MOPD？）**：
-     - **离线 SFT 等价于最小化前向 KL** $D_{\text{KL}}(\pi_{\text{teacher}} \| \pi_\theta)$：第一，它只在教师轨迹上监督，学生在推理时一旦采出自己偏好的前缀就陷入分布外状态（**暴露偏差 / Exposure Bias**），在奥赛级 32K–64K 长链上一步错步步错；第二，前向 KL 具有 **Mode-Covering** 特性，当 30B-A3B 学生需要同时拟合多个风格迥异的领域教师时，会把概率摊平在教师模式之间的低质量空白带，削弱尖峰推理精度。
-     - **MOPD 最小化逆向 KL** $D_{\text{KL}}(\pi_\theta \| \pi_{\text{teacher}}^{(d)})$：完全在**学生自身在线采样的同策略轨迹**上逐 token 施加稠密优势 $A_t^{\text{OPD}} = \log\pi_{\text{teacher}}^{(d)}(y_t|x,y_{<t}) - \log\pi_\theta(y_t|x,y_{<t})$。它天然**无暴露偏差**，具备 **Mode-Seeking** 尖峰锁定特性，且每个 token 都携带高信噪比方向纠偏信号，只需远少于重新跑全量 RLVR 的步数即可把回归域精准拉回教师峰值（脚本 2 实测验证 `Math KL: 11.594 → 0.000` 同时 `Code Hit` 保持 `1.000`）。
+     - **离线 SFT 等价于最小化前向 KL** $`D_{\text{KL}}(\pi_{\text{teacher}} \| \pi_\theta)`$：第一，它只在教师轨迹上监督，学生在推理时一旦采出自己偏好的前缀就陷入分布外状态（**暴露偏差 / Exposure Bias**），在奥赛级 32K–64K 长链上一步错步步错；第二，前向 KL 具有 **Mode-Covering** 特性，当 30B-A3B 学生需要同时拟合多个风格迥异的领域教师时，会把概率摊平在教师模式之间的低质量空白带，削弱尖峰推理精度。
+     - **MOPD 最小化逆向 KL** $`D_{\text{KL}}(\pi_\theta \| \pi_{\text{teacher}}^{(d)})`$：完全在**学生自身在线采样的同策略轨迹**上逐 token 施加稠密优势 $`A_t^{\text{OPD}} = \log\pi_{\text{teacher}}^{(d)}(y_t|x,y_{<t}) - \log\pi_\theta(y_t|x,y_{<t})`$。它天然**无暴露偏差**，具备 **Mode-Seeking** 尖峰锁定特性，且每个 token 都携带高信噪比方向纠偏信号，只需远少于重新跑全量 RLVR 的步数即可把回归域精准拉回教师峰值（脚本 2 实测验证 `Math KL: 11.594 → 0.000` 同时 `Code Hit` 保持 `1.000`）。
   3. **第三层（MOPD 在大厂落地时的核心系统优化点是什么？）**：
      - MOPD 最大的成本是同时挂载多个教师模型做前向 logprob 计算。一线工程落地有三大必做优化：
        1. **按域微批路由（Domain-Sharded Teacher Routing）**：同一 micro-batch 内按域聚合，或分时隙轮转加载单个教师权重，避免同时把 5 个教师常驻显存；
        2. **Top-K / 采样 Token 稀疏通信**：学生采样出完整轨迹后，教师推理集群只需返回**已采样 token 位置上的标量 `logprob`**（每 token 仅 2–4 Bytes，而非回传整个 131K 词表的 logits），通信量压缩 **32,000×**；
-       3. **与稀疏 RLVR 混合加权**：当教师本身已被学生局部超越时，将 MOPD 逆向 KL 优势与真实可验证奖励优势结合（$A_t = \alpha A_t^{\text{OPD}} + (1-\alpha)\hat{A}_i^{\text{RLVR}}$），既防回退又不被教师上限锁死。
+       3. **与稀疏 RLVR 混合加权**：当教师本身已被学生局部超越时，将 MOPD 逆向 KL 优势与真实可验证奖励优势结合（$`A_t = \alpha A_t^{\text{OPD}} + (1-\alpha)\hat{A}_i^{\text{RLVR}}`$），既防回退又不被教师上限锁死。
 - **高频踩坑排雷**：
   - 踩坑 1：漏掉 MoE 路由器与 Mamba-2 状态转移矩阵对线性权重平均的极端敏感性，只空谈“权重平均掉点”；
   - 踩坑 2：误以为 MOPD 需要教师回传全词表 `[B, T, 131072]` 概率分布做全量 KL，其实同策略 Monte Carlo 逆向 KL 只需要已采样 token 的单标量 `logprob` 差值即可给出严格无偏梯度（已在脚本 2 中以 `1.49e-08` 误差证毕）！

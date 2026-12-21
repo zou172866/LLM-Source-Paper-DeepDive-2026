@@ -21,7 +21,7 @@
 
 ### 1.2 30 秒 Staff / P8+ 级架构电梯回答
 
-> “vLLM V1 并不是在 V0 上修修补补，而是围绕**‘让 GPU 永远不被 CPU 饿死’**这一唯一北极星完成的底座重写。它用五个互相咬合的设计取代了 V0 的历史债：第一，用独立进程 `EngineCoreProc` 和 ZeroMQ 异步信道，把 HTTP、分词、反分词与多模态预处理彻底剥离出 GPU 推理热循环，并进一步在 `step_with_batch_queue` 中引入异步调度实现零气泡重叠；第二，用**统一的 Token 预算调度器**消灭了 Prefill 与 Decode 的二元状态机，每个请求只由 `num_computed_tokens` 唯一刻画，使 Chunked Prefill、Prefix Caching 和 Speculative Decoding 成为同一套调度逻辑的自然推论；第三，在 `BlockPool` 用侵入式双向链表 `FreeKVCacheBlockQueue` 和链式哈希实现接近零开销的 $O(1)$ 自动前缀缓存与 LRU 淘汰，并通过 `KVCacheCoordinator` 统一支持 Hybrid 注意力与 MLA；第四，在 `GPUModelRunner` 用持久化 `InputBatch` 只传增量 Diff（2026 主干已进一步演进为 GPU 原生的 Model Runner V2），避免每步重建全量元数据；第五，基于 `torch.compile` 算子切分实现 `FULL_AND_PIECEWISE` 双模 CUDA Graph，同时通过统一的 varlen + paged FlashAttention/FlashInfer 算子在单次内核启动中混跑 Prefill 与 Decode。在 H100 上跑中小型稠密模型或高并发长上下文时，V1 相比 V0 常能带来 1.5x–1.7x 的真实吞吐跃升。”
+> “vLLM V1 并不是在 V0 上修修补补，而是围绕**‘让 GPU 永远不被 CPU 饿死’**这一唯一北极星完成的底座重写。它用五个互相咬合的设计取代了 V0 的历史债：第一，用独立进程 `EngineCoreProc` 和 ZeroMQ 异步信道，把 HTTP、分词、反分词与多模态预处理彻底剥离出 GPU 推理热循环，并进一步在 `step_with_batch_queue` 中引入异步调度实现零气泡重叠；第二，用**统一的 Token 预算调度器**消灭了 Prefill 与 Decode 的二元状态机，每个请求只由 `num_computed_tokens` 唯一刻画，使 Chunked Prefill、Prefix Caching 和 Speculative Decoding 成为同一套调度逻辑的自然推论；第三，在 `BlockPool` 用侵入式双向链表 `FreeKVCacheBlockQueue` 和链式哈希实现接近零开销的 $`O(1)`$ 自动前缀缓存与 LRU 淘汰，并通过 `KVCacheCoordinator` 统一支持 Hybrid 注意力与 MLA；第四，在 `GPUModelRunner` 用持久化 `InputBatch` 只传增量 Diff（2026 主干已进一步演进为 GPU 原生的 Model Runner V2），避免每步重建全量元数据；第五，基于 `torch.compile` 算子切分实现 `FULL_AND_PIECEWISE` 双模 CUDA Graph，同时通过统一的 varlen + paged FlashAttention/FlashInfer 算子在单次内核启动中混跑 Prefill 与 Decode。在 H100 上跑中小型稠密模型或高并发长上下文时，V1 相比 V0 常能带来 1.5x–1.7x 的真实吞吐跃升。”
 
 ### 1.3 为什么 V0 必须推倒重来：5 大结构性债与 V1 破局
 
@@ -30,7 +30,7 @@
 | **进程与 GIL 争用** | API Server、Tokenizer、Detokenizer、Scheduler 与部分控制逻辑耦合在同一 Python 进程（或早期异步封装不彻底），高并发下 GIL 与反分词直接卡死 GPU step | `AsyncLLM` 前端进程 + 独立 `EngineCoreProc` 核心循环 + 独立 Worker 进程，ZeroMQ + Msgpack 批量传输，支持 `AsyncScheduler` 跨步重叠 | CPU 调度暴露开销从 3–8 ms 压缩至 sub-ms 乃至接近 0 ms |
 | **调度语义割裂** | 存在 `Sequence` / `SequenceGroup` / `SequenceGroupMetadata` 多层冗余抽象，Prefill 与 Decode 走不同分支，Chunked Prefill、APC、SpecDecode 互相打架 | 扁平化为单一 `Request` 对象，用 `num_computed_tokens` 统一度量；以 `max_num_batched_tokens` 为唯一预算做统一混排 | 调度器代码量锐减，Chunked Prefill、APC、SpecDecode、Encoder Cache 无缝正交组合 |
 | **状态传输与重构** | 每步将全量 `SequenceGroupMetadata`（含完整 block table 和采样参数）从 Scheduler 序列化后发往所有 TP Worker，Worker 每步从头分配组装张量 | `SchedulerOutput` 只发新请求全量（`NewRequestData`）与存量请求增量（`CachedRequestData`）；Worker 侧维护持久化 `InputBatch`（及 V2 `RequestState`） | 跨进程序列化体积与 CPU 准备耗时随活跃批大小线性下降一个量级 |
-| **前缀缓存开销** | V0 APC 默认关闭，因哈希表、集合维护和驱逐器带来显著 CPU 延迟，开启后短 Prompt 场景反而掉吞吐 | 侵入式双向链表 `FreeKVCacheBlockQueue` 零对象分配 $O(1)$ 摘除与驱逐，延迟增量计算 `BlockHash`，默认全局开启 | 无命中时额外 CPU 开销小于 1%，命中时 TTFT 下降 5x–20x |
+| **前缀缓存开销** | V0 APC 默认关闭，因哈希表、集合维护和驱逐器带来显著 CPU 延迟，开启后短 Prompt 场景反而掉吞吐 | 侵入式双向链表 `FreeKVCacheBlockQueue` 零对象分配 $`O(1)`$ 摘除与驱逐，延迟增量计算 `BlockHash`，默认全局开启 | 无命中时额外 CPU 开销小于 1%，命中时 TTFT 下降 5x–20x |
 | **CUDA Graph 僵化** | V0 仅能对纯 Decode 阶段捕获整图，一旦开启 Chunked Prefill 混排，整批回退 Eager，失去 CUDA Graph 收益 | `torch.compile` 在 `unified_attention_with_output` 处自动切分 FX 图，捕获 Piecewise Graph 覆盖全部非 Attention 算子，纯 Decode 批自动走 Full CUDA Graph | 混合批与长上下文场景依然享受 CUDA Graph 的微秒级发射延迟 |
 
 ---
@@ -152,7 +152,7 @@ flowchart TD
 
 ### 2.3 端到端请求与 Async Zero-Overhead 执行时序图
 
-下面这张时序图精准刻画了 vLLM V1 消除 GPU 空转气泡的核心秘密：**在第 $t$ 步 GPU 仍在执行前向与采样期间，`EngineCore` 借助 `AsyncScheduler` 与 `step_with_batch_queue` 已经并发完成了第 $t+1$ 步的调度与输入组装，并将内核发射进 CUDA Stream**。
+下面这张时序图精准刻画了 vLLM V1 消除 GPU 空转气泡的核心秘密：**在第 $`t`$ 步 GPU 仍在执行前向与采样期间，`EngineCore` 借助 `AsyncScheduler` 与 `step_with_batch_queue` 已经并发完成了第 $`t+1`$ 步的调度与输入组装，并将内核发射进 CUDA Stream**。
 
 ```mermaid
 sequenceDiagram
@@ -234,9 +234,9 @@ vLLM V1 在 `vllm/v1/engine/` 中将其彻底劈成三层隔离域：
      `scheduler.schedule()` → `model_executor.execute_model(scheduler_output)` → 阻塞等待 `ModelRunnerOutput` → `scheduler.update_from_output()` → 批量放入 `output_queue` 经后台发送线程走 ZMQ 推回前端。
    - **异步零气泡模式（`EngineCore.step_with_batch_queue()` + `AsyncScheduler`）**：
      当 `max_concurrent_batches = 2`（由 Pipeline Parallelism 或开启 `--async-scheduling` 启用）时，`EngineCore` 维护一个 `batch_queue: deque[tuple[Future, SchedulerOutput]]`：
-     - 若队列未满且有可调度请求：立即调用 `scheduler.schedule()` 生成第 $t+1$ 步的 `SchedulerOutput`，非阻塞提交给 `model_executor.execute_model()`，将 `(future, scheduler_output)` 压入 `batch_queue` 尾部；
-     - 随后检查队头第 $t$ 步的 `future`：若已完成或队列已满，则弹出队头取出 `ModelRunnerOutput(t)`，调用 `scheduler.update_from_output()` 结算第 $t$ 步真实 token 并通过 ZMQ 推送前端；
-     - **核心精妙点**：第 $t+1$ 步的 CPU 调度、元数据构建和 CUDA Kernel Launch 全部隐藏在第 $t$ 步 GPU 实际计算的阴影里，从而实现严格意义上的 **Zero-Overhead（零 CPU 暴露开销）**。
+     - 若队列未满且有可调度请求：立即调用 `scheduler.schedule()` 生成第 $`t+1`$ 步的 `SchedulerOutput`，非阻塞提交给 `model_executor.execute_model()`，将 `(future, scheduler_output)` 压入 `batch_queue` 尾部；
+     - 随后检查队头第 $`t`$ 步的 `future`：若已完成或队列已满，则弹出队头取出 `ModelRunnerOutput(t)`，调用 `scheduler.update_from_output()` 结算第 $`t`$ 步真实 token 并通过 ZMQ 推送前端；
+     - **核心精妙点**：第 $`t+1`$ 步的 CPU 调度、元数据构建和 CUDA Kernel Launch 全部隐藏在第 $`t`$ 步 GPU 实际计算的阴影里，从而实现严格意义上的 **Zero-Overhead（零 CPU 暴露开销）**。
 3. **Data Parallel 协同（`DPEngineCoreProc`）**：
    - 面对 DeepSeek-V3/R1 这类大规模 MoE 模型（Attention 用 DP，MoE FFN 用 Expert Parallel），多个 `DPEngineCoreProc` 通过 `DPCoordinator` 同步各 DP Rank 是否有待处理请求（`has_unfinished_requests`）；当某 Rank 暂时空闲而其他 Rank 仍在跑 MoE All-to-All 通信时，空闲 Rank 会发射 dummy forward pass 防止 NCCL/DeepEP 死锁，保证全集群锁步推进。
 
@@ -249,11 +249,15 @@ vLLM V1 在 `vllm/v1/engine/` 中将其彻底劈成三层隔离域：
 - `num_computed_tokens`：已经完成 KV Cache 计算并落盘的 token 数量。
 
 于是任意时刻，一个请求在本步需要推进的未计算 token 数恒为：
-$$\Delta_{\text{needed}} = \text{num\_tokens} - \text{num\_computed\_tokens}$$
-- 对一个 8,192 长度的新 Prompt（未命中 APC），$\Delta_{\text{needed}} = 8192$；
-- 对一个命中 4,096 前缀缓存的新 Prompt，$\Delta_{\text{needed}} = 4096$；
-- 对一个正在 Decode 的存量请求，上一步生成了 1 个新 token，所以 $\Delta_{\text{needed}} = 1$；
-- 对一个开启 Speculative Decoding（$K=3$ 草案 token）的存量请求，$\Delta_{\text{needed}} = 1 + 3 = 4$。
+
+```math
+\Delta_{\text{needed}} = \text{num\_tokens} - \text{num\_computed\_tokens}
+```
+
+- 对一个 8,192 长度的新 Prompt（未命中 APC），$`\Delta_{\text{needed}} = 8192`$；
+- 对一个命中 4,096 前缀缓存的新 Prompt，$`\Delta_{\text{needed}} = 4096`$；
+- 对一个正在 Decode 的存量请求，上一步生成了 1 个新 token，所以 $`\Delta_{\text{needed}} = 1`$；
+- 对一个开启 Speculative Decoding（$`K=3`$ 草案 token）的存量请求，$`\Delta_{\text{needed}} = 1 + 3 = 4`$。
 
 **`Scheduler.schedule()` 主干执行顺序严格遵循四条不变量**：
 
@@ -275,13 +279,17 @@ vLLM V1 将 KV 显存管理拆成清晰的三层架构：**`KVCacheManager`（�
 
 1. **侵入式双向链表 `FreeKVCacheBlockQueue`（`kv_cache_utils.py`）**：
    - 每个 `KVCacheBlock` 实例自身携带 `prev_free_block` 和 `next_free_block` 两个指针字段，并由队列维护两个哨兵节点 `fake_free_list_head` 与 `fake_free_list_tail`。
-   - **为什么不用 Python 标准库 `collections.deque`？** 当一个处于空闲态（`ref_cnt == 0`）但仍保留在 APC 哈希表中的缓存块突然被新请求再次命中（`BlockPool.touch()`）时，必须将其从空闲队列**中间任意位置**立即摘除！`deque.remove(x)` 是 $O(N)$ 线性扫描，在 50,000 个块时单次命中就会卡顿毫秒级；而侵入式双链表直接改写 `prev.next = next; next.prev = prev`，严格 **$O(1)$ 时间复杂度、零临时 Node 包装对象分配、零 GC 压力**。
+   - **为什么不用 Python 标准库 `collections.deque`？** 当一个处于空闲态（`ref_cnt == 0`）但仍保留在 APC 哈希表中的缓存块突然被新请求再次命中（`BlockPool.touch()`）时，必须将其从空闲队列**中间任意位置**立即摘除！`deque.remove(x)` 是 $`O(N)`$ 线性扫描，在 50,000 个块时单次命中就会卡顿毫秒级；而侵入式双链表直接改写 `prev.next = next; next.prev = prev`，严格 **$`O(1)`$ 时间复杂度、零临时 Node 包装对象分配、零 GC 压力**。
    - **LRU 淘汰自然涌现**：每当请求释放块导致 `ref_cnt` 降为 0 时，块被追加到 `free_block_queue` **尾部**（最近使用），同时**不清除其 `_block_hash` 与哈希表映射**；当需要分配新块时，从链表**头部**弹出最久未被引用的块（LRU），仅在真正复写该物理块前才从 `cached_block_hash_to_block` 中将其旧哈希驱逐（Lazy Eviction）。
 2. **链式前缀哈希（`hash_block_tokens`）**：
    - 每个完整满块（长度等于 `block_size`，默认 16）的哈希值由以下四元组决定：
-     $$H_i = \text{Hash}\big(H_{i-1},\; T[i \cdot B : (i+1) \cdot B],\; \text{extra\_keys}_i\big)$$
-     其中 $H_0 = \text{NONE\_HASH}$（或租户隔离的 `cache_salt`），$T[\cdot]$ 是块内 16 个 token ID，`extra_keys` 捕获多模态图像内容哈希、LoRA Adapter ID、块内位置覆盖范围等元数据。
-   - 因为包含父块哈希 $H_{i-1}$，天然构成一棵隐式**前缀哈希树（Prefix Hash Tree / Radix Trie 的哈希等价表示）**，任意一个祖先块哪怕只差 1 个 token，下游所有块哈希全部雪崩改变，从数学上杜绝跨前缀误命中（Cross-Prefix Contamination）。
+
+```math
+H_i = \text{Hash}\big(H_{i-1},\; T[i \cdot B : (i+1) \cdot B],\; \text{extra\_keys}_i\big)
+```
+
+     其中 $`H_0 = \text{NONE\_HASH}`$（或租户隔离的 `cache_salt`），$`T[\cdot]`$ 是块内 16 个 token ID，`extra_keys` 捕获多模态图像内容哈希、LoRA Adapter ID、块内位置覆盖范围等元数据。
+   - 因为包含父块哈希 $`H_{i-1}`$，天然构成一棵隐式**前缀哈希树（Prefix Hash Tree / Radix Trie 的哈希等价表示）**，任意一个祖先块哪怕只差 1 个 token，下游所有块哈希全部雪崩改变，从数学上杜绝跨前缀误命中（Cross-Prefix Contamination）。
    - 同时引入 `null_block`（保留的 0 号空块占位符），用于滑动窗口（Sliding Window Attention）已滑出窗口的历史逻辑槽位，避免无谓消耗真实物理显存。
 3. **Hybrid KV Cache Coordinator（2025–2026 核心演进）**：
    - 面对 Gemma-3、Qwen3-Next、Jamba、MiniMax 等在同一模型内混用 Full Attention、Sliding Window Attention（SWA）与 Mamba/Linear State 的异构架构，如果每种层各自切分独立显存池，极易出现“Full Attention 块用光而 SWA 池空余 50%”的显存割裂。
@@ -302,7 +310,7 @@ vLLM V1 将 KV 显存管理拆成清晰的三层架构：**`KVCacheManager`（�
    - 为什么需要双模？在 Chunked Prefill 混排场景下，每步各请求的查询长度 `q_len` 与历史 KV 长度 `seq_len` 千变万化，传统 Full CUDA Graph 要求所有内核输入形状与指针地址在捕获期完全固化，因此动态变长 Prefill 注意力内核难以整图捕获（部分后端元数据还需 CPU 侧动态计算切片计划）。
    - **Piecewise CUDA Graph（分段图）机制**：vLLM 通过 `@support_torch_compile` 接管模型前向，并将自定义算子 `vllm.unified_attention_with_output` 注册为 `splitting_ops`。Dynamo 追踪得到的整张 FX 图被精确切分为：
      `[Piece 0: Embed + Norm + QKV Proj + RoPE] → (Eager: unified_attention_with_output) → [Piece 1: O_Proj + Residual + Norm + MLP + Next Norm + QKV Proj] → (Eager: unified_attention_with_output) → ...`
-     每个不包含 Attention 的 Piece 都是纯粹的静态 Token 维度运算（形状只取决于总 Token 数 $T_{\text{pad}}$），因此在启动阶段针对一组分桶大小（如 $T \in \{1, 2, 4, 8, \dots, 512\}$）提前捕获 Piecewise CUDA Graph！运行时把整个混合批按总 Token 数向上对齐到最近分桶，**所有 Linear、RMSNorm、RoPE、SwiGLU 和 MoE 路由全都走图重放，仅 Attention 层透传给 Eager 分发**。
+     每个不包含 Attention 的 Piece 都是纯粹的静态 Token 维度运算（形状只取决于总 Token 数 $`T_{\text{pad}}`$），因此在启动阶段针对一组分桶大小（如 $`T \in \{1, 2, 4, 8, \dots, 512\}`$）提前捕获 Piecewise CUDA Graph！运行时把整个混合批按总 Token 数向上对齐到最近分桶，**所有 Linear、RMSNorm、RoPE、SwiGLU 和 MoE 路由全都走图重放，仅 Attention 层透传给 Eager 分发**。
    - **Dual-Mode 嵌套路由（`FULL_AND_PIECEWISE`）**：对于纯 Decode 统一批（每个请求 `q_len == 1`，且所选后端如 FA3 / FlashInfer 支持 CUDA Graph 兼容元数据），外层全局 `CUDAGraphWrapper` 直接重放 **Full CUDA Graph**（连 Attention 都在图内，整步只发 1 个 Graph Launch，延迟最低）；一旦混入 Prefill 或变长投机验证批，`CUDAGraphDispatcher` 自动无感切换到内层 **Piecewise CUDA Graph**；仅当总 Token 数超过最大捕获尺寸或遇到不支持特性时才退化到 Eager / `torch.compile` 动态执行。
 3. **Attention 后端分发与统一 Paged 内核**：
    - 模型各层调用 `vllm/attention/layer.py` 中的 `Attention.forward()` → `torch.ops.vllm.unified_attention_with_output` → 路由到启动期由 `vllm/v1/attention/selector.py` 选定的后端 `impl.forward()`（Hopper H100/H200 默认优选 FlashAttention-3，Ampere/Ada 优选 FlashAttention-2 或 FlashInfer，DeepSeek MLA 优选 FlashMLA/CutlassMLA，其余兜底 TritonAttention）。
@@ -319,11 +327,19 @@ vLLM V1 将 KV 显存管理拆成清晰的三层架构：**`KVCacheManager`（�
 面试中考察调度与 KV Cache 源码时，最容易写错的 5 个边界不变量全集中在这条热路径里：
 
 1. **物理块总数守恒不变量**：任意调度步结束后，必须严格满足：
-   $$\text{num\_free\_blocks} + \sum_{b \in \text{active}} \mathbb{I}(b.\text{ref\_cnt} > 0) = N_{\text{total}}$$
-   尤其注意：**位于 `free_block_queue` 中的块可以带有非空 `_block_hash` 并存在于 `cached_block_hash_to_block` 中**！它们既算空闲（可被驱逐复写），又算热缓存（可被 `touch()` 重新激活、`ref_cnt` 从 0 变 1 并从空闲链表 $O(1)$ 摘除）。
+
+```math
+\text{num\_free\_blocks} + \sum_{b \in \text{active}} \mathbb{I}(b.\text{ref\_cnt} > 0) = N_{\text{total}}
+```
+
+   尤其注意：**位于 `free_block_queue` 中的块可以带有非空 `_block_hash` 并存在于 `cached_block_hash_to_block` 中**！它们既算空闲（可被驱逐复写），又算热缓存（可被 `touch()` 重新激活、`ref_cnt` 从 0 变 1 并从空闲链表 $`O(1)`$ 摘除）。
 2. **链式哈希延迟落盘（Lazy Caching on Full Blocks）**：一个逻辑块只有在被填满 `block_size` 个已计算 token 时才具备不可变内容，此时才由 `cache_full_blocks()` 写入 `cached_block_hash_to_block`。尚未填满的尾部块（Partial Block）绝不能注册进前缀缓存树，否则并发请求会读到未初始化或不断被追加改写的脏 KV 数据。
 3. **100% 命中退 1 Token 不变量**：如果新请求 Prompt 长度恰好是 `block_size` 的整数倍且所有块 100% 命中 APC，若将 `num_computed_tokens` 直接设为 `len(prompt)`，则本次步需计算 token 数为 0，模型不会对该请求执行前向计算，也拿不到末尾 token 的 hidden state 与 logits 来采样第 1 个输出 token！因此必须在 `get_computed_blocks` 阶段确保最大可复用前缀长度严格满足：
-   $$L_{\text{hit}} \le \max(0,\; \text{len}(\text{prompt}) - 1)$$
+
+```math
+L_{\text{hit}} \le \max(0,\; \text{len}(\text{prompt}) - 1)
+```
+
    并向下对齐到 `block_size` 的整数倍（即至少留出最后 1 个完整块或尾部未满块做重算）。
 4. **Chunked Prefill 跨步块哈希推进**：假设 `block_size=4`，Prompt 长度 10，`max_num_batched_tokens=6`。第 1 步计算 token `[0..5]`，此时第 0 块 `[0..3]` 已满，立即注册 APC 哈希；第 1 块 `[4..7]` 只写了 2 个 token，保持未哈希状态。第 2 步推进剩余 4 个 token `[6..9]`，此时第 1 块被补满并落盘 APC 哈希，第 2 块 `[8..9]` 仍未满继续等待 Decode 填满。
 5. **LIFO 抢占原子回滚与饥饿防线**：当 `running` 中靠前的老请求在 Decode 扩展新块时物理池耗尽，只能抢占排在其后的请求（包括最极端情况下抢占自身，若自身已是队列唯一请求则说明单请求超显存上限，直接报错或回退等待）；被抢占请求释放全部块时必须按**倒序**释放（尾部最浅前缀先入 LRU 队尾或按前缀复用优先级策略释放，实际 `free_blocks` 按逆序释放可让末尾非共享块先于公共前缀系统提示词被淘汰，保护公共前缀命中率！）。
@@ -909,14 +925,18 @@ if __name__ == "__main__":
 
 1. **为什么 `InputBatch.condense()` 要用“末尾活跃行填补前部空洞”？**
    假设 `max_num_reqs = 256`，当前第 `0..99` 行有 100 个活跃请求，本步第 `3` 号和第 `17` 号请求输出了 EOS 被移除。如果简单留空洞，GPU 内核遍历 `[0..99]` 就会包含无效槽位，破坏连续张量切片；如果把 `[4..99]` 全部向前平移，需要搬运 96 行历史 `token_ids` 和 `block_table`！
-   `gpu_input_batch.py` 中的 `condense(empty_req_indices)` 采用双向指针交换思想：**仅把最末尾的 `99` 号搬入 `3` 号、把 `98` 号搬入 `17` 号**，同步更新 `req_id_to_index` 反向映射表，活跃区间立刻紧缩为 `[0..97]`！搬运复杂度从 $O(B)$ 降至 $O(K_{\text{finished}})$，在常见单步完成 1–3 个请求的场景下近乎常数开销。
+   `gpu_input_batch.py` 中的 `condense(empty_req_indices)` 采用双向指针交换思想：**仅把最末尾的 `99` 号搬入 `3` 号、把 `98` 号搬入 `17` 号**，同步更新 `req_id_to_index` 反向映射表，活跃区间立刻紧缩为 `[0..97]`！搬运复杂度从 $`O(B)`$ 降至 $`O(K_{\text{finished}})`$，在常见单步完成 1–3 个请求的场景下近乎常数开销。
 2. **扁平化 Varlen 混合输入与 `slot_mapping` 的数学等价性**：
    对于任意混合批（例如：请求 A 处于 Chunked Prefill，已有 4 个缓存 token，本步输入 5 个新 token；请求 B 处于 Decode，已有 7 个缓存 token，本步输入 1 个新 token）：
-   - 拼接成一个连续的变长 Query 张量 $Q \in \mathbb{R}^{T_{\text{total}} \times H_q \times D}$，其中 $T_{\text{total}} = 5 + 1 = 6$，`cu_seqlens_q = [0, 5, 6]`；
-   - 每个 token $t \in [0, T_{\text{total}})$ 的绝对位置为 `pos[t]`，所属逻辑块号 `blk_idx = pos[t] // block_size`，块内偏移 `blk_off = pos[t] % block_size`，查该请求的 `block_table` 得到物理块号 `phys_id`，计算出扁平槽位：
-     $$\text{slot\_mapping}[t] = \text{phys\_id} \times B_{\text{block}} + \text{blk\_off}$$
-   - `reshape_and_cache_paged` 按 `slot_mapping` 将当前步算出的 $K, V$ 精准写入 4D 物理缓存池 `k_cache[num_blocks, block_size, H_kv, D]`；
-   - 随后统一 Attention 内核读取请求 $i$ 的 `block_table[i]`，按逻辑顺序还原出长度为 `seqused_k[i] = num_computed[i] + q_len[i]` 的完整历史 Key/Value，并对当前步 Query（偏移范围为 `[num_computed[i], seqused_k[i])`）施加**右下对齐的因果掩码（Bottom-Right Causal Mask）**。对于 Decode 请求（`q_len=1`），该掩码自然退化为对全部 `seqused_k[i]` 历史 token 全可见；对于 Chunked Prefill 请求，第 $j$ 个新 query token 可见位置 `0 .. num_computed[i] + j`。**单套数学形式同时覆盖 Prefill、Chunked Prefill、Prefix Cache 续算、Decode 与 Speculative Verify 五种场景！**
+   - 拼接成一个连续的变长 Query 张量 $`Q \in \mathbb{R}^{T_{\text{total}} \times H_q \times D}`$，其中 $`T_{\text{total}} = 5 + 1 = 6`$，`cu_seqlens_q = [0, 5, 6]`；
+   - 每个 token $`t \in [0, T_{\text{total}})`$ 的绝对位置为 `pos[t]`，所属逻辑块号 `blk_idx = pos[t] // block_size`，块内偏移 `blk_off = pos[t] % block_size`，查该请求的 `block_table` 得到物理块号 `phys_id`，计算出扁平槽位：
+
+```math
+\text{slot\_mapping}[t] = \text{phys\_id} \times B_{\text{block}} + \text{blk\_off}
+```
+
+   - `reshape_and_cache_paged` 按 `slot_mapping` 将当前步算出的 $`K, V`$ 精准写入 4D 物理缓存池 `k_cache[num_blocks, block_size, H_kv, D]`；
+   - 随后统一 Attention 内核读取请求 $`i`$ 的 `block_table[i]`，按逻辑顺序还原出长度为 `seqused_k[i] = num_computed[i] + q_len[i]` 的完整历史 Key/Value，并对当前步 Query（偏移范围为 `[num_computed[i], seqused_k[i])`）施加**右下对齐的因果掩码（Bottom-Right Causal Mask）**。对于 Decode 请求（`q_len=1`），该掩码自然退化为对全部 `seqused_k[i]` 历史 token 全可见；对于 Chunked Prefill 请求，第 $`j`$ 个新 query token 可见位置 `0 .. num_computed[i] + j`。**单套数学形式同时覆盖 Prefill、Chunked Prefill、Prefix Cache 续算、Decode 与 Speculative Verify 五种场景！**
 
 ### 4.4 最小可运行等价实现 ②：Persistent InputBatch + Dual-Mode CUDA Graph Dispatcher + Unified Paged Varlen Attention（PyTorch 2.x 数值验真）
 
@@ -1306,17 +1326,32 @@ if __name__ == "__main__":
 
 ### 5.1 显存定量核算公式与多硬件实算账本
 
-约定工程二进制单位：$1\text{ GiB} = 1024^3\text{ B}$，$1\text{ MiB} = 1024^2\text{ B}$，$1\text{ KiB} = 1024\text{ B}$。
+约定工程二进制单位：$`1\text{ GiB} = 1024^3\text{ B}`$，$`1\text{ MiB} = 1024^2\text{ B}`$，$`1\text{ KiB} = 1024\text{ B}`$。
 
 1. **单 Token KV Cache 字节数（标准 GQA / MHA）**：
-   $$M_{\text{kv/tok}}^{\text{GQA}} = \frac{2 \cdot L \cdot n_{kv} \cdot d_h \cdot s_{\text{kv}}}{\text{TP}}$$
-   其中 $L$ 为 Transformer 层数，$n_{kv}$ 为 KV 头数，$d_h$ 为单头维度，$s_{\text{kv}} \in \{2\text{ (BF16/FP16)},\, 1\text{ (FP8)}\}$，单卡口径除以张量并行度 $\text{TP}$。
-2. **DeepSeek MLA 潜变量单 Token KV Cache 字节数（全卡共享压缩潜向量，无 $2 \times n_{kv}$ 系数）**：
-   $$M_{\text{kv/tok}}^{\text{MLA}} = L \cdot (d_c + d_r) \cdot s_{\text{kv}}$$
-   代入 DeepSeek-V3/R1 参数（$L=61, d_c=512, d_r=64, s_{\text{kv}}=2$）：单 token 仅占 $61 \times 576 \times 2 = 70,272\text{ B} \approx 68.6\text{ KiB}$，比 Llama-3.1-70B BF16（320 KiB/tok）节省 **78.6%**！
+
+```math
+M_{\text{kv/tok}}^{\text{GQA}} = \frac{2 \cdot L \cdot n_{kv} \cdot d_h \cdot s_{\text{kv}}}{\text{TP}}
+```
+
+   其中 $`L`$ 为 Transformer 层数，$`n_{kv}`$ 为 KV 头数，$`d_h`$ 为单头维度，$`s_{\text{kv}} \in \{2\text{ (BF16/FP16)},\, 1\text{ (FP8)}\}`$，单卡口径除以张量并行度 $`\text{TP}`$。
+2. **DeepSeek MLA 潜变量单 Token KV Cache 字节数（全卡共享压缩潜向量，无 $`2 \times n_{kv}`$ 系数）**：
+
+```math
+M_{\text{kv/tok}}^{\text{MLA}} = L \cdot (d_c + d_r) \cdot s_{\text{kv}}
+```
+
+   代入 DeepSeek-V3/R1 参数（$`L=61, d_c=512, d_r=64, s_{\text{kv}}=2`$）：单 token 仅占 $`61 \times 576 \times 2 = 70,272\text{ B} \approx 68.6\text{ KiB}`$，比 Llama-3.1-70B BF16（320 KiB/tok）节省 **78.6%**！
 3. **vLLM V1 实际可用物理块数 `num_gpu_blocks`（`gpu_worker.py::determine_available_memory` 原理）**：
-   $$M_{\text{kv\_pool}} = \text{VRAM}_{\text{total}} \cdot \text{gpu\_memory\_utilization} - M_{\text{weights}} - M_{\text{act\_peak}}(\text{max\_num\_batched\_tokens}) - M_{\text{cudagraph}} - M_{\text{runtime}}$$
-   $$N_{\text{gpu\_blocks}} = \left\lfloor \frac{M_{\text{kv\_pool}}}{B_{\text{block}} \cdot M_{\text{kv/tok}}} \right\rfloor,\qquad C_{\text{max\_tokens}} = N_{\text{gpu\_blocks}} \cdot B_{\text{block}}$$
+
+```math
+M_{\text{kv\_pool}} = \text{VRAM}_{\text{total}} \cdot \text{gpu\_memory\_utilization} - M_{\text{weights}} - M_{\text{act\_peak}}(\text{max\_num\_batched\_tokens}) - M_{\text{cudagraph}} - M_{\text{runtime}}
+```
+
+```math
+N_{\text{gpu\_blocks}} = \left\lfloor \frac{M_{\text{kv\_pool}}}{B_{\text{block}} \cdot M_{\text{kv/tok}}} \right\rfloor,\qquad C_{\text{max\_tokens}} = N_{\text{gpu\_blocks}} \cdot B_{\text{block}}
+```
+
    其中 `M_cudagraph` 取决于 `cudagraph_capture_sizes` 档位数与模型层数（常见每档位数十 MiB，全开 50 档 Piecewise + Full 在 70B 级模型上可占 1.5–3.5 GiB）。
 
 下表给出生产级 **H100 80GiB SXM** 与个人/边缘高性价比 **RTX 5070 Ti 16GiB** 的逐项精确手算账本（统一 `block_size = 16`）：
@@ -1333,23 +1368,35 @@ if __name__ == "__main__":
 ### 5.2 通信、带宽 Roofline 与 Zero-Overhead 延迟定量账本
 
 1. **Decode 阶段权重算术强度与 Roofline 拐点**：
-   对稠密模型每步处理 $B$ 个 token，每个线性层权重参数（单参数字节数 $s_w$）读取一次执行 $2B$ 次 FLOPs，权重侧算术强度：
-   $$\text{AI}_{\text{weight}}(B) = \frac{2B}{s_w}\ \text{FLOPs/Byte}$$
-   以 H100 SXM（HBM3 峰值带宽 $3.35\text{ TB/s}$，BF16 峰值 $989\text{ TFLOPS}$，FP8 峰值 $1979\text{ TFLOPS}$）为例：
-   - BF16（$s_w = 2$）：$\text{AI}^* = 989 / 3.35 \approx 295\text{ FLOPs/B} \implies B^* \approx 295\text{ tokens}$；
-   - FP8（$s_w = 1$）：$\text{AI}^* = 1979 / 3.35 \approx 591\text{ FLOPs/B} \implies 2B^* \approx 591 \implies B^* \approx 295\text{ tokens}$；
-   - W4A16（$s_w = 0.5$，BF16 计算）：$4B^* \approx 295 \implies B^* \approx 74\text{ tokens}$。
-   **工程含义**：在纯 Decode 场景下，当并发批大小 $B < 295$ 时，H100 Tensor Core 处于严重算力闲置（Memory-Bound）！vLLM V1 统一 Chunked Prefill 混排的本质红利，就是**把长 Prompt 切成几百到两千 token 的 Chunk 塞进同一个 Decode 步中，白嫖闲置的 Tensor Core 算力把权重读取均摊掉**，在几乎不明显拖慢 Decode 步长的前提下吞掉大量 Prefill 计算。
+   对稠密模型每步处理 $`B`$ 个 token，每个线性层权重参数（单参数字节数 $`s_w`$）读取一次执行 $`2B`$ 次 FLOPs，权重侧算术强度：
+
+```math
+\text{AI}_{\text{weight}}(B) = \frac{2B}{s_w}\ \text{FLOPs/Byte}
+```
+
+   以 H100 SXM（HBM3 峰值带宽 $`3.35\text{ TB/s}`$，BF16 峰值 $`989\text{ TFLOPS}`$，FP8 峰值 $`1979\text{ TFLOPS}`$）为例：
+   - BF16（$`s_w = 2`$）：$`\text{AI}^* = 989 / 3.35 \approx 295\text{ FLOPs/B} \implies B^* \approx 295\text{ tokens}`$；
+   - FP8（$`s_w = 1`$）：$`\text{AI}^* = 1979 / 3.35 \approx 591\text{ FLOPs/B} \implies 2B^* \approx 591 \implies B^* \approx 295\text{ tokens}`$；
+   - W4A16（$`s_w = 0.5`$，BF16 计算）：$`4B^* \approx 295 \implies B^* \approx 74\text{ tokens}`$。
+   **工程含义**：在纯 Decode 场景下，当并发批大小 $`B < 295`$ 时，H100 Tensor Core 处于严重算力闲置（Memory-Bound）！vLLM V1 统一 Chunked Prefill 混排的本质红利，就是**把长 Prompt 切成几百到两千 token 的 Chunk 塞进同一个 Decode 步中，白嫖闲置的 Tensor Core 算力把权重读取均摊掉**，在几乎不明显拖慢 Decode 步长的前提下吞掉大量 Prefill 计算。
 2. **长上下文 Decode 的 KV 带宽反超公式**：
-   $$T_{\text{decode\_mem}}(B, \bar{S}) \approx \frac{M_{\text{weights/gpu}} + B \cdot \bar{S} \cdot M_{\text{kv/tok/gpu}}}{\text{BW}_{\text{eff}}}$$
-   代入 2x H100 跑 Llama-3.1-70B FP8 + FP8 KV（单卡权重 $36.5\text{ GB}$，$\text{BW}_{\text{eff}} \approx 2.6\text{ TB/s}$）：
-   - 当 $B=1, \bar{S}=1\text{K}$：权重读 $36.5\text{ GB}$，KV 读仅 $0.08\text{ GB}$，读存耗时 $14.0\text{ ms}$，叠 80 层 $\times 2$ 次 NVLink AllReduce（约 $2.4\text{ ms}$）+ 内核开销，TPOT $\approx 18\text{ ms}$；
-   - 当 $B=64, \bar{S}=16\text{K}$：KV 读暴增至 $64 \times 16384 \times 80\text{ KiB} = 80\text{ GiB} \approx 85.9\text{ GB}$，**已达权重读流量的 2.35 倍**！仅显存读耗时就达 $(36.5 + 85.9)/2600 = 47.1\text{ ms}$，TPOT 上升至 ~55 ms。
+
+```math
+T_{\text{decode\_mem}}(B, \bar{S}) \approx \frac{M_{\text{weights/gpu}} + B \cdot \bar{S} \cdot M_{\text{kv/tok/gpu}}}{\text{BW}_{\text{eff}}}
+```
+
+   代入 2x H100 跑 Llama-3.1-70B FP8 + FP8 KV（单卡权重 $`36.5\text{ GB}`$，$`\text{BW}_{\text{eff}} \approx 2.6\text{ TB/s}`$）：
+   - 当 $`B=1, \bar{S}=1\text{K}`$：权重读 $`36.5\text{ GB}`$，KV 读仅 $`0.08\text{ GB}`$，读存耗时 $`14.0\text{ ms}`$，叠 80 层 $`\times 2`$ 次 NVLink AllReduce（约 $`2.4\text{ ms}`$）+ 内核开销，TPOT $`\approx 18\text{ ms}`$；
+   - 当 $`B=64, \bar{S}=16\text{K}`$：KV 读暴增至 $`64 \times 16384 \times 80\text{ KiB} = 80\text{ GiB} \approx 85.9\text{ GB}`$，**已达权重读流量的 2.35 倍**！仅显存读耗时就达 $`(36.5 + 85.9)/2600 = 47.1\text{ ms}`$，TPOT 上升至 ~55 ms。
 3. **Zero-Overhead 异步流水线覆盖条件**：
-   $$T_{\text{sched}} + T_{\text{prep\_diff}} + T_{\text{kernel\_launch}} + T_{\text{zmq\_batch}} < T_{\text{gpu\_step}}$$
+
+```math
+T_{\text{sched}} + T_{\text{prep\_diff}} + T_{\text{kernel\_launch}} + T_{\text{zmq\_batch}} < T_{\text{gpu\_step}}
+```
+
    - 在 V0 中：左侧主机开销常达 4–8 ms，遇到 8B 模型单步 GPU 仅 6 ms 时，吞吐直接腰斩；
    - 在 V1 同步模式中：左侧压到 0.5–1.0 ms；
-   - 在 V1 `AsyncScheduler` + `step_with_batch_queue` 中：左侧几乎 100% 重叠在 $T_{\text{gpu\_step}}$ 内，只要主线程不被外部进程抢占，GPU SM 利用率可拉满至通信/显存带宽物理极限。
+   - 在 V1 `AsyncScheduler` + `step_with_batch_queue` 中：左侧几乎 100% 重叠在 $`T_{\text{gpu\_step}}`$ 内，只要主线程不被外部进程抢占，GPU SM 利用率可拉满至通信/显存带宽物理极限。
 
 ### 5.3 三个一线真实线上 P0 排障实战
 
@@ -1372,7 +1419,7 @@ if __name__ == "__main__":
 
 - **线上现象**：某大模型 RAG / Agent 平台拥有 12K tokens 的超长公共 System Prompt 与工具定义 Schema，升级 V1 开启默认 APC 后，实测缓存命中率不足 3%，TTFT 依然高达 1.8 秒。
 - **源码级根因**：
-  1. 穿透 `vllm/v1/core/kv_cache_utils.py::hash_block_tokens`：块哈希是**强位置对齐且链式依赖父哈希 $H_{i-1}$**的；排查线上请求构造代码发现，业务侧把 `Current Timestamp: 2026-xx-xx 10:23:11` 和 `request_trace_id` 写在了 System Prompt **最开头第 1 行（Block 0）**！导致 Block 0 哈希每请求必变，进而引发第 1 块到第 750 块的链式哈希雪崩全失配；
+  1. 穿透 `vllm/v1/core/kv_cache_utils.py::hash_block_tokens`：块哈希是**强位置对齐且链式依赖父哈希 $`H_{i-1}`$**的；排查线上请求构造代码发现，业务侧把 `Current Timestamp: 2026-xx-xx 10:23:11` 和 `request_trace_id` 写在了 System Prompt **最开头第 1 行（Block 0）**！导致 Block 0 哈希每请求必变，进而引发第 1 块到第 750 块的链式哈希雪崩全失配；
   2. 次生根因常见于多副本负载均衡未做前缀亲和（随机轮询把同一会话多轮打到不同 Pod，冷机池无历史块），或不同请求误传了动态 `cache_salt` / 多模态图像重复有损重压缩导致 pixel hash 漂移。
 - **关键监控与 Profiling 指标**：
   - `vllm:prefix_cache_hits_total / vllm:prefix_cache_queries_total` 持续低于 5%；
@@ -1407,11 +1454,11 @@ if __name__ == "__main__":
 - **逐层 3 连追问与 Staff 级满分回答**：
   1. **第一问：为什么不走多线程或纯共享内存队列，而选独立进程 + ZeroMQ？**
      - **满分回答**：Python 多线程受限于 GIL，前端 FastAPI 协程、JSON 序列化、增量 Detokenizer 和多模态解码会在高 QPS 下频繁抢占 GIL，直接给 `Scheduler` 与 `ModelRunner` 注入不可预测的毫秒级毛刺；拆成独立 OS 进程才能实现真正的 CPU 核隔离。选 ZeroMQ IPC 是因为它在控制面天然支持非阻塞异步收发、批量合并帧、跨多前端 API Worker 扇入/扇出（Scale-out API Servers），以及跨机 DP 协同扩展（IPC 无缝切 TCP）；而控制面单步仅传增量 `SchedulerOutput` 和采样出的几百字节 token ID，ZeroMQ IPC 往返延迟仅约 50–150 微秒，完全可以忽略。至于 TP Worker 之间同机广播大张量或元数据，V1 的 `MultiprocExecutor` 内部确实使用了 `ShmMessageQueue`（POSIX 共享内存环）而非全部走 ZMQ。
-  2. **第二问：`step_with_batch_queue` 提前一步调度的核心矛盾是什么？第 $t+1$ 步不知道第 $t$ 步生成的 `token_id`，GPU 前向怎么算？**
-     - **满分回答**：核心矛盾是**“跨步自回归数据依赖”**。`AsyncScheduler` 的解法非常漂亮——**CPU 乐观占位 + GPU 原地覆写**：在 `schedule(t+1)` 时，调度器乐观假设所有刚完成第 $t$ 步的存量请求都没有命中 EOS，先给它们在 `num_output_placeholders` 上加 1，照常分配第 $t+1$ 步的 KV 槽位并把一个哑元占位符（Placeholder Token）放进第 $t+1$ 步的输入队列；同时把第 $t+1$ 步的 CUDA 计算和第 $t$ 步发射在**同一个 CUDA Stream** 上。由于同 Stream 严格按 FIFO 顺序执行，第 $t+1$ 步在进入 Embedding 层之前，只需在 GPU 上执行一个极轻量的索引替换内核，直接把第 $t$ 步刚写入 GPU 显存的真实 `sampled_token_ids` 覆写到第 $t+1$ 步的 `input_ids` 占位槽中！整个过程完全不需要 `cudaStreamSynchronize` 把第 $t$ 步结果拷回 CPU 就能启动第 $t+1$ 步前向。
-  3. **第三问：如果第 $t$ 步的真实输出其实命中了 EOS 或达到 `max_tokens`，但第 $t+1$ 步已经乐观发给 GPU 跑了，会不会吐出脏 token 或把 KV Cache 弄脏？**
-     - **满分回答**：不会污染用户输出，也不会泄漏 KV Cache，但会付出极小的“1 步幽灵计算”代价。当第 $t$ 步的 `Future` 终于回到 CPU、进入 `update_from_output(t)` 时，调度器发现该请求实际已满足停止条件，立刻将其标记结束并调用 `kv_cache_manager.free(req)` 释放物理块（注意物理块释放必须等待或按引用安全隔离，防止第 $t+1$ 步未跑完就复写其显存）；同时将该请求 ID 加入已结束列表。等第 $t+1$ 步的结果随后返回时，引擎直接丢弃该请求多算出的那 1 个幽灵 token，绝不发给前端 `OutputProcessor`。这种用“单个请求末尾多算 1 个无害 token（不到 0.5% 算力）”换取“全生命周期数百步 0 CPU 同步气泡”的折中，是极其划算的系统工程交易。
-- **高频踩坑红线**：把 `AsyncScheduler` 说成“投机解码预测下一个 token”；或者答不出第 $t+1$ 步输入如何绕过 CPU 拿到第 $t$ 步真实 token，误以为 CPU 侧猜了一个 token 去算。
+  2. **第二问：`step_with_batch_queue` 提前一步调度的核心矛盾是什么？第 $`t+1`$ 步不知道第 $`t`$ 步生成的 `token_id`，GPU 前向怎么算？**
+     - **满分回答**：核心矛盾是**“跨步自回归数据依赖”**。`AsyncScheduler` 的解法非常漂亮——**CPU 乐观占位 + GPU 原地覆写**：在 `schedule(t+1)` 时，调度器乐观假设所有刚完成第 $`t`$ 步的存量请求都没有命中 EOS，先给它们在 `num_output_placeholders` 上加 1，照常分配第 $`t+1`$ 步的 KV 槽位并把一个哑元占位符（Placeholder Token）放进第 $`t+1`$ 步的输入队列；同时把第 $`t+1`$ 步的 CUDA 计算和第 $`t`$ 步发射在**同一个 CUDA Stream** 上。由于同 Stream 严格按 FIFO 顺序执行，第 $`t+1`$ 步在进入 Embedding 层之前，只需在 GPU 上执行一个极轻量的索引替换内核，直接把第 $`t`$ 步刚写入 GPU 显存的真实 `sampled_token_ids` 覆写到第 $`t+1`$ 步的 `input_ids` 占位槽中！整个过程完全不需要 `cudaStreamSynchronize` 把第 $`t`$ 步结果拷回 CPU 就能启动第 $`t+1`$ 步前向。
+  3. **第三问：如果第 $`t`$ 步的真实输出其实命中了 EOS 或达到 `max_tokens`，但第 $`t+1`$ 步已经乐观发给 GPU 跑了，会不会吐出脏 token 或把 KV Cache 弄脏？**
+     - **满分回答**：不会污染用户输出，也不会泄漏 KV Cache，但会付出极小的“1 步幽灵计算”代价。当第 $`t`$ 步的 `Future` 终于回到 CPU、进入 `update_from_output(t)` 时，调度器发现该请求实际已满足停止条件，立刻将其标记结束并调用 `kv_cache_manager.free(req)` 释放物理块（注意物理块释放必须等待或按引用安全隔离，防止第 $`t+1`$ 步未跑完就复写其显存）；同时将该请求 ID 加入已结束列表。等第 $`t+1`$ 步的结果随后返回时，引擎直接丢弃该请求多算出的那 1 个幽灵 token，绝不发给前端 `OutputProcessor`。这种用“单个请求末尾多算 1 个无害 token（不到 0.5% 算力）”换取“全生命周期数百步 0 CPU 同步气泡”的折中，是极其划算的系统工程交易。
+- **高频踩坑红线**：把 `AsyncScheduler` 说成“投机解码预测下一个 token”；或者答不出第 $`t+1`$ 步输入如何绕过 CPU 拿到第 $`t`$ 步真实 token，误以为 CPU 侧猜了一个 token 去算。
 
 ---
 
@@ -1421,9 +1468,9 @@ if __name__ == "__main__":
 - **深层考察点**：对 Continuous Batching 从“按请求数分相调度”演进到“按 Token 预算连续流调度”的本质理解，以及调参背后排队论与 Roofline 模型的权衡能力。
 - **逐层 3 连追问与 Staff 级满分回答**：
   1. **第一问：砍掉 Prefill/Decode 阶段区分后，源码里怎么区分哪一步该采样、哪一步不该采样？**
-     - **满分回答**：完全靠请求的两个整型计数器判定：`req.num_computed_tokens + num_scheduled_tokens[req_id] == req.num_tokens`。在 Chunked Prefill 的前 $k-1$ 个分片中，累加后的已计算数严格小于 `req.num_tokens`（即 Prompt 还没算完），因此 Worker 侧在计算完最后一层 Hidden States 后，不会把该请求的最后一个 token 索引送入 `LM Head` 和 `Sampler`（直接省掉高开销的 150K 词表线性投影！）；只有当最后一个分片把 `num_computed_tokens` 推进到等于 `num_tokens`（以及此后每一步 Decode）时，该请求最后 1 个 token 的索引才被纳入 `logits_indices` 参与采样。
+     - **满分回答**：完全靠请求的两个整型计数器判定：`req.num_computed_tokens + num_scheduled_tokens[req_id] == req.num_tokens`。在 Chunked Prefill 的前 $`k-1`$ 个分片中，累加后的已计算数严格小于 `req.num_tokens`（即 Prompt 还没算完），因此 Worker 侧在计算完最后一层 Hidden States 后，不会把该请求的最后一个 token 索引送入 `LM Head` 和 `Sampler`（直接省掉高开销的 150K 词表线性投影！）；只有当最后一个分片把 `num_computed_tokens` 推进到等于 `num_tokens`（以及此后每一步 Decode）时，该请求最后 1 个 token 的索引才被纳入 `logits_indices` 参与采样。
   2. **第二问：`max_num_batched_tokens` 设 512、2048 还是 8192，在延迟与吞吐上怎么决定帕累托前沿？**
-     - **满分回答**：它直接锚定了单步的 compute/memory 平衡点：设得太小（如 256，接近或低于 H100 的 Roofline 拐点 ~295），长 Prompt 要切几十个 Chunk，每步都重读一遍模型权重，导致 Prefill 总带宽浪费和 TTFT 恶化；设得太大（如 16384），单步混入巨量 Prefill 计算（GEMM 与 $O(L^2)$ 注意力时间骤增），虽然 Prefill 算力吃满、TTFT 变短，但同批搭便车的 Decode 请求单步等待时间（ITL/TPOT）会被拉长到上百毫秒。工业界对交互式聊天/Agent 服务通常把 `max_num_batched_tokens` 定在 `1024–4096` 之间，再配 `long_prefill_token_threshold` 限制单个超长 Prompt 的单步切片上限，在保证 Decode TPOT < 40 ms 的前提下让 Tensor Core 越过 Roofline 拐点。
+     - **满分回答**：它直接锚定了单步的 compute/memory 平衡点：设得太小（如 256，接近或低于 H100 的 Roofline 拐点 ~295），长 Prompt 要切几十个 Chunk，每步都重读一遍模型权重，导致 Prefill 总带宽浪费和 TTFT 恶化；设得太大（如 16384），单步混入巨量 Prefill 计算（GEMM 与 $`O(L^2)`$ 注意力时间骤增），虽然 Prefill 算力吃满、TTFT 变短，但同批搭便车的 Decode 请求单步等待时间（ITL/TPOT）会被拉长到上百毫秒。工业界对交互式聊天/Agent 服务通常把 `max_num_batched_tokens` 定在 `1024–4096` 之间，再配 `long_prefill_token_threshold` 限制单个超长 Prompt 的单步切片上限，在保证 Decode TPOT < 40 ms 的前提下让 Tensor Core 越过 Roofline 拐点。
   3. **第三问：连续涌入 64K 长 Prompt 时，怎么防止老 Decode 请求被挤兑或新请求饿死？**
      - **满分回答**：看 `Scheduler.schedule()` 的两段式硬顺序：第一，**Running First** 保证所有已在运行的 Decode 请求先按每人 1 token 拿走预算，只要 `max_num_running_reqs < max_num_batched_tokens`，老 Decode 请求永远不会被新来的 64K Prompt 抢走计算配额；第二，如果某步发生了任意显存抢占（`preempted_reqs` 非空），`schedule()` 直接跳过 `waiting` 队列准入，防止新请求火上浇油；第三，反过来如果 `waiting` 中有 64K 长请求且每次只给它分 1024 token，它要占住物理块 64 步才能出首字，期间持续消耗块池。若业务出现严重长短尾混部，单靠单一实例调度器已触及物理极限，正确架构解法是在集群层做 **PD 分离（Prefill-Decode Disaggregation）**，把 64K Prefill 隔离到专门的 Compute-Heavy P 节点，再经 NIXL/RDMA 将 KV 传输到 D 节点专心做低抖动 Decode。
 - **高频踩坑红线**：以为 Chunked Prefill 总是无代价提升吞吐（忽略单步大 Chunk 拉爆 ITL 以及超小 Chunk 导致重复读权重的双重代价）；或者记反了 `running` 与 `waiting` 的调度优先级。
@@ -1435,10 +1482,10 @@ if __name__ == "__main__":
 - **面试官原始追问**：“`FreeKVCacheBlockQueue` 为什么手写侵入式双向链表而不是用 `deque` 或 `OrderedDict`？APC 如果 100% 命中为什么非要退回重算？遇到 Gemma-3 这种 Full Attention 和 Sliding Window 混搭的模型，块池怎么不碎片化？”
 - **深层考察点**：底层数据结构常数因子与 GC 优化直觉、注意力前向与采样协议的严谨不变量、以及 2025–2026 新兴混合架构（Hybrid Transformer / Linear Attention / MLA）的显存虚拟化设计。
 - **逐层 3 连追问与 Staff 级满分回答**：
-  1. **第一问：为什么不直接用 Python 的 `OrderedDict`（它底层也是 C 实现的哈希 + 双向链表，支持 $O(1)$ 删除）？**
-     - **满分回答**：`OrderedDict` 虽然支持 $O(1)$ `popitem(last=False)` 和 `del d[k]`，但它有两个在超低延迟热循环中致命的隐性成本：第一，每次插入/删除都要对 key 做哈希计算、桶探测与内部 C 节点（`_ODictNode`）动态 `malloc/free`，在 5 万个 KV 块高频分配/回收的并发下会制造可观的堆碎片与哈希开销；第二，而 `KVCacheBlock` 对象在引擎启动时就已经一次性静态预分配好，`FreeKVCacheBlockQueue` 直接利用节点自身的 `prev_free_block`/`next_free_block` 槽位（`__slots__`），摘除和追加只需要 4 次纯指针赋值，**零哈希、零堆分配、零 GC 扫描压力**，而且把块状态与队列成员资格绑在一起（在队列里即 `prev/next != None`），调试期极其容易断言检查双重释放等并发 Bug。
+  1. **第一问：为什么不直接用 Python 的 `OrderedDict`（它底层也是 C 实现的哈希 + 双向链表，支持 $`O(1)`$ 删除）？**
+     - **满分回答**：`OrderedDict` 虽然支持 $`O(1)`$ `popitem(last=False)` 和 `del d[k]`，但它有两个在超低延迟热循环中致命的隐性成本：第一，每次插入/删除都要对 key 做哈希计算、桶探测与内部 C 节点（`_ODictNode`）动态 `malloc/free`，在 5 万个 KV 块高频分配/回收的并发下会制造可观的堆碎片与哈希开销；第二，而 `KVCacheBlock` 对象在引擎启动时就已经一次性静态预分配好，`FreeKVCacheBlockQueue` 直接利用节点自身的 `prev_free_block`/`next_free_block` 槽位（`__slots__`），摘除和追加只需要 4 次纯指针赋值，**零哈希、零堆分配、零 GC 扫描压力**，而且把块状态与队列成员资格绑在一起（在队列里即 `prev/next != None`），调试期极其容易断言检查双重释放等并发 Bug。
   2. **第二问：APC 100% 命中时如果多退回 1 个完整块（例如 `block_size=16` 重算 16 个 token）和只重算最后 1 个 token，源码里怎么处理的？会破坏缓存表吗？**
-     - **满分回答**：关键约束是 `num_computed_tokens <= len(prompt) - 1`。如果 Prompt 长度是 `16 * k + r`（$r \ge 1$），满块数本来就是 $k$，天然还剩最后 $r$ 个尾部未满 token 需要重算，此时前 $k$ 块全部复用即可；只有当 Prompt 长度恰好整除 `block_size`（$r = 0$）且全部 $k$ 块都命中时，因为 KV Cache 粒度按块管理，若复用了全部 $k$ 块就只剩 0 个 token 可算，所以 `get_computed_blocks` 在计算最大可查块数时用的是 `(len(prompt) - 1) // block_size`，自然退回只复用前 $k - 1$ 块，让最后 1 个完整块（16 个 token）分配一块新的物理页重新跑一遍前向以产出 logits。注意：此时绝不能直接在原共享缓存块上覆盖写入，因为原块可能正被其他请求共享（`ref_cnt >= 1`），分配新物理块写入后再在需要时处理同哈希多块映射（`cached_block_hash_to_block` 是 `dict[BlockHash, dict[int, KVCacheBlock]]` 二级映射，原生允许同一内容哈希在瞬态对应多个物理块 ID，完全不会破坏并发安全！）。
+     - **满分回答**：关键约束是 `num_computed_tokens <= len(prompt) - 1`。如果 Prompt 长度是 `16 * k + r`（$`r \ge 1`$），满块数本来就是 $`k`$，天然还剩最后 $`r`$ 个尾部未满 token 需要重算，此时前 $`k`$ 块全部复用即可；只有当 Prompt 长度恰好整除 `block_size`（$`r = 0`$）且全部 $`k`$ 块都命中时，因为 KV Cache 粒度按块管理，若复用了全部 $`k`$ 块就只剩 0 个 token 可算，所以 `get_computed_blocks` 在计算最大可查块数时用的是 `(len(prompt) - 1) // block_size`，自然退回只复用前 $`k - 1`$ 块，让最后 1 个完整块（16 个 token）分配一块新的物理页重新跑一遍前向以产出 logits。注意：此时绝不能直接在原共享缓存块上覆盖写入，因为原块可能正被其他请求共享（`ref_cnt >= 1`），分配新物理块写入后再在需要时处理同哈希多块映射（`cached_block_hash_to_block` 是 `dict[BlockHash, dict[int, KVCacheBlock]]` 二级映射，原生允许同一内容哈希在瞬态对应多个物理块 ID，完全不会破坏并发安全！）。
   3. **第三问：Hybrid 模型（比如每 5 层 SWA + 1 层 Full Attention，或混入 Mamba SSM 状态）在 V1 的 `KVCacheCoordinator` 里如何共享同一个物理块池？**
      - **满分回答**：如果按层数死板切分物理池，不同流量长度下 SWA 只需固定窗口块数（如 4096 tokens = 256 块），而 Full Attention 随上下文线性暴涨，静态配比必然造成严重显存浪费。V1 的 `HybridKVCacheCoordinator` 通过**“统一物理页字节粒度（Page Size Unification）”**破局：它把模型各层按注意力规范聚成若干 `KVCacheGroupSpec`，计算各组单块显存字节数，通过放大 SWA 或少数层组的逻辑 `block_size`（或调整分组打包）使所有组的**单个物理块占用完全相同的字节大小**。这样底层只需要维护**唯一一个全局 `BlockPool`**，所有物理页框可任意动态借给 Full Attention 组或 SWA 组！同时，SWA 对应的 `SlidingWindowManager` 在请求推进超过窗口大小时，会主动调用 `remove_skipped_blocks()` 把滑出窗口的老物理块替换成全局共享的 `null_block` 并归还 `BlockPool`，让 Full Attention 立刻拿这些腾出来的物理页去装更长上下文，彻底消灭跨组显存孤岛。
 - **高频踩坑红线**：说 `cached_block_hash_to_block` 是简单的 `dict[hash, block]` 一对一映射（答不出同一哈希在并发重算瞬间怎么避免冲突）；或者以为 Hybrid 模型是给每种层单独开一个固定比例的显存池。
@@ -1466,11 +1513,11 @@ if __name__ == "__main__":
 - **深层考察点**：对 GPU Attention 算子演进（SIMT CUDA Core → Tensor Core MMA / WGMMA + TMA 异步拷贝 + FlashDecoding Split-KV）的底层硬件直觉，以及超大规模推理集群 PD 分离与外置 KV 缓存池的工程落地架构。
 - **逐层 3 连追问与 Staff 级满分回答**：
   1. **第一问：早期自研 PagedAttention v1/v2 Kernel 的硬伤在哪里？V1 里的 FlashAttention-3 / FlashInfer 为什么能一统 Prefill 与 Decode？**
-     - **满分回答**：早期 PagedAttention v1/v2 是面向纯 Decode（`q_len=1`）手写的 SIMT CUDA Core 归约内核，存在三个时代硬伤：第一，无法原生吃下多 query 块（遇到 Chunked Prefill、Prefix Cache 续算或 $K=4$ 投机验证时必须走两套不同内核）；第二，在 GQA（例如 8:1 分组，8 个 Q 头共享 1 个 KV 头）场景下，如果把同组多个 Q 头和投机多 token 打包成矩阵块，现代 GPU（尤其 H100/B200）必须走 **Tensor Core（WGMMA）+ TMA 硬件异步搬运 + Warp Specialization** 才能压榨极限吞吐，而老 SIMT 内核吃不到 Tensor Core 算力；第三，FP8 KV Cache 量化反量化融合与 MLA 吸收矩阵算子都需要全新的流水线编排。V1 通过 `FlashAttentionBackend`（调用支持 `block_table` + `cu_seqlens_q` + `seqused_k` + Split-KV 调度的 FA2/FA3 统一 varlen paged 内核）和 `FlashInferBackend`，实现了单次内核分发同时高效服务 Chunked Prefill、Prefix Cache 续算、Speculative Verify 与长上下文 Decode，还把内核维护重心对齐到了前沿硬件生态。
+     - **满分回答**：早期 PagedAttention v1/v2 是面向纯 Decode（`q_len=1`）手写的 SIMT CUDA Core 归约内核，存在三个时代硬伤：第一，无法原生吃下多 query 块（遇到 Chunked Prefill、Prefix Cache 续算或 $`K=4`$ 投机验证时必须走两套不同内核）；第二，在 GQA（例如 8:1 分组，8 个 Q 头共享 1 个 KV 头）场景下，如果把同组多个 Q 头和投机多 token 打包成矩阵块，现代 GPU（尤其 H100/B200）必须走 **Tensor Core（WGMMA）+ TMA 硬件异步搬运 + Warp Specialization** 才能压榨极限吞吐，而老 SIMT 内核吃不到 Tensor Core 算力；第三，FP8 KV Cache 量化反量化融合与 MLA 吸收矩阵算子都需要全新的流水线编排。V1 通过 `FlashAttentionBackend`（调用支持 `block_table` + `cu_seqlens_q` + `seqused_k` + Split-KV 调度的 FA2/FA3 统一 varlen paged 内核）和 `FlashInferBackend`，实现了单次内核分发同时高效服务 Chunked Prefill、Prefix Cache 续算、Speculative Verify 与长上下文 Decode，还把内核维护重心对齐到了前沿硬件生态。
   2. **第二问：在 `FlashAttentionBackend` 里，为什么还要有 `scheduler_metadata`（FA3）？它对长上下文 Decode 有什么决定性作用？**
      - **满分回答**：当批次里同时存在“上下文 128K 的长请求 A”和“上下文 512 的短请求 B”时，按请求静态分配 Thread Block 会造成严重的 **Wave Quantization 与尾部 SM 负载失衡**——跑短请求的 SM 几微秒就空转了，剩下少数 SM 苦苦串行扫完 128K 的 KV 块。FA3 的 `get_scheduler_metadata`（以及 FlashDecoding 的 Split-KV 思想）会在前向准备期按各请求的 `seqused_k` 计算出细粒度 Split-KV 切片计划，把 128K 长序列的 KV 沿着序列维度拆成几十个并行 Tile 均匀撒满全卡 132 个 SM，最后再做一次轻量的 Online Softmax LSE（Log-Sum-Exp）归约合并，把长上下文 Decode 延迟再压低 2x–4x。
   3. **第三问：PD 分离架构下，P 节点算完的 KV 怎么通过 V1 `KVConnector` 传到 D 节点？如果 D 节点本地 APC 已经命中了前 80% 的公共前缀，怎么避免把这 80% 从 P 节点白传一遍？**
      - **满分回答**：V1 在 `vllm/v1/kv_connector/` 定义了干净的 `KVConnectorBase_V1` 协议，把远程 KV 传输直接挂进 `Scheduler` 和 `GPUModelRunner` 的生命周期钩子里：
-       - **避免重复传输**：D 节点收到请求后，先查自己本地 `KVCacheManager.get_computed_blocks(req)`，确定本地 APC 已经命中的前 $m$ 个块（例如前 80% 公共 System Prompt）；随后 D 节点向 P 节点发起拉取（或向共享外置 KV 池如 LMCache/Mooncake 查哈希）时，**只请求从第 $m$ 块之后的差量块 ID（按链式 `BlockHash` 精确寻址）**，直接省掉 80% 的 RDMA 网络带宽。
+       - **避免重复传输**：D 节点收到请求后，先查自己本地 `KVCacheManager.get_computed_blocks(req)`，确定本地 APC 已经命中的前 $`m`$ 个块（例如前 80% 公共 System Prompt）；随后 D 节点向 P 节点发起拉取（或向共享外置 KV 池如 LMCache/Mooncake 查哈希）时，**只请求从第 $`m`$ 块之后的差量块 ID（按链式 `BlockHash` 精确寻址）**，直接省掉 80% 的 RDMA 网络带宽。
        - **避免异步写入竞态**：D 节点为待接收的远程块预先在 `BlockPool` 分配好目标物理块并加引用（`ref_cnt >= 1`），将请求置入等待远程 KV 态（`WAITING_FOR_REMOTE_KVS`），期间不参与 GPU Attention 前向；NIXL/RDMA 引擎直接在独立 CUDA Stream / RDMA 通道按目标物理块显存地址零拷贝写入（GPUDirect RDMA），并在 P 节点侧对源块保持引用锁直到传输完成回执（Ack）返回才释放源块；D 节点收到传输完成信号后，通过 `update_from_output` / 异步状态轮询将该请求正式激活进 `running` 队列，同时把新拉入的完整块注册进本地 APC 哈希树，后续请求即可直接本地复用，全程无锁竞争、无脏读。
 - **高频踩坑红线**：以为 V1 默认跑的还是 SOSP 2023 论文里的老 `paged_attention_v1/v2` 内核；或者讲 PD 分离时忽略源端物理块在异步 RDMA 期间可能被 P 节点 LRU 提前驱逐覆盖的致命竞态问题。

@@ -17,8 +17,8 @@
 ### 1.1 五大前置范式的物理与优化瓶颈量化拆解
 
 1. **静态单轮 RAG（Retrieve-then-Generate）的召回塌缩与注意力税**
-   - **多跳桥接实体不可见（Bridge Entity Blindness）**：对于需要 $H$ 跳推理的问题（如 MuSiQue 中 3–4 跳组合问句：“主演电影 X 的导演的母校位于哪座城市？”），第 2 跳所需的实体名尚未出现在原始问题 $x$ 中。假设每跳单次稠密检索（如 E5）召回关键证据的概率为 $r_h$，则静态单轮检索在不知晓中间桥接实体时，第 $h \ge 2$ 跳的召回率通常骤降至 $r_h < 0.25$，联合证据覆盖率 $P(\text{all-hit}) = \prod_{h=1}^H r_h$ 呈指数塌缩。实证上，Qwen2.5-7B 标准 RAG 在单跳 TriviaQA 可达 `0.585` EM，但在 3–4 跳 MuSiQue 上直接跌至 `0.058` EM（差距超 10 倍）。
-   - **Prefill 算力与 KV Cache 浪费**：为了补偿单轮召回不足，工程界常被迫堆高 `top-k`（如 $k=20\sim 50$，注入 3,000–8,000 个检索 Token）。在自注意力 $O(L^2 d)$ 复杂度下，海量低相关噪声段落既推高 Prefill 延迟与 KV Cache 显存占用，又触发严重的“Lost-in-the-Middle”注意力稀释效应。
+   - **多跳桥接实体不可见（Bridge Entity Blindness）**：对于需要 $`H`$ 跳推理的问题（如 MuSiQue 中 3–4 跳组合问句：“主演电影 X 的导演的母校位于哪座城市？”），第 2 跳所需的实体名尚未出现在原始问题 $`x`$ 中。假设每跳单次稠密检索（如 E5）召回关键证据的概率为 $`r_h`$，则静态单轮检索在不知晓中间桥接实体时，第 $`h \ge 2`$ 跳的召回率通常骤降至 $`r_h < 0.25`$，联合证据覆盖率 $`P(\text{all-hit}) = \prod_{h=1}^H r_h`$ 呈指数塌缩。实证上，Qwen2.5-7B 标准 RAG 在单跳 TriviaQA 可达 `0.585` EM，但在 3–4 跳 MuSiQue 上直接跌至 `0.058` EM（差距超 10 倍）。
+   - **Prefill 算力与 KV Cache 浪费**：为了补偿单轮召回不足，工程界常被迫堆高 `top-k`（如 $`k=20\sim 50`$，注入 3,000–8,000 个检索 Token）。在自注意力 $`O(L^2 d)`$ 复杂度下，海量低相关噪声段落既推高 Prefill 延迟与 KV Cache 显存占用，又触发严重的“Lost-in-the-Middle”注意力稀释效应。
 
 2. **Prompting 多轮代理（ReAct / IRCoT / Search-o1）的策略失配与小模型崩塌**
    - **检索器对齐鸿沟（Retriever-Policy Mismatch）**：Prompting 方法仅靠系统提示词引导通用 LLM 在推理中途构造查询，LLM 参数从未根据下游检索器（如 `E5-base-v2` 向量空间或 BM25 倒排索引）的真实返回反馈进行更新。结果是模型常生成冗长自然语言问句而非高区分度实体关键词查询，或者在检索失败后盲目重复相同 query。
@@ -32,7 +32,7 @@
    - 纯内部思维链强化学习能够充分压榨模型预训练权重中已存储的知识，将 Qwen2.5-7B-Base 的平均 EM 从直接推理的 `0.181` 提升至 `0.276`（R1-base）。但它无法突破模型参数容量与知识截断时间的物理边界——对于预训练语料中低频出现的长尾实体（PopQA 仅 `0.202`）或需要多源实时拼接的组合事实（MuSiQue 仅 `0.083`），延长内部思考只会诱发更精致的“逻辑自洽型幻觉（Coherent Hallucination）”。
 
 5. **朴素多轮工具 RL（无 Retrieved Token Masking）的梯度污染与优化崩溃**
-   - 若直接把搜索引擎嵌入标准 PPO/GRPO 框架，将整段拼接后的多轮序列 $y = (y^{(1)}, o^{(1)}, y^{(2)}, o^{(2)}, \dots, y^{(K)})$ 视作统一生成响应计算策略梯度与 KL 惩罚，外部环境返回的 `<information>...</information>` 通常占据整条轨迹 **65%–80%** 的 Token 数。由于这些 Token 并非由策略 $\pi_\theta$ 采样，对其施加策略梯度与 KL 散度在数学上直接破坏策略梯度定理的零均值基线恒等式与 KL 估计器无偏性，导致正奖励下模型被迫死记硬背 Wikipedia 原文、负奖励下模型对正常自然语言做梯度上升引发语言能力退化与奖励崩溃（实测 Qwen2.5-7B 平均 EM 骤降 **8.8 个百分点**，0.431 → 0.343）。
+   - 若直接把搜索引擎嵌入标准 PPO/GRPO 框架，将整段拼接后的多轮序列 $`y = (y^{(1)}, o^{(1)}, y^{(2)}, o^{(2)}, \dots, y^{(K)})`$ 视作统一生成响应计算策略梯度与 KL 惩罚，外部环境返回的 `<information>...</information>` 通常占据整条轨迹 **65%–80%** 的 Token 数。由于这些 Token 并非由策略 $`\pi_\theta`$ 采样，对其施加策略梯度与 KL 散度在数学上直接破坏策略梯度定理的零均值基线恒等式与 KL 估计器无偏性，导致正奖励下模型被迫死记硬背 Wikipedia 原文、负奖励下模型对正常自然语言做梯度上升引发语言能力退化与奖励崩溃（实测 Qwen2.5-7B 平均 EM 骤降 **8.8 个百分点**，0.431 → 0.343）。
 
 ### 1.2 从静态 RAG 到 Search-R1 架构演进全景
 
@@ -75,132 +75,146 @@ flowchart TD
 
 | 符号 | 物理含义 | 典型取值 / 张量维度 |
 | :--- | :--- | :--- |
-| $x \in \mathcal{V}^{L_p}$ | 输入 Prompt（含模板与原始问题） | `max_start_length` $= 2048$ |
-| $\mathcal{R}$ | 外部非参数/黑盒搜索引擎（如 2018 Wikipedia + E5 Top-$k$） | 非可微环境转移核 $P_{\mathcal{R}}(o \mid q)$ |
-| $K \le T_{\max}$ | 单条轨迹实际执行的交互轮次（最大动作预算 $B = T_{\max}$） | 论文默认 $T_{\max} = 4$，每轮 `top-k` $= 3$ |
-| $y^{(k)} \in \mathcal{V}^{l_k^{\text{gen}}}$ | 第 $k$ 轮由 LLM 策略自生成的 Token 段（含 `<think>`、`<search>` 或 `<answer>`） | 单轮上限 `max_response_length` $= 500$ |
-| $o^{(k)} \in \mathcal{V}^{l_k^{\text{ret}}}$ | 第 $k$ 轮外部搜索引擎返回的 `<information>...</information>` 观测文本 | 单轮上限 `max_obs_length` $= 500$ |
-| $y = (y_1, \dots, y_{L_y})$ | 拼接后的完整多轮交错响应序列（含生成段与检索段） | $L_y = \sum_{k=1}^K l_k^{\text{gen}} + \sum_{k=1}^{K-1} l_k^{\text{ret}}$ |
-| $h_t = (x, y_{<t})$ | 预测第 $t$ 个 Token 时的全部历史上下文前缀 | 长度 $L_p + t - 1$ |
-| $\mathcal{I}_{\text{gen}},\, \mathcal{I}_{\text{ret}}$ | 响应序列中自生成 Token 索引集与外部检索 Token 索引集 | $\mathcal{I}_{\text{gen}} \cap \mathcal{I}_{\text{ret}} = \emptyset,\; \mathcal{I}_{\text{gen}} \cup \mathcal{I}_{\text{ret}} = \{1,\dots,L_y\}$ |
-| $\mathbb{I}(y_t) \in \{0, 1\}$ | Retrieved Token Mask（对应代码 `info_mask` 响应切片 `loss_mask`） | $1 \text{ if } t \in \mathcal{I}_{\text{gen}};\; 0 \text{ if } t \in \mathcal{I}_{\text{ret}} \cup \text{PAD}$ |
-| $A \in \{0, 1\}^{B \times L}$ | Causal Attention 掩码（对应代码 `attention_mask`） | 非 PAD 的 Prompt、生成段、检索段全为 $1$ |
-| $\pi_\theta,\, \pi_{\theta_{\text{old}}},\, \pi_{\text{ref}}$ | 当前待优化策略、采样行为策略、冻结参考策略 | 词表维度 $V = 152{,}064$（Qwen2.5） |
-| $r_t(\theta)$ | 第 $t$ 个 Token 的重要性采样比率（Importance Sampling Ratio） | $r_t(\theta) = \frac{\pi_\theta(y_t \mid h_t)}{\pi_{\theta_{\text{old}}}(y_t \mid h_t)} \in \mathbb{R}_{>0}$ |
-| $G$ | GRPO 单 Prompt 采样组大小（对应 `rollout.n_agent`） | 论文配置 $G = 5$ |
-| $\beta,\, \epsilon$ | KL 散度惩罚系数与 PPO/GRPO 裁剪阈值 | $\beta = 0.001$，`clip_ratio` $\epsilon = 0.2$ |
+| $`x \in \mathcal{V}^{L_p}`$ | 输入 Prompt（含模板与原始问题） | `max_start_length` $`= 2048`$ |
+| $`\mathcal{R}`$ | 外部非参数/黑盒搜索引擎（如 2018 Wikipedia + E5 Top-$`k`$） | 非可微环境转移核 $`P_{\mathcal{R}}(o \mid q)`$ |
+| $`K \le T_{\max}`$ | 单条轨迹实际执行的交互轮次（最大动作预算 $`B = T_{\max}`$） | 论文默认 $`T_{\max} = 4`$，每轮 `top-k` $`= 3`$ |
+| $`y^{(k)} \in \mathcal{V}^{l_k^{\text{gen}}}`$ | 第 $`k`$ 轮由 LLM 策略自生成的 Token 段（含 `<think>`、`<search>` 或 `<answer>`） | 单轮上限 `max_response_length` $`= 500`$ |
+| $`o^{(k)} \in \mathcal{V}^{l_k^{\text{ret}}}`$ | 第 $`k`$ 轮外部搜索引擎返回的 `<information>...</information>` 观测文本 | 单轮上限 `max_obs_length` $`= 500`$ |
+| $`y = (y_1, \dots, y_{L_y})`$ | 拼接后的完整多轮交错响应序列（含生成段与检索段） | $`L_y = \sum_{k=1}^K l_k^{\text{gen}} + \sum_{k=1}^{K-1} l_k^{\text{ret}}`$ |
+| $`h_t = (x, y_{<t})`$ | 预测第 $`t`$ 个 Token 时的全部历史上下文前缀 | 长度 $`L_p + t - 1`$ |
+| $`\mathcal{I}_{\text{gen}},\, \mathcal{I}_{\text{ret}}`$ | 响应序列中自生成 Token 索引集与外部检索 Token 索引集 | $`\mathcal{I}_{\text{gen}} \cap \mathcal{I}_{\text{ret}} = \emptyset,\; \mathcal{I}_{\text{gen}} \cup \mathcal{I}_{\text{ret}} = \{1,\dots,L_y\}`$ |
+| $`\mathbb{I}(y_t) \in \{0, 1\}`$ | Retrieved Token Mask（对应代码 `info_mask` 响应切片 `loss_mask`） | $`1 \text{ if } t \in \mathcal{I}_{\text{gen}};\; 0 \text{ if } t \in \mathcal{I}_{\text{ret}} \cup \text{PAD}`$ |
+| $`A \in \{0, 1\}^{B \times L}`$ | Causal Attention 掩码（对应代码 `attention_mask`） | 非 PAD 的 Prompt、生成段、检索段全为 $`1`$ |
+| $`\pi_\theta,\, \pi_{\theta_{\text{old}}},\, \pi_{\text{ref}}`$ | 当前待优化策略、采样行为策略、冻结参考策略 | 词表维度 $`V = 152{,}064`$（Qwen2.5） |
+| $`r_t(\theta)`$ | 第 $`t`$ 个 Token 的重要性采样比率（Importance Sampling Ratio） | $`r_t(\theta) = \frac{\pi_\theta(y_t \mid h_t)}{\pi_{\theta_{\text{old}}}(y_t \mid h_t)} \in \mathbb{R}_{>0}`$ |
+| $`G`$ | GRPO 单 Prompt 采样组大小（对应 `rollout.n_agent`） | 论文配置 $`G = 5`$ |
+| $`\beta,\, \epsilon`$ | KL 散度惩罚系数与 PPO/GRPO 裁剪阈值 | $`\beta = 0.001`$，`clip_ratio` $`\epsilon = 0.2`$ |
 
 ### 2.2 搜索引擎交错轨迹的 POMDP 联合分布分解
 
-将多轮搜索增强推理形式化为有限时域马尔可夫决策过程（Finite-Horizon MDP / POMDP）。在给定初始问题 $x \sim \mathcal{D}$ 后，完整交互轨迹 $y = (y^{(1)}, o^{(1)}, y^{(2)}, o^{(2)}, \dots, y^{(K)})$ 的联合生成概率由**策略自回归分布** $\pi_\theta$ 与**外部检索环境转移核** $P_{\mathcal{R}}$ 交替乘积构成：
+将多轮搜索增强推理形式化为有限时域马尔可夫决策过程（Finite-Horizon MDP / POMDP）。在给定初始问题 $`x \sim \mathcal{D}`$ 后，完整交互轨迹 $`y = (y^{(1)}, o^{(1)}, y^{(2)}, o^{(2)}, \dots, y^{(K)})`$ 的联合生成概率由**策略自回归分布** $`\pi_\theta`$ 与**外部检索环境转移核** $`P_{\mathcal{R}}`$ 交替乘积构成：
 
-$$
+```math
 P_{\theta, \mathcal{R}}(y \mid x) = \left[ \prod_{k=1}^{K} \prod_{t \in \mathcal{I}_{\text{gen}}^{(k)}} \pi_\theta\!\left(y_t \mid x, y_{<t}\right) \right] \cdot \left[ \prod_{k=1}^{K-1} P_{\mathcal{R}}\!\left(o^{(k)} \mid q_k\!\left(y^{(k)}\right)\right) \right]
-$$
+```
 
-其中 $q_k(y^{(k)})$ 表示从第 $k$ 轮生成段 `<search> ... </search>` 中解析出的查询字符串。即使检索器是确定性的本地 Faiss 索引（此时 $P_{\mathcal{R}}$ 退化为狄拉克分布 $\delta(o^{(k)} - \mathcal{R}(q_k))$），或者是带随机排序/网络波动的线上搜索引擎，**检索转移核 $P_{\mathcal{R}}$ 对策略参数 $\theta$ 的直接偏导恒为零**：
 
-$$
+其中 $`q_k(y^{(k)})`$ 表示从第 $`k`$ 轮生成段 `<search> ... </search>` 中解析出的查询字符串。即使检索器是确定性的本地 Faiss 索引（此时 $`P_{\mathcal{R}}`$ 退化为狄拉克分布 $`\delta(o^{(k)} - \mathcal{R}(q_k))`$），或者是带随机排序/网络波动的线上搜索引擎，**检索转移核 $`P_{\mathcal{R}}`$ 对策略参数 $`\theta`$ 的直接偏导恒为零**：
+
+```math
 \nabla_\theta \log P_{\mathcal{R}}\!\left(o^{(k)} \mid q_k\!\left(y^{(k)}\right)\right) \equiv \mathbf{0}
-$$
+```
 
-对联合对数似然 $\log P_{\theta, \mathcal{R}}(y \mid x)$ 关于策略参数 $\theta$ 求梯度，环境项精确消去，得到：
 
-$$
+对联合对数似然 $`\log P_{\theta, \mathcal{R}}(y \mid x)`$ 关于策略参数 $`\theta`$ 求梯度，环境项精确消去，得到：
+
+```math
 \nabla_\theta \log P_{\theta, \mathcal{R}}(y \mid x) = \sum_{k=1}^{K} \sum_{t \in \mathcal{I}_{\text{gen}}^{(k)}} \nabla_\theta \log \pi_\theta\!\left(y_t \mid x, y_{<t}\right) = \sum_{t=1}^{|y|} \mathbb{I}(y_t) \, \nabla_\theta \log \pi_\theta\!\left(y_t \mid x, y_{<t}\right)
-$$
+```
 
-这一简洁分解是 Search-R1 全框架的**第一性数学公理**：尽管环境文档 $o^{(k)}$ 深刻影响后续所有生成 Token $y_t\,(t > \max \mathcal{I}_{\text{ret}}^{(k)})$ 的条件概率 $\pi_\theta(y_t \mid x, y_{<t})$，但环境文档本身的对数概率绝对不属于策略轨迹似然函数 $\log P_{\theta, \mathcal{R}}$ 对 $\theta$ 的得分函数（Score Function）求和项。
+
+这一简洁分解是 Search-R1 全框架的**第一性数学公理**：尽管环境文档 $`o^{(k)}`$ 深刻影响后续所有生成 Token $`y_t\,(t > \max \mathcal{I}_{\text{ret}}^{(k)})`$ 的条件概率 $`\pi_\theta(y_t \mid x, y_{<t})`$，但环境文档本身的对数概率绝对不属于策略轨迹似然函数 $`\log P_{\theta, \mathcal{R}}`$ 对 $`\theta`$ 的得分函数（Score Function）求和项。
 
 ### 2.3 核心定理证明：Retrieved Token Masking 的无偏性与无掩码崩溃机制
 
 Search-R1 的带 KL 正则化优化总目标为（原论文 Eq. 1）：
 
-$$
+```math
 \max_{\pi_\theta} \; \mathcal{J}(\theta) = \mathbb{E}_{x \sim \mathcal{D},\, y \sim \pi_\theta(\cdot \mid x;\, \mathcal{R})} \Big[ r_\phi(x, y) \Big] - \beta \, \mathbb{D}_{\mathrm{KL}}\!\Big( \pi_\theta(y \mid x;\, \mathcal{R}) \,\Big\|\, \pi_{\text{ref}}(y \mid x;\, \mathcal{R}) \Big)
-$$
+```
 
-其中 $\pi_\theta(\cdot \mid x; \mathcal{R})$ 简记为 $\pi_\theta$ 与 $\mathcal{R}$ 交互诱导的联合轨迹分布 $P_{\theta, \mathcal{R}}(y \mid x)$。下面我们分三步给出 **Retrieved Token Masking 不可或缺的严格数学证明**。
+
+其中 $`\pi_\theta(\cdot \mid x; \mathcal{R})`$ 简记为 $`\pi_\theta`$ 与 $`\mathcal{R}`$ 交互诱导的联合轨迹分布 $`P_{\theta, \mathcal{R}}(y \mid x)`$。下面我们分三步给出 **Retrieved Token Masking 不可或缺的严格数学证明**。
 
 #### 证明一：无掩码破坏策略梯度无偏性（Score-Function 零均值恒等式失效）
 
-由策略梯度定理与 2.2 节的轨迹似然分解，期望奖励 $J_R(\theta) = \mathbb{E}_{x, y \sim P_{\theta, \mathcal{R}}}[R(x, y)]$ 的**精确无偏梯度**为：
+由策略梯度定理与 2.2 节的轨迹似然分解，期望奖励 $`J_R(\theta) = \mathbb{E}_{x, y \sim P_{\theta, \mathcal{R}}}[R(x, y)]`$ 的**精确无偏梯度**为：
 
-$$
+```math
 \nabla_\theta J_R(\theta) = \mathbb{E}_{x \sim \mathcal{D},\, y \sim P_{\theta, \mathcal{R}}} \left[ \sum_{t=1}^{|y|} \mathbb{I}(y_t) \, \nabla_\theta \log \pi_\theta(y_t \mid h_t) \, \hat{A}_t \right]
-$$
+```
 
-关键校验：对于任意只依赖历史 $h_t$ 的基线函数 $b(h_t)$（例如 Critic 估计 $V_\psi(h_t)$ 或 GRPO 组均值 $\mu_G$），因为自生成 Token $y_t \sim \pi_\theta(\cdot \mid h_t)$，满足经典 Score-Function 零均值恒等式：
 
-$$
+关键校验：对于任意只依赖历史 $`h_t`$ 的基线函数 $`b(h_t)`$（例如 Critic 估计 $`V_\psi(h_t)`$ 或 GRPO 组均值 $`\mu_G`$），因为自生成 Token $`y_t \sim \pi_\theta(\cdot \mid h_t)`$，满足经典 Score-Function 零均值恒等式：
+
+```math
 \mathbb{E}_{y_t \sim \pi_\theta(\cdot \mid h_t)} \Big[ \nabla_\theta \log \pi_\theta(y_t \mid h_t) \cdot b(h_t) \Big] = b(h_t) \sum_{v \in \mathcal{V}} \pi_\theta(v \mid h_t) \frac{\nabla_\theta \pi_\theta(v \mid h_t)}{\pi_\theta(v \mid h_t)} = b(h_t) \, \nabla_\theta \underbrace{\sum_{v \in \mathcal{V}} \pi_\theta(v \mid h_t)}_{= 1} = \mathbf{0}
-$$
+```
 
-现在考察**关闭 Retrieved Token Masking**（即把所有位置的 $\mathbb{I}(y_t)$ 强行置为 $1$）时产生的梯度估计 $\tilde{g}(\theta) = g_{\text{gen}}(\theta) + g_{\text{ret}}(\theta)$，其中多出的虚假污染项为：
 
-$$
+现在考察**关闭 Retrieved Token Masking**（即把所有位置的 $`\mathbb{I}(y_t)`$ 强行置为 $`1`$）时产生的梯度估计 $`\tilde{g}(\theta) = g_{\text{gen}}(\theta) + g_{\text{ret}}(\theta)`$，其中多出的虚假污染项为：
+
+```math
 g_{\text{ret}}(\theta) = \sum_{t \in \mathcal{I}_{\text{ret}}} \nabla_\theta \log \pi_\theta(y_t \mid h_t) \cdot \hat{A}_t
-$$
+```
 
-因为对于任意 $t \in \mathcal{I}_{\text{ret}}$，Token $y_t$ 是从外部语料分布 $P_{\mathcal{R}}(\cdot \mid q_k, o_{<t}^{(k)})$ 中抽取而非从 $\pi_\theta(\cdot \mid h_t)$ 抽取，取条件期望立即暴露非零系统偏差（Bias）：
 
-$$
+因为对于任意 $`t \in \mathcal{I}_{\text{ret}}`$，Token $`y_t`$ 是从外部语料分布 $`P_{\mathcal{R}}(\cdot \mid q_k, o_{<t}^{(k)})`$ 中抽取而非从 $`\pi_\theta(\cdot \mid h_t)`$ 抽取，取条件期望立即暴露非零系统偏差（Bias）：
+
+```math
 \mathbb{E}_{y_t \sim P_{\mathcal{R}}} \Big[ \nabla_\theta \log \pi_\theta(y_t \mid h_t) \Big] = \sum_{v \in \mathcal{V}} P_{\mathcal{R}}(v \mid q_k, o_{<t}^{(k)}) \, \nabla_\theta \log \pi_\theta(v \mid h_t) = -\nabla_\theta \, \mathrm{CE}\!\Big( P_{\mathcal{R}}(\cdot \mid q_k, o_{<t}^{(k)}) \,\Big\|\, \pi_\theta(\cdot \mid h_t) \Big) \neq \mathbf{0}
-$$
+```
 
-将优势符号 $\hat{A}_t$ 代入上式，可直接推导出无掩码 RL 的**双向毁灭动力学**：
-1. **当轨迹答对（$\hat{A}_t > 0$）**：污染项等价于在外部 Wikipedia 段落上执行**在线监督微调（Online SFT）**，强行拉高 $\pi_\theta$ 直接续写外部检索文本的概率。这不仅浪费宝贵的模型参数容量去死记硬背检索库文本风格，更危险的是会诱导模型学会**自行凭空伪造 `<information>...</information>` 幻觉块**，彻底破坏工具调用协议。
-2. **当轨迹答错（$\hat{A}_t < 0$）**：污染项等价于对高质量客观事实文本（Wikipedia 百科段落）执行**反向交叉熵梯度上升（Negative NLL / Unlearning）**！由于在训练早期 60%–80% 的轨迹都会答错（EM $= 0 \Rightarrow \hat{A}_t < 0$），且检索段占据轨迹 70%+ 的 Token 长度，策略参数 $\theta$ 会持续对正常的英文百科语法与常识事实施加惩罚梯度，迅速引发**语言建模先验塌缩（Perplexity Explosion）与灾难性遗忘**。
+
+将优势符号 $`\hat{A}_t`$ 代入上式，可直接推导出无掩码 RL 的**双向毁灭动力学**：
+1. **当轨迹答对（$`\hat{A}_t > 0`$）**：污染项等价于在外部 Wikipedia 段落上执行**在线监督微调（Online SFT）**，强行拉高 $`\pi_\theta`$ 直接续写外部检索文本的概率。这不仅浪费宝贵的模型参数容量去死记硬背检索库文本风格，更危险的是会诱导模型学会**自行凭空伪造 `<information>...</information>` 幻觉块**，彻底破坏工具调用协议。
+2. **当轨迹答错（$`\hat{A}_t < 0`$）**：污染项等价于对高质量客观事实文本（Wikipedia 百科段落）执行**反向交叉熵梯度上升（Negative NLL / Unlearning）**！由于在训练早期 60%–80% 的轨迹都会答错（EM $`= 0 \Rightarrow \hat{A}_t < 0`$），且检索段占据轨迹 70%+ 的 Token 长度，策略参数 $`\theta`$ 会持续对正常的英文百科语法与常识事实施加惩罚梯度，迅速引发**语言建模先验塌缩（Perplexity Explosion）与灾难性遗忘**。
 
 #### 证明二：无掩码引发 Schulman k3 KL 散度估计器数学失效与爆炸
 
 首先按轨迹分解写出**真实轨迹 KL 散度**：
 
-$$
+```math
 \begin{aligned}
 \mathbb{D}_{\mathrm{KL}}\!\Big( P_{\theta, \mathcal{R}}(y \mid x) \,\Big\|\, P_{\text{ref}, \mathcal{R}}(y \mid x) \Big)
 &= \mathbb{E}_{y \sim P_{\theta, \mathcal{R}}} \left[ \log \frac{\prod_{t \in \mathcal{I}_{\text{gen}}} \pi_\theta(y_t \mid h_t) \cdot \prod_{k=1}^{K-1} P_{\mathcal{R}}(o^{(k)} \mid q_k)}{\prod_{t \in \mathcal{I}_{\text{gen}}} \pi_{\text{ref}}(y_t \mid h_t) \cdot \prod_{k=1}^{K-1} P_{\mathcal{R}}(o^{(k)} \mid q_k)} \right] \\
 &= \mathbb{E}_{y \sim P_{\theta, \mathcal{R}}} \left[ \sum_{t=1}^{|y|} \mathbb{I}(y_t) \log \frac{\pi_\theta(y_t \mid h_t)}{\pi_{\text{ref}}(y_t \mid h_t)} \right]
 \end{aligned}
-$$
+```
 
-分子分母中的外部搜索环境分布 $P_{\mathcal{R}}(o^{(k)} \mid q_k)$ **严格相消**！因此真实 KL 散度天生只包含自生成 Token $\mathcal{I}_{\text{gen}}$。
+
+分子分母中的外部搜索环境分布 $`P_{\mathcal{R}}(o^{(k)} \mid q_k)`$ **严格相消**！因此真实 KL 散度天生只包含自生成 Token $`\mathcal{I}_{\text{gen}}`$。
 
 进一步看工程实现：Search-R1 与 veRL 在 GRPO 中采用 Schulman 低方差非负 k3 估计器（`kl_loss_type=low_var_kl`）：
 
-$$
+```math
 \hat{D}_{\mathrm{KL}}^{(k3)}(y_t; \theta, \text{ref}) = \frac{\pi_{\text{ref}}(y_t \mid h_t)}{\pi_\theta(y_t \mid h_t)} - \log \frac{\pi_{\text{ref}}(y_t \mid h_t)}{\pi_\theta(y_t \mid h_t)} - 1 \ge 0
-$$
+```
 
-验证其无偏性的前提条件：当且仅当 $y_t \sim \pi_\theta(\cdot \mid h_t)$ 时，令 $\rho(v) = \frac{\pi_{\text{ref}}(v \mid h_t)}{\pi_\theta(v \mid h_t)}$，有：
 
-$$
+验证其无偏性的前提条件：当且仅当 $`y_t \sim \pi_\theta(\cdot \mid h_t)`$ 时，令 $`\rho(v) = \frac{\pi_{\text{ref}}(v \mid h_t)}{\pi_\theta(v \mid h_t)}`$，有：
+
+```math
 \mathbb{E}_{y_t \sim \pi_\theta} \Big[ \hat{D}_{\mathrm{KL}}^{(k3)} \Big] = \underbrace{\sum_{v \in \mathcal{V}} \pi_\theta(v \mid h_t) \frac{\pi_{\text{ref}}(v \mid h_t)}{\pi_\theta(v \mid h_t)}}_{= \sum_v \pi_{\text{ref}}(v \mid h_t) = 1} - \mathbb{E}_{y_t \sim \pi_\theta}\!\left[\log \frac{\pi_{\text{ref}}(y_t \mid h_t)}{\pi_\theta(y_t \mid h_t)}\right] - 1 = \mathbb{D}_{\mathrm{KL}}\!\big(\pi_\theta(\cdot \mid h_t) \,\|\, \pi_{\text{ref}}(\cdot \mid h_t)\big)
-$$
+```
 
-但如果未屏蔽检索 Token $y_t \in \mathcal{I}_{\text{ret}}$（此时 $y_t \sim P_{\mathcal{R}}$），第一项不再等于 $1$：
 
-$$
+但如果未屏蔽检索 Token $`y_t \in \mathcal{I}_{\text{ret}}`$（此时 $`y_t \sim P_{\mathcal{R}}`$），第一项不再等于 $`1`$：
+
+```math
 \mathbb{E}_{y_t \sim P_{\mathcal{R}}} \Big[ \hat{D}_{\mathrm{KL}}^{(k3)} \Big] = \sum_{v \in \mathcal{V}} P_{\mathcal{R}}(v) \frac{\pi_{\text{ref}}(v \mid h_t)}{\pi_\theta(v \mid h_t)} - \mathbb{E}_{P_{\mathcal{R}}}\!\left[\log \frac{\pi_{\text{ref}}(v \mid h_t)}{\pi_\theta(v \mid h_t)}\right] - 1
-$$
+```
 
-对外部长尾专有名词（如 Wikipedia 中的人名、年份、地名片段），一旦策略更新导致 $\pi_\theta(v \mid h_t)$ 从 $10^{-2}$ 微跌至 $10^{-4}$ 而 $\pi_{\text{ref}}(v \mid h_t) = 10^{-2}$，单 Token 密度比 $\frac{\pi_{\text{ref}}}{\pi_\theta} = 100$，k3 估计值暴涨至 $100 - \ln(100) - 1 \approx 94.39$，产生巨大的非对称爆炸梯度，将优化器直接钉死在无意义的外部文本似然匹配上。
+
+对外部长尾专有名词（如 Wikipedia 中的人名、年份、地名片段），一旦策略更新导致 $`\pi_\theta(v \mid h_t)`$ 从 $`10^{-2}`$ 微跌至 $`10^{-4}`$ 而 $`\pi_{\text{ref}}(v \mid h_t) = 10^{-2}`$，单 Token 密度比 $`\frac{\pi_{\text{ref}}}{\pi_\theta} = 100`$，k3 估计值暴涨至 $`100 - \ln(100) - 1 \approx 94.39`$，产生巨大的非对称爆炸梯度，将优化器直接钉死在无意义的外部文本似然匹配上。
 
 #### 证明三：双掩码不变量（Attention Visibility vs Loss Isolation）与链式法则通路
 
-面试中最容易混淆的一个关键问题：**将检索 Token 的损失掩码设为 $\mathbb{I}(y_t) = 0$ 后，模型参数还能不能从检索文档中学习如何阅读和综合证据？**
+面试中最容易混淆的一个关键问题：**将检索 Token 的损失掩码设为 $`\mathbb{I}(y_t) = 0`$ 后，模型参数还能不能从检索文档中学习如何阅读和综合证据？**
 
-答案是**完全可以，且梯度传播路径精确无损**。记第 $l$ 层自注意力对第 $t \in \mathcal{I}_{\text{gen}}$ 个自生成 Token 的输出为：
+答案是**完全可以，且梯度传播路径精确无损**。记第 $`l`$ 层自注意力对第 $`t \in \mathcal{I}_{\text{gen}}`$ 个自生成 Token 的输出为：
 
-$$
+```math
 \mathbf{z}_t^{(l)} = \sum_{j \le t} \alpha_{t, j}^{(l)} \mathbf{v}_j^{(l)}, \qquad \alpha_{t, j}^{(l)} = \frac{A_{t, j} \exp\!\left(\frac{\mathbf{q}_t^{(l)\top} \mathbf{k}_j^{(l)}}{\sqrt{d_h}}\right)}{\sum_{m \le t} A_{t, m} \exp\!\left(\frac{\mathbf{q}_t^{(l)\top} \mathbf{k}_m^{(l)}}{\sqrt{d_h}}\right)}
-$$
+```
 
-其中因果注意力掩码满足 $A_{t, j} = 1\;\forall j \in \mathcal{I}_{\text{ret}}, j < t$。当计算下游自生成 Token $y_t\,(t \in \mathcal{I}_{\text{gen}})$ 的策略损失 $\mathcal{L}_t = -\mathbb{I}(y_t)\,\min(\dots)$ 对参数 $\theta$（尤其是 $W_K, W_V$ 与 FFN 权重）的梯度时，依据多变量链式法则：
 
-$$
+其中因果注意力掩码满足 $`A_{t, j} = 1\;\forall j \in \mathcal{I}_{\text{ret}}, j < t`$。当计算下游自生成 Token $`y_t\,(t \in \mathcal{I}_{\text{gen}})`$ 的策略损失 $`\mathcal{L}_t = -\mathbb{I}(y_t)\,\min(\dots)`$ 对参数 $`\theta`$（尤其是 $`W_K, W_V`$ 与 FFN 权重）的梯度时，依据多变量链式法则：
+
+```math
 \frac{\partial \log \pi_\theta(y_t \mid h_t)}{\partial \theta} = \underbrace{\frac{\partial \log \pi_\theta(y_t \mid h_t)}{\partial \mathbf{h}_t^{(L)}} \cdot \frac{\partial \mathbf{h}_t^{(L)}}{\partial \theta_{\text{direct}}}}_{\text{当前位置 } t \text{ 路径}} + \sum_{j \in \mathcal{I}_{\text{ret}},\, j < t} \underbrace{\frac{\partial \log \pi_\theta(y_t \mid h_t)}{\partial \mathbf{z}_t} \cdot \left( \frac{\partial \mathbf{z}_t}{\partial \mathbf{k}_j} \frac{\partial \mathbf{k}_j}{\partial \theta} + \frac{\partial \mathbf{z}_t}{\partial \mathbf{v}_j} \frac{\partial \mathbf{v}_j}{\partial \theta} \right)}_{\text{经由检索 Token KV 缓存回传的阅读理解梯度}}
-$$
+```
+
 
 这揭示了 Search-R1 **双掩码分离（Dual-Mask Separation）** 的优雅本质：
 - **`attention_mask`（前向可见性）**：检索 Token 置 `1`，确保信息流与阅读理解的反向传播链条畅通无阻，模型学会“如何从检索段落中定位关键事实、过滤噪声、发现缺口并发起下一跳检索”；
@@ -212,80 +226,98 @@ $$
 
 设每步带 KL 惩罚的即时奖励为：
 
-$$
+```math
 \tilde{r}_t = \begin{cases}
 R_{\text{EM}}(x, y) - \beta_{\text{kl}} \cdot \mathbb{I}(y_t) \log \dfrac{\pi_\theta(y_t \mid h_t)}{\pi_{\text{ref}}(y_t \mid h_t)}, & t = t_{\text{last\_gen}} \\[8pt]
 -\beta_{\text{kl}} \cdot \mathbb{I}(y_t) \log \dfrac{\pi_\theta(y_t \mid h_t)}{\pi_{\text{ref}}(y_t \mid h_t)}, & t < t_{\text{last\_gen}}
 \end{cases}
-$$
+```
 
-其中 $R_{\text{EM}}(x, y) \in \{0, 1\}$ 为纯规则 Exact Match 结果奖励。利用价值网络（Critic）$V_\psi(h_t)$ 计算时序差分误差 $\delta_t = \tilde{r}_t + \gamma V_\psi(h_{t+1}) - V_\psi(h_t)$ 与广义优势估计（GAE，论文取 $\gamma = 1.0, \lambda = 1.0$）：
 
-$$
+其中 $`R_{\text{EM}}(x, y) \in \{0, 1\}`$ 为纯规则 Exact Match 结果奖励。利用价值网络（Critic）$`V_\psi(h_t)`$ 计算时序差分误差 $`\delta_t = \tilde{r}_t + \gamma V_\psi(h_{t+1}) - V_\psi(h_t)`$ 与广义优势估计（GAE，论文取 $`\gamma = 1.0, \lambda = 1.0`$）：
+
+```math
 \hat{A}_t^{\text{GAE}} = \sum_{l=0}^{L_y - t} (\gamma \lambda)^l \delta_{t+l}
-$$
+```
 
-Actor 策略裁剪损失与 Critic 价值回归损失均使用 $\mathbb{I}(y_t)$ 进行 Token 级加权平均：
 
-$$
+Actor 策略裁剪损失与 Critic 价值回归损失均使用 $`\mathbb{I}(y_t)`$ 进行 Token 级加权平均：
+
+```math
 \mathcal{L}_{\text{PPO-Actor}}(\theta) = -\mathbb{E}_{(x, y)} \left[ \frac{1}{\sum_{t=1}^{L_y} \mathbb{I}(y_t)} \sum_{t=1}^{L_y} \mathbb{I}(y_t) \min\!\Big( r_t(\theta) \hat{A}_t^{\text{GAE}},\; \mathrm{clip}\big(r_t(\theta), 1-\epsilon, 1+\epsilon\big) \hat{A}_t^{\text{GAE}} \Big) \right]
-$$
+```
 
-$$
+
+```math
 \mathcal{L}_{\text{PPO-Critic}}(\psi) = \frac{1}{2} \mathbb{E}_{(x, y)} \left[ \frac{1}{\sum_{t=1}^{L_y} \mathbb{I}(y_t)} \sum_{t=1}^{L_y} \mathbb{I}(y_t) \max\!\Big( \big(V_\psi(h_t) - \hat{R}_t\big)^2,\; \big(V_{\psi}^{\text{clip}}(h_t) - \hat{R}_t\big)^2 \Big) \right]
-$$
+```
 
-其中 $\hat{R}_t = \hat{A}_t^{\text{GAE}} + V_{\psi_{\text{old}}}(h_t)$。
+
+其中 $`\hat{R}_t = \hat{A}_t^{\text{GAE}} + V_{\psi_{\text{old}}}(h_t)`$。
 
 #### 2. Masked GRPO 目标函数与组内相对优势
 
-GRPO 彻底移除独立 Critic 网络，对每个问题 $x$ 用旧策略 $\pi_{\theta_{\text{old}}}$ 与搜索引擎 $\mathcal{R}$ 独立采样一组 $G$ 条多轮轨迹 $\{y_i\}_{i=1}^G$，得到二值结果奖励 $\{R_i\}_{i=1}^G$，组内标准化计算共享轨迹优势：
+GRPO 彻底移除独立 Critic 网络，对每个问题 $`x`$ 用旧策略 $`\pi_{\theta_{\text{old}}}`$ 与搜索引擎 $`\mathcal{R}`$ 独立采样一组 $`G`$ 条多轮轨迹 $`\{y_i\}_{i=1}^G`$，得到二值结果奖励 $`\{R_i\}_{i=1}^G`$，组内标准化计算共享轨迹优势：
 
-$$
+```math
 \hat{A}_{i, t}^{\text{GRPO}} = \frac{R_i - \mu_G}{\sigma_G + \varepsilon_{\text{norm}}}, \qquad \mu_G = \frac{1}{G}\sum_{j=1}^G R_j, \qquad \sigma_G = \sqrt{\frac{1}{G}\sum_{j=1}^G (R_j - \mu_G)^2}
-$$
+```
+
 
 Masked GRPO 目标函数（将 KL 作为显式损失项而非逐 Token 奖励扣减）为：
 
-$$
+```math
 \mathcal{J}_{\text{GRPO}}(\theta) = \mathbb{E}_{x \sim \mathcal{D},\, \{y_i\}_{i=1}^G \sim P_{\theta_{\text{old}}, \mathcal{R}}} \left[ \frac{1}{G} \sum_{i=1}^G \frac{1}{\sum_{t=1}^{|y_i|} \mathbb{I}(y_{i,t})} \sum_{t=1}^{|y_i|} \mathbb{I}(y_{i,t}) \left( \min\!\Big( r_{i,t}(\theta) \hat{A}_{i,t}^{\text{GRPO}},\; \mathrm{clip}\big(r_{i,t}(\theta), 1-\epsilon, 1+\epsilon\big) \hat{A}_{i,t}^{\text{GRPO}} \Big) - \beta \hat{D}_{\mathrm{KL}}^{(k3)}(y_{i,t}) \right) \right]
-$$
+```
+
 
 #### 3. 为什么 GRPO 在多轮工具 RL 中比 PPO 更易发生后期奖励崩溃（Reward Collapse）？
 
 从梯度方差与信用分配（Credit Assignment）两项数学性质可直接揭示本质：
-1. **跨轮次细粒度归因缺失**：一条 3 跳轨迹包含 3 次独立检索决策。PPO 的 Critic $V_\psi(h_t)$ 能在接收每轮 `<information>` 后即时更新状态价值估计——例如第 1 轮查询精准命中桥接实体，则 $V_\psi(h_{\text{after } o^{(1)}}) \gg V_\psi(h_{\text{before } y^{(1)}})$，为第 1 轮提供局部正向 $\delta_t > 0$；即便第 3 轮最终答案抽错，Critic 仍只惩罚第 3 轮而非错误否定第 1 轮。相反，GRPO 将全轨迹标量 $\hat{A}_i$ 无差别广播到所有自生成 Token，产生高噪声的**跨轮次误归因方差**。
-2. **二值奖励下的组方差退化与极端梯度放大**：当 $G=5$ 且题目较简单（4 对 1 错）或极难（1 对 4 错）时，样本标准差 $\sigma_G = \sqrt{0.2 \times 0.8} = 0.4$，少数派轨迹获得 $|\hat{A}_i| = \frac{0.8}{0.4} = 2.0$ 的尖峰优势；当全部答对或全错时 $\sigma_G = 0$，有效 Batch Size 骤降。在缺乏 Critic 价值平滑与早期 Warmup 约束的 Base 模型上，高方差负优势叠加多轮长度差异（短错误轨迹与长正确轨迹被按 $1/\sum \mathbb{I}(y_{i,t})$ 不等权重缩放），极易在中后期触发策略熵骤降与格式退化（Reward Collapse）。
+1. **跨轮次细粒度归因缺失**：一条 3 跳轨迹包含 3 次独立检索决策。PPO 的 Critic $`V_\psi(h_t)`$ 能在接收每轮 `<information>` 后即时更新状态价值估计——例如第 1 轮查询精准命中桥接实体，则 $`V_\psi(h_{\text{after } o^{(1)}}) \gg V_\psi(h_{\text{before } y^{(1)}})`$，为第 1 轮提供局部正向 $`\delta_t > 0`$；即便第 3 轮最终答案抽错，Critic 仍只惩罚第 3 轮而非错误否定第 1 轮。相反，GRPO 将全轨迹标量 $`\hat{A}_i`$ 无差别广播到所有自生成 Token，产生高噪声的**跨轮次误归因方差**。
+2. **二值奖励下的组方差退化与极端梯度放大**：当 $`G=5`$ 且题目较简单（4 对 1 错）或极难（1 对 4 错）时，样本标准差 $`\sigma_G = \sqrt{0.2 \times 0.8} = 0.4`$，少数派轨迹获得 $`|\hat{A}_i| = \frac{0.8}{0.4} = 2.0`$ 的尖峰优势；当全部答对或全错时 $`\sigma_G = 0`$，有效 Batch Size 骤降。在缺乏 Critic 价值平滑与早期 Warmup 约束的 Base 模型上，高方差负优势叠加多轮长度差异（短错误轨迹与长正确轨迹被按 $`1/\sum \mathbb{I}(y_{i,t})`$ 不等权重缩放），极易在中后期触发策略熵骤降与格式退化（Reward Collapse）。
 
 ### 2.5 Qwen2.5-7B 真实训练配置下的代入数值算账
 
 取 `PeterGriffinJin/Search-R1` 官方 `train_ppo.sh` / `train_grpo.sh` 真实生产超参进行逐项物理算账：
-- 模型参数：`Qwen2.5-7B`（$N = 7.62\text{B}$，$L_{\text{layer}} = 28$，$d_{\text{model}} = 3584$，$n_q = 28$，$n_{kv} = 4$（GQA 7:1），$d_h = 128$，BF16）；
+- 模型参数：`Qwen2.5-7B`（$`N = 7.62\text{B}`$，$`L_{\text{layer}} = 28`$，$`d_{\text{model}} = 3584`$，$`n_q = 28`$，$`n_{kv} = 4`$（GQA 7:1），$`d_h = 128`$，BF16）；
 - 序列预算：`max_start_length = 2048`，`max_response_length = 500`（单轮），`max_obs_length = 500`（单轮），`max_turns = 4`，`max_prompt_length = 4096`；
 - 批次配置：`train_batch_size = 512`，`ppo_mini_batch_size = 256`，`ppo_micro_batch_size = 64`，GRPO `n_agent = 5`，`kl_loss_coef = 0.001`，`lr_actor = 1e-6`，`lr_critic = 1e-5`。
 
 #### 算账 1：多轮轨迹中检索 Token 占比与无掩码 k3 KL 畸变量化
 - 典型 3 跳 HotpotQA/MuSiQue 轨迹：
-  - 自生成 Token：3 轮 `<think>+<search>`（平均每轮 $90$ Token）+ 末轮 `<think>+<answer>`（$50$ Token）$= 320$ Token；
-  - 检索观测 Token：3 轮 $\times$ Top-3 段落（每段约 $110$ Token，含标题与 `<information>` 标签）$= 990$ Token；
-  - **外部检索 Token 占总响应序列比例**：$\frac{990}{320 + 990} = \mathbf{75.6\%}$！
-- 假设一轮 PPO 更新中，自生成 Token 平均密度比 $\frac{\pi_{\text{ref}}}{\pi_\theta} = 1.05$，其 k3 KL 为：
-  $$\hat{D}_{\mathrm{KL}}^{(k3)}(\text{gen}) = 1.05 - \ln(1.05) - 1 = 0.00121$$
-  而在外部检索 Token 中，哪怕仅 $5\%$ 的专有名词因分布偏移出现 $\pi_\theta = 10^{-3},\, \pi_{\text{ref}} = 10^{-2}$（密度比 $= 10$），单个该类 Token 的 k3 KL 就达到：
-  $$\hat{D}_{\mathrm{KL}}^{(k3)}(\text{ret-entity}) = 10 - \ln(10) - 1 = \mathbf{6.6974} \quad (\text{是自生成 Token 的 } \mathbf{5{,}535\text{ 倍}}!)$$
-  即使其余 $95\%$ 检索 Token 的 k3 KL 仅为 $0.01$，整条轨迹未掩码的虚假平均 KL 也高达：
-  $$\bar{D}_{\text{unmasked}} = \frac{320 \times 0.00121 + 990 \times (0.05 \times 6.6974 + 0.95 \times 0.01)}{1310} \approx \mathbf{0.2606}$$
-  是真实策略 KL（$0.00121$）的 **$215\text{ 倍}$**！乘以 $\beta = 0.001$ 后，仅 KL 一项就完全淹没有效策略梯度信号。
+  - 自生成 Token：3 轮 `<think>+<search>`（平均每轮 $`90`$ Token）+ 末轮 `<think>+<answer>`（$`50`$ Token）$`= 320`$ Token；
+  - 检索观测 Token：3 轮 $`\times`$ Top-3 段落（每段约 $`110`$ Token，含标题与 `<information>` 标签）$`= 990`$ Token；
+  - **外部检索 Token 占总响应序列比例**：$`\frac{990}{320 + 990} = \mathbf{75.6\%}`$！
+- 假设一轮 PPO 更新中，自生成 Token 平均密度比 $`\frac{\pi_{\text{ref}}}{\pi_\theta} = 1.05`$，其 k3 KL 为：
+
+```math
+\hat{D}_{\mathrm{KL}}^{(k3)}(\text{gen}) = 1.05 - \ln(1.05) - 1 = 0.00121
+```
+
+  而在外部检索 Token 中，哪怕仅 $`5\%`$ 的专有名词因分布偏移出现 $`\pi_\theta = 10^{-3},\, \pi_{\text{ref}} = 10^{-2}`$（密度比 $`= 10`$），单个该类 Token 的 k3 KL 就达到：
+
+```math
+\hat{D}_{\mathrm{KL}}^{(k3)}(\text{ret-entity}) = 10 - \ln(10) - 1 = \mathbf{6.6974} \quad (\text{是自生成 Token 的 } \mathbf{5{,}535\text{ 倍}}!)
+```
+
+  即使其余 $`95\%`$ 检索 Token 的 k3 KL 仅为 $`0.01`$，整条轨迹未掩码的虚假平均 KL 也高达：
+
+```math
+\bar{D}_{\text{unmasked}} = \frac{320 \times 0.00121 + 990 \times (0.05 \times 6.6974 + 0.95 \times 0.01)}{1310} \approx \mathbf{0.2606}
+```
+
+  是真实策略 KL（$`0.00121`$）的 **$`215\text{ 倍}`$**！乘以 $`\beta = 0.001`$ 后，仅 KL 一项就完全淹没有效策略梯度信号。
 
 #### 算账 2：PPO vs GRPO 的显存账本与检索器 QPS 吞吐账本
 1. **单步 Rollout 检索并发负载（8×H100/A100 节点）**：
-   - PPO（$G=1$）：单步 $512$ 条轨迹，平均 $2.5$ 轮检索 $\Rightarrow 1{,}280$ 次查询/步；
-   - GRPO（$G=5$）：单步 $512 \times 5 = \mathbf{2{,}560}$ 条轨迹，最多 $2{,}560 \times 4 = \mathbf{10{,}240}$ 次检索查询/步！若单次同步检索批处理耗时 $1.2\text{ s}$（21M Wiki E5 Faiss GPU 检索），4 轮串行等待仅检索 I/O 就占 $4.8\text{ s}$/步；若误用公网商业 Search API（约 $0.005$ 美元/次），仅训练 300 步的 API 账单就高达 $300 \times 7{,}000 \times 0.005 \approx \mathbf{10{,}500}$ 美元，这也是后续 ZeroSearch（仿真搜索引擎）诞生的直接经济诱因。
+   - PPO（$`G=1`$）：单步 $`512`$ 条轨迹，平均 $`2.5`$ 轮检索 $`\Rightarrow 1{,}280`$ 次查询/步；
+   - GRPO（$`G=5`$）：单步 $`512 \times 5 = \mathbf{2{,}560}`$ 条轨迹，最多 $`2{,}560 \times 4 = \mathbf{10{,}240}`$ 次检索查询/步！若单次同步检索批处理耗时 $`1.2\text{ s}`$（21M Wiki E5 Faiss GPU 检索），4 轮串行等待仅检索 I/O 就占 $`4.8\text{ s}`$/步；若误用公网商业 Search API（约 $`0.005`$ 美元/次），仅训练 300 步的 API 账单就高达 $`300 \times 7{,}000 \times 0.005 \approx \mathbf{10{,}500}`$ 美元，这也是后续 ZeroSearch（仿真搜索引擎）诞生的直接经济诱因。
 2. **模型静态显存与 KV Cache 对比（FSDP Zero-3 / 参数卸载前峰值）**：
-   - 单个 7.62B 模型 FP32 Master Weights + BF16 Params + BF16 Grads + FP32 AdamW $(m, v)$ 需 $16\text{ Bytes/param} \times 7.62\text{B} \approx 121.9\text{ GB}$；
-   - **PPO**：Actor ($121.9\text{ GB}$) + Critic ($121.9\text{ GB}$) + Frozen Ref BF16 ($15.2\text{ GB}$) $= \mathbf{259.0\text{ GB}}$（不含激活与 KV）；
-   - **GRPO**：Actor ($121.9\text{ GB}$) + Frozen Ref BF16 ($15.2\text{ GB}$) $= \mathbf{137.1\text{ GB}}$，静态显存直接下降 **47.1%**；
-   - **KV Cache 账本**（Qwen2.5-7B GQA $n_{kv}=4, d_h=128$）：单 Token KV 显存为 $2 \times L_{\text{layer}} \times n_{kv} \times d_h \times 2\text{ B} = 2 \times 28 \times 4 \times 128 \times 2 = \mathbf{57{,}344\text{ B}} \approx 56\text{ KB/token}$。序列总长 $L = 3{,}300$（Prompt + 多轮检索与生成）时，单条轨迹 KV Cache 约 $180.5\text{ MB}$；GRPO 并发 $2{,}560$ 条轨迹总 KV 需求约 $451\text{ GB}$，在 8 卡集群上每卡分摊 $56.4\text{ GB}$，因此官方脚本必须通过 `gpu_memory_utilization=0.6` 与分段 micro-batch 调度严控 OOM。
+   - 单个 7.62B 模型 FP32 Master Weights + BF16 Params + BF16 Grads + FP32 AdamW $`(m, v)`$ 需 $`16\text{ Bytes/param} \times 7.62\text{B} \approx 121.9\text{ GB}`$；
+   - **PPO**：Actor ($`121.9\text{ GB}`$) + Critic ($`121.9\text{ GB}`$) + Frozen Ref BF16 ($`15.2\text{ GB}`$) $`= \mathbf{259.0\text{ GB}}`$（不含激活与 KV）；
+   - **GRPO**：Actor ($`121.9\text{ GB}`$) + Frozen Ref BF16 ($`15.2\text{ GB}`$) $`= \mathbf{137.1\text{ GB}}`$，静态显存直接下降 **47.1%**；
+   - **KV Cache 账本**（Qwen2.5-7B GQA $`n_{kv}=4, d_h=128`$）：单 Token KV 显存为 $`2 \times L_{\text{layer}} \times n_{kv} \times d_h \times 2\text{ B} = 2 \times 28 \times 4 \times 128 \times 2 = \mathbf{57{,}344\text{ B}} \approx 56\text{ KB/token}`$。序列总长 $`L = 3{,}300`$（Prompt + 多轮检索与生成）时，单条轨迹 KV Cache 约 $`180.5\text{ MB}`$；GRPO 并发 $`2{,}560`$ 条轨迹总 KV 需求约 $`451\text{ GB}`$，在 8 卡集群上每卡分摊 $`56.4\text{ GB}`$，因此官方脚本必须通过 `gpu_memory_utilization=0.6` 与分段 micro-batch 调度严控 OOM。
 
 
 ---
@@ -299,7 +331,7 @@ $$
 - **7 大 QA 基准划分**：
   - **域内（In-Domain, 标记 `†`）**：`NQ†`（通用单跳事实）、`HotpotQA†`（2 跳桥接/对比推理）；
   - **域外（Out-of-Domain, 标记 `⋆`）**：`TriviaQA⋆`（开放域百科问答）、`PopQA⋆`（长尾低频实体问答）、`2WikiMultiHopQA (2wiki)⋆`（结构化多跳推理）、`MuSiQue⋆`（2–4 跳强组合推理，严防捷径推理）、`Bamboogle⋆`（人工构造对抗性多跳网络问句）。
-- **统一外部检索环境**：知识库为 **2018 Wikipedia Dump**（Karpukhin et al., 2020，约 2,100 万段落），稠密检索器统一采用 **E5**（`intfloat/e5-base-v2` + Faiss 索引），默认每轮检索返回 `top-k = 3` 个段落，最大搜索轮次预算 `max_turns = 4`（记为 $B = 4$）。
+- **统一外部检索环境**：知识库为 **2018 Wikipedia Dump**（Karpukhin et al., 2020，约 2,100 万段落），稠密检索器统一采用 **E5**（`intfloat/e5-base-v2` + Faiss 索引），默认每轮检索返回 `top-k = 3` 个段落，最大搜索轮次预算 `max_turns = 4`（记为 $`B = 4`$）。
 - **核心指标与底座模型**：统一使用精确匹配 **Exact Match (EM)** 作为测试指标与唯一 RL 奖励信号（无额外格式奖励或过程奖励）；覆盖 **Qwen2.5-7B**（Base / Instruct）、**Qwen2.5-3B**（Base / Instruct）以及 **LLaMA-3.2-3B**（Base / Instruct）。
 
 ### 3.2 主实验结果全景复盘（Paper Table 2）
@@ -343,7 +375,7 @@ $$
 
 **核心洞察提炼**：
 1. **复杂多跳与 OOD 泛化的断层式领先**：在 7B 模型上，尽管仅用 `NQ + HotpotQA` 训练，Search-R1-base 在完全未见的 3–4 跳 `MuSiQue⋆` 上将 EM 从 RAG 的 `0.058` 拉升至 `0.196`（**3.38 倍**），在 `Bamboogle⋆` 上从 `0.208` 拉升至 `0.432`（**2.08 倍**）。反观 SFT 在 OOD 基准上全面塌缩（PopQA `0.121`、Bamboogle `0.112`），印证了 **“SFT 记忆路径、RL 泛化策略（SFT Memorizes, RL Generalizes）”** 在多轮检索工具场景下的极端放大效应。
-2. **RL 胜过 Rejection Sampling 的根本来源**：Rejection Sampling 在 7B 上拿到 `0.348`（比 RAG 高 4.4 pp），但仍落后 Search-R1-base 整整 **8.3 个百分点**。原因在于 Rejection Sampling 只保留 EM $= 1$ 的成功轨迹做 SFT，模型从未见过“负优势梯度”，无法主动抑制无效查询、检索死循环和幻觉猜测。
+2. **RL 胜过 Rejection Sampling 的根本来源**：Rejection Sampling 在 7B 上拿到 `0.348`（比 RAG 高 4.4 pp），但仍落后 Search-R1-base 整整 **8.3 个百分点**。原因在于 Rejection Sampling 只保留 EM $`= 1`$ 的成功轨迹做 SFT，模型从未见过“负优势梯度”，无法主动抑制无效查询、检索死循环和幻觉猜测。
 
 ### 3.3 核心消融一：Retrieved Token Masking 决定性增益（Paper Table 6）
 
@@ -358,7 +390,7 @@ $$
 
 **深度归因分析**：
 - **为何 7B 掉点（-8.8 pp）显著大于 3B（-4.1 pp），且多跳掉点远大于单跳？**
-  观察 Qwen2.5-7B-Base 逐项跌幅：单跳 TriviaQA 跌 `7.1 pp`（-11.1%）、PopQA 跌 `6.6 pp`（-14.4%）；而多跳 HotpotQA 暴跌 `10.8 pp`（-24.9%）、Bamboogle 暴跌 `12.8 pp`（-29.6%）、MuSiQue 几乎腰斩（`0.196 → 0.108`，**-44.9%**）！这与第二节的数学推导完全严丝合缝：7B 模型更擅长发起 2–4 轮多跳检索，交互轮次越多，`<information>` 外部文本在整条序列中的占比就越高（从 1 跳的 ~55% 飙升至 3 跳的 ~78%），关闭掩码后虚假梯度项 $g_{\text{ret}}$ 与畸变 KL 的污染权重呈超线性放大，直接把本已具备多跳能力的 7B 模型打回单跳水平。
+  观察 Qwen2.5-7B-Base 逐项跌幅：单跳 TriviaQA 跌 `7.1 pp`（-11.1%）、PopQA 跌 `6.6 pp`（-14.4%）；而多跳 HotpotQA 暴跌 `10.8 pp`（-24.9%）、Bamboogle 暴跌 `12.8 pp`（-29.6%）、MuSiQue 几乎腰斩（`0.196 → 0.108`，**-44.9%**）！这与第二节的数学推导完全严丝合缝：7B 模型更擅长发起 2–4 轮多跳检索，交互轮次越多，`<information>` 外部文本在整条序列中的占比就越高（从 1 跳的 ~55% 飙升至 3 跳的 ~78%），关闭掩码后虚假梯度项 $`g_{\text{ret}}`$ 与畸变 KL 的污染权重呈超线性放大，直接把本已具备多跳能力的 7B 模型打回单跳水平。
 
 ### 3.4 核心消融二：PPO vs GRPO 与 Base vs Instruct 的 2×2 交叉反转（Paper Table 3）
 
@@ -378,15 +410,15 @@ $$
 表 4 隐藏着整篇论文对工业界最具实战指导意义的两个**交叉反转规律（Crossover Effects）**：
 
 1. **算法维度：GRPO 收敛更快但易崩溃，PPO 慢热但上限更稳**
-   - 论文训练曲线显示，GRPO 因为省去了 Critic 热身期（PPO 需要先训数步 Critic 使 $V_\psi$ 贴合回报尺度），前 50–100 步奖励爬升显著快于 PPO；
+   - 论文训练曲线显示，GRPO 因为省去了 Critic 热身期（PPO 需要先训数步 Critic 使 $`V_\psi`$ 贴合回报尺度），前 50–100 步奖励爬升显著快于 PPO；
    - 但在 `Qwen2.5-7B-Base` 这样高熵、无指令微调先验的起点上，原生 GRPO 在训练中后期出现明显的**奖励崩溃（Reward Collapse）**，最终平均 EM 停在 `0.350`，大幅落后 PPO 的 `0.431`（相差 **8.1 个百分点**）。而在 `Instruct` 模型或较小规模的 3B 模型上，GRPO 则能稳住训练并微幅反超 PPO（7B-Instruct：`0.396 vs 0.385`；3B-Instruct：`0.336 vs 0.325`）。
 2. **模型起点维度：7B 上 Base 暴打 Instruct，3B 上 Instruct 反超 Base**
    - **7B 规模**：`Base + PPO (0.431)` 比 `Instruct + PPO (0.385)` 高出整整 **4.6 个百分点**！因为 7B-Base 已具备足够强的上下文理解与格式模仿能力，同时保留了极高的探索熵，不受 SFT 指令对话风格（如爱废话、偏好直接猜测）的束缚，RL 能自由发掘出更激进的多跳搜索策略；
    - **3B 规模**：结论完全反转——`Instruct` 全面压制 `Base`（GRPO：`0.336 vs 0.312`；PPO：`0.325 vs 0.303`），尤其在极难的 `MuSiQue`（`0.124 vs 0.066`）和 `Bamboogle`（`0.264 vs 0.088`，**3 倍差距**！）上呈现碾压态势。根本原因是 3B-Base 的基座指令遵循能力不足，在无冷启动 SFT 且仅给二值 EM 奖励的冷环境下，早期探索难以同时做对“遵循多轮 XML 标签协议 + 构造多跳分解查询 + 精确抽取短答案”，导致大部分多跳轨迹奖励全为 `0`（探索饥饿 / Exploration Starvation）。
 
-### 3.5 核心消融三：每轮检索段落数 Top-$k$ 的倒 U 型曲线（Paper Table 7）
+### 3.5 核心消融三：每轮检索段落数 Top-$`k`$ 的倒 U 型曲线（Paper Table 7）
 
-#### 表 5：不同检索返回文档数 $k \in \{1, 3, 5\}$ 消融（Qwen2.5-7B-Base, PPO）
+#### 表 5：不同检索返回文档数 $`k \in \{1, 3, 5\}`$ 消融（Qwen2.5-7B-Base, PPO）
 
 | 检索段落数 | NQ† | TriviaQA⋆ | PopQA⋆ | HotpotQA† | 2wiki⋆ | MuSiQue⋆ | Bamboogle⋆ | **Avg.** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -397,7 +429,7 @@ $$
 **为何 `top-k = 5` 反而比 `top-k = 3` 全面下跌 3.1 个百分点（0.431 → 0.400），且多跳跌幅最大？**
 三大物理机制叠加：
 1. **硬截断窗口挤压**：Search-R1 单轮观测上限固定为 `max_obs_length = 500` Token。当 `top-k = 5` 时，5 篇 Wikipedia 段落总长通常达 600–800 Token，导致第 4、5 篇文本被硬截断成无意义残片，反而污染局部上下文；
-2. **多轮噪声累积放大**：单跳问题（NQ `0.480 → 0.479`、TriviaQA `0.638 → 0.634`）几乎不受 $k=5$ 影响，但 3–4 跳问题（MuSiQue `0.196 → 0.156`、Bamboogle `0.432 → 0.352`）每轮多注入 2 篇低相关干扰段落，3 轮累积 6 篇高相似度干扰实体（Distractor Entities），极大提高桥接实体张冠李戴的概率；
+2. **多轮噪声累积放大**：单跳问题（NQ `0.480 → 0.479`、TriviaQA `0.638 → 0.634`）几乎不受 $`k=5`$ 影响，但 3–4 跳问题（MuSiQue `0.196 → 0.156`、Bamboogle `0.432 → 0.352`）每轮多注入 2 篇低相关干扰段落，3 轮累积 6 篇高相似度干扰实体（Distractor Entities），极大提高桥接实体张冠李戴的概率；
 3. **训练探索效率下降**：过长观测推高显存与上下文位置编码偏移，削弱模型执行第 3、4 轮进一步细化检索的意愿。
 
 ### 3.6 响应长度的三阶段演化动力学与适用边界
@@ -420,22 +452,22 @@ $$
 
 | 论文核心概念 / 数学符号 | 官方仓库文件路径 | 核心类 / 函数 / 配置项 | 关键实现细节剖析 |
 | :--- | :--- | :--- | :--- |
-| 交错多轮轨迹生成 $y^{(1)} \to o^{(1)} \to \dots \to y^{(K)}$ | `search_r1/llm_agent/generation.py` | `LLMGenerationManager.run_llm_loop()` | 维护 `active_mask` 追踪未结束样本，循环至 `max_turns` 或全部完成；末轮强制关闭搜索引导输出答案 |
+| 交错多轮轨迹生成 $`y^{(1)} \to o^{(1)} \to \dots \to y^{(K)}`$ | `search_r1/llm_agent/generation.py` | `LLMGenerationManager.run_llm_loop()` | 维护 `active_mask` 追踪未结束样本，循环至 `max_turns` 或全部完成；末轮强制关闭搜索引导输出答案 |
 | 分布式 DP 活跃样本压缩与对齐填充 | `search_r1/llm_agent/generation.py` | `_generate_with_gpu_padding()` | 仅抽取 `active_mask=1` 样本送入 vLLM 生成，按 `dp_world_size` 取模补齐虚拟样本避免多卡死锁，生成后还原 |
-| 动作解析与防伪造截断 $q_k(y^{(k)})$ | `search_r1/llm_agent/generation.py` | `postprocess_predictions()` / `execute_predictions()` | 用正则提取首个 `<search>...</search>` 或 `<answer>...</answer>`，截断闭合标签后所有自生成文本防止伪造 `<information>` |
+| 动作解析与防伪造截断 $`q_k(y^{(k)})`$ | `search_r1/llm_agent/generation.py` | `postprocess_predictions()` / `execute_predictions()` | 用正则提取首个 `<search>...</search>` 或 `<answer>...</answer>`，截断闭合标签后所有自生成文本防止伪造 `<information>` |
 | 双掩码拼接 `attention_mask` vs `info_mask` | `search_r1/llm_agent/generation.py` 与 `tensor_helper.py` | `_update_right_side()` / `TensorHelper.concatenate_with_padding()` | 自生成段同时在 `attention_mask` 和 `info_mask` 追加 `1`；检索观测段在 `attention_mask` 追加 `1`、在 `info_mask` 追加 `0` |
-| Retrieved Token Loss Mask $\mathbb{I}(y_t)$ 构造 | `verl/trainer/ppo/ray_trainer.py` | `RayPPOTrainer._create_loss_mask()` 与配置 `actor_rollout_ref.actor.state_masking=true` | 读取 `data.batch['info_mask']`（缺省回退 `attention_mask`）切片响应区间 `[:, -response_length:]` 作为全局 `loss_mask` |
-| Masked GAE 与 Masked GRPO 优势计算 $\hat{A}_t$ | `verl/trainer/ppo/core_algos.py` | `compute_gae_advantage_return()` / `compute_grpo_outcome_advantage()` | GRPO 按 `uid` 聚合同一 Prompt 的 $G$ 条轨迹做组内标准化；`loss_mask` 广播过滤外部检索位 |
+| Retrieved Token Loss Mask $`\mathbb{I}(y_t)`$ 构造 | `verl/trainer/ppo/ray_trainer.py` | `RayPPOTrainer._create_loss_mask()` 与配置 `actor_rollout_ref.actor.state_masking=true` | 读取 `data.batch['info_mask']`（缺省回退 `attention_mask`）切片响应区间 `[:, -response_length:]` 作为全局 `loss_mask` |
+| Masked GAE 与 Masked GRPO 优势计算 $`\hat{A}_t`$ | `verl/trainer/ppo/core_algos.py` | `compute_gae_advantage_return()` / `compute_grpo_outcome_advantage()` | GRPO 按 `uid` 聚合同一 Prompt 的 $`G`$ 条轨迹做组内标准化；`loss_mask` 广播过滤外部检索位 |
 | Masked PPO/GRPO 策略损失与 k3 KL 损失 | `verl/workers/actor/dp_actor.py` 与 `core_algos.py` | `DataParallelPPOActor.update_policy()` / `compute_policy_loss()` / `kl_penalty()` | 将 `response_mask = info_mask[:, -response_length:]` 传入 `masked_mean(..., mask)`；KL 支持 `low_var_kl`（Schulman k3） |
 | Masked Critic 价值回归损失 | `verl/workers/critic/dp_critic.py` | `DataParallelPPOCritic.update_critic()` / `compute_value_loss()` | Critic 仅对 `info_mask=1` 的自生成位置计算截断 MSE 回归损失，防止价值网络拟合外部语料位置 |
-| 纯规则二值结果奖励 $R_{\text{EM}}(x, y)$ | `verl/utils/reward_score/qa_em.py` | `compute_score_em()` / `extract_solution()` / `normalize_answer()` | 从最后一个 `<answer>...</answer>` 提取预测文本，去冠词/标点/大小写后与标准答案列表做精确集合比对返回 `1.0/0.0` |
-| 外部本地检索服务 $\mathcal{R}(q_k)$ | `search_r1/search/retrieval_server.py` | `DenseRetriever.batch_search()` / `BM25Retriever` | FastAPI 异步批处理服务，加载 2018 Wikipedia Faiss 索引与 E5 编码器，单次接收整批活跃查询返回 Top-$k$ |
+| 纯规则二值结果奖励 $`R_{\text{EM}}(x, y)`$ | `verl/utils/reward_score/qa_em.py` | `compute_score_em()` / `extract_solution()` / `normalize_answer()` | 从最后一个 `<answer>...</answer>` 提取预测文本，去冠词/标点/大小写后与标准答案列表做精确集合比对返回 `1.0/0.0` |
+| 外部本地检索服务 $`\mathcal{R}(q_k)`$ | `search_r1/search/retrieval_server.py` | `DenseRetriever.batch_search()` / `BM25Retriever` | FastAPI 异步批处理服务，加载 2018 Wikipedia Faiss 索引与 E5 编码器，单次接收整批活跃查询返回 Top-$`k`$ |
 
 ### 4.2 最小可运行验真代码（一）：双掩码梯度隔离与 k3 KL 偏差数值证明
 
 以下独立可运行的 Python 3.11 / PyTorch 2.x 脚本严格忠实复现 Search-R1 的核心数学机制，并通过 `autograd` 与蒙特卡洛抽样直接以断言（`assert`）验真三大关键结论：
 1. **双掩码梯度分离定理**：检索段 `logits.grad` 精确等于 `0.0`（彻底切断非法拟合/反学习污染），而检索段输入隐表示 `h_in.grad` 严格非零（下游 `<think>/<answer>` 通过因果自注意力把阅读理解梯度无损回传到检索 KV 路径）；
-2. **Schulman k3 KL 无偏性 vs 无掩码爆炸偏差证明**：在同分布采样 $y \sim \pi_\theta$ 下 k3 估计精确收敛至真实解析 KL，而在外部语料分布 $y \sim P_{\mathcal{R}}$ 下产生数倍至数十倍系统性偏差；
+2. **Schulman k3 KL 无偏性 vs 无掩码爆炸偏差证明**：在同分布采样 $`y \sim \pi_\theta`$ 下 k3 估计精确收敛至真实解析 KL，而在外部语料分布 $`y \sim P_{\mathcal{R}}`$ 下产生数倍至数十倍系统性偏差；
 3. **Masked PPO（GAE）与 Masked GRPO 数值等价与零方差退化防护验证**。
 
 ```python
@@ -1006,16 +1038,16 @@ Search-R1（2025 年 3 月首版，COLM 2025 录用）发布后，迅速点燃�
 ### 5.2 大厂工程落地四大核心权衡
 
 1. **同步 Rollout vs 全异步解耦 Rollout（GPU 利用率生死线）**
-   - Search-R1 原版 `LLMGenerationManager` 采用**轮次级同步屏障（Turn-Level Barrier）**：一批 512（GRPO 2,560）条轨迹必须等最慢的那条完成第 $k$ 轮生成与检索 I/O，才能集体进入第 $k+1$ 轮。实测在 `max_turns = 8+` 的生产 Deep Research 任务中，90% 的样本在 2–3 轮结束，剩余 10% 长尾样本把 GPU 利用率拖垮至 30% 以下。
-   - **2026 工业标准解法**：采用 **Producer-Consumer 异步 Rollout 池**（如 `veRL` Async Engine / `AReaL` / `ASearcher`），推理集群持续并发跑单样本独立状态机（独立发起异步检索 RPC），完成一条即压入 Replay Queue，攒够一个 Mini-Batch 立即触发 Learner 更新，并限制轨迹策略版本差 $\Delta v = v_{\text{learner}} - v_{\text{actor}} \le 2$（Bounded Off-Policy Staleness），辅以 Dual-Clip / GSPO 修正偏移。
+   - Search-R1 原版 `LLMGenerationManager` 采用**轮次级同步屏障（Turn-Level Barrier）**：一批 512（GRPO 2,560）条轨迹必须等最慢的那条完成第 $`k`$ 轮生成与检索 I/O，才能集体进入第 $`k+1`$ 轮。实测在 `max_turns = 8+` 的生产 Deep Research 任务中，90% 的样本在 2–3 轮结束，剩余 10% 长尾样本把 GPU 利用率拖垮至 30% 以下。
+   - **2026 工业标准解法**：采用 **Producer-Consumer 异步 Rollout 池**（如 `veRL` Async Engine / `AReaL` / `ASearcher`），推理集群持续并发跑单样本独立状态机（独立发起异步检索 RPC），完成一条即压入 Replay Queue，攒够一个 Mini-Batch 立即触发 Learner 更新，并限制轨迹策略版本差 $`\Delta v = v_{\text{learner}} - v_{\text{actor}} \le 2`$（Bounded Off-Policy Staleness），辅以 Dual-Clip / GSPO 修正偏移。
 2. **Prefix Caching（KV Cache 跨轮复用）的收益算账**
-   - 多轮搜索轨迹天生满足**严格单调前缀增长**：第 $k+1$ 轮的输入完全包含第 $1 \dots k$ 轮的 Prompt、`<think>` 与 `<information>`。若在 vLLM 开启 **Automatic Prefix Caching (APC)** 或在 SGLang 启用 **RadixAttention**，第 $2 \sim 4$ 轮只需 Prefill 新增的 ~500 个 `<information>` Token 而无需重算前序 1,500–2,500 Token，实测可降低多轮 Prefill 算力消耗 **55%–70%**，同时降低跨轮延迟。
+   - 多轮搜索轨迹天生满足**严格单调前缀增长**：第 $`k+1`$ 轮的输入完全包含第 $`1 \dots k`$ 轮的 Prompt、`<think>` 与 `<information>`。若在 vLLM 开启 **Automatic Prefix Caching (APC)** 或在 SGLang 启用 **RadixAttention**，第 $`2 \sim 4`$ 轮只需 Prefill 新增的 ~500 个 `<information>` Token 而无需重算前序 1,500–2,500 Token，实测可降低多轮 Prefill 算力消耗 **55%–70%**，同时降低跨轮延迟。
 3. **训练环境选型：本地 Faiss vs 仿真器（ZeroSearch）vs 真实线上引擎**
    - **冷启动与大规模算法消融**：优先本地高频内存/GPU Faiss 混合索引（BM25 + Dense + Reranker）或 ZeroSearch 仿真器，保证确定性、高 QPS（>5,000 QPS）与零 API 费用；
    - **上线前终态对齐（Sim-to-Real）**：在最后 15%–20% 步数接入真实企业搜索/公网缓存代理（带 Redis Query Cache 去重，命中率通常 40%–65%），配合 HTML 噪声与超时兜底注入，抹平仿真与线上分布差。
 4. **奖励评估器演进：从二值 EM 到多维抗黑客 Verifier**
    - 短实体 QA 仍可用归一化 EM/F1 保障零延迟与零模型偏置；
-   - 面对长文研究与多源综合问答，大厂全面切换为 **“规则硬约束（引用存在性 + 禁止伪造标签） + 冻结轻量裁判模型（7B–32B Rubric Verifier / 原子事实核验）”**，并对无意义重复检索施加轻微步数/延迟惩罚（如每多一次冗余检索扣 $0.02$ 分），实现精度与 P99 线上延迟的帕累托最优。
+   - 面对长文研究与多源综合问答，大厂全面切换为 **“规则硬约束（引用存在性 + 禁止伪造标签） + 冻结轻量裁判模型（7B–32B Rubric Verifier / 原子事实核验）”**，并对无意义重复检索施加轻微步数/延迟惩罚（如每多一次冗余检索扣 $`0.02`$ 分），实现精度与 P99 线上延迟的帕累托最优。
 
 ### 5.3 2026 大厂多轮检索 Agent RL 选型决策树
 
@@ -1058,21 +1090,21 @@ flowchart TD
 
 #### 第一层追问：不加 Retrieved Token Masking，策略梯度与 KL 具体坏在哪里？
 - **Staff 级满分回答**：坏在三个可严格证明的数学断层上：
-  1. **策略梯度有偏（Score-Function 零均值律失效）**：多轮轨迹的联合分布是 $P_{\theta,\mathcal{R}}(y|x) = \prod_{t \in \mathcal{I}_{\text{gen}}}\pi_\theta(y_t|h_t) \cdot \prod_k P_{\mathcal{R}}(o^{(k)}|q_k)$，外部检索核 $P_{\mathcal{R}}$ 对 $\theta$ 偏导恒为 $0$。如果不屏蔽检索位，对 $t \in \mathcal{I}_{\text{ret}}$ 计算 $\nabla_\theta \log \pi_\theta(y_t|h_t) \cdot \hat{A}_t$ 时，由于 $y_t \sim P_{\mathcal{R}}$ 而非 $\pi_\theta$，$\mathbb{E}[\nabla_\theta \log \pi_\theta] = -\nabla_\theta \mathrm{CE}(P_{\mathcal{R}}, \pi_\theta) \neq 0$。当 $\hat{A}_t > 0$ 时退化为强行背诵百科原文甚至诱导模型自己吐伪造 `<information>`；当 $\hat{A}_t < 0$（训练前期占 60%–80%）时对正常自然语言事实做反向交叉熵梯度上升，直接摧毁语言建模先验。
-  2. **Schulman k3 KL 估计器无偏性彻底破产**：veRL 默认的 `low_var_kl`（$\frac{\pi_{\text{ref}}}{\pi_\theta} - \log\frac{\pi_{\text{ref}}}{\pi_\theta} - 1$）只有在 $y_t \sim \pi_\theta$ 时第一项期望才等于 $\sum_v \pi_{\text{ref}}(v) = 1$ 从而无偏。一旦在外部语料 $y_t \sim P_{\mathcal{R}}$ 上评估，只要策略对某些专有名词的概率小幅下滑（如 $10^{-2} \to 10^{-3}$），单 Token KL 就飙升至 $6.7$（是正常生成 Token 的 5,000+ 倍），叠加检索段占全序列 75% 的体量，KL 项被放大百倍以上直接淹没有效策略梯度。
-  3. **重要性采样比率方差放大**：多 epoch PPO 更新中，低概率检索 Token 的 $r_t(\theta) = \pi_\theta/\pi_{\theta_{\text{old}}}$ 剧烈震荡并频繁撞击裁剪边界，叠加 Critic 拟合无关语料位置的状态价值，导致 Table 6 实测 7B-Base 平均 EM 暴跌 8.8 个百分点（MuSiQue 腰斩 -44.9%）。
+  1. **策略梯度有偏（Score-Function 零均值律失效）**：多轮轨迹的联合分布是 $`P_{\theta,\mathcal{R}}(y|x) = \prod_{t \in \mathcal{I}_{\text{gen}}}\pi_\theta(y_t|h_t) \cdot \prod_k P_{\mathcal{R}}(o^{(k)}|q_k)`$，外部检索核 $`P_{\mathcal{R}}`$ 对 $`\theta`$ 偏导恒为 $`0`$。如果不屏蔽检索位，对 $`t \in \mathcal{I}_{\text{ret}}`$ 计算 $`\nabla_\theta \log \pi_\theta(y_t|h_t) \cdot \hat{A}_t`$ 时，由于 $`y_t \sim P_{\mathcal{R}}`$ 而非 $`\pi_\theta`$，$`\mathbb{E}[\nabla_\theta \log \pi_\theta] = -\nabla_\theta \mathrm{CE}(P_{\mathcal{R}}, \pi_\theta) \neq 0`$。当 $`\hat{A}_t > 0`$ 时退化为强行背诵百科原文甚至诱导模型自己吐伪造 `<information>`；当 $`\hat{A}_t < 0`$（训练前期占 60%–80%）时对正常自然语言事实做反向交叉熵梯度上升，直接摧毁语言建模先验。
+  2. **Schulman k3 KL 估计器无偏性彻底破产**：veRL 默认的 `low_var_kl`（$`\frac{\pi_{\text{ref}}}{\pi_\theta} - \log\frac{\pi_{\text{ref}}}{\pi_\theta} - 1`$）只有在 $`y_t \sim \pi_\theta`$ 时第一项期望才等于 $`\sum_v \pi_{\text{ref}}(v) = 1`$ 从而无偏。一旦在外部语料 $`y_t \sim P_{\mathcal{R}}`$ 上评估，只要策略对某些专有名词的概率小幅下滑（如 $`10^{-2} \to 10^{-3}`$），单 Token KL 就飙升至 $`6.7`$（是正常生成 Token 的 5,000+ 倍），叠加检索段占全序列 75% 的体量，KL 项被放大百倍以上直接淹没有效策略梯度。
+  3. **重要性采样比率方差放大**：多 epoch PPO 更新中，低概率检索 Token 的 $`r_t(\theta) = \pi_\theta/\pi_{\theta_{\text{old}}}`$ 剧烈震荡并频繁撞击裁剪边界，叠加 Critic 拟合无关语料位置的状态价值，导致 Table 6 实测 7B-Base 平均 EM 暴跌 8.8 个百分点（MuSiQue 腰斩 -44.9%）。
 
 #### 第二层追问：把检索段 mask 置 0 了，梯度不会断吗？模型凭什么能学会利用检索文本做多跳推理？
 - **Staff 级满分回答**：这里必须严格区分代码里的两个独立掩码——**`attention_mask`（前向可见性）** 与 **`info_mask / loss_mask`（损失目标隔离）**。在 Search-R1（`ray_trainer.py` 与 `dp_actor.py`）中，检索 Token 的 `attention_mask` 始终为 `1`，只有 `info_mask` 为 `0`。因此：
-  - 检索位置 $j \in \mathcal{I}_{\text{ret}}$ 的输出头 `logits[:, j-1, :]` 收到的直接梯度严格等于 `0`（不惩罚也不奖励模型“预测出百科原文”）；
-  - 但紧随其后的模型自生成位置 $t \in \mathcal{I}_{\text{gen}}\,(t > j)$ 的损失 $\mathcal{L}_t$ 在反向传播时，通过 Causal Self-Attention 的注意力权重 $\alpha_{t, j}$ 与值向量 $\mathbf{v}_j$，沿链式法则 $\frac{\partial \mathcal{L}_t}{\partial \mathbf{k}_j}\frac{\partial \mathbf{k}_j}{\partial W_K} + \frac{\partial \mathcal{L}_t}{\partial \mathbf{v}_j}\frac{\partial \mathbf{v}_j}{\partial W_V}$ 将**阅读理解与证据提取梯度**完整回传至所有 Transformer 层权重。换言之，模型学的是“给定检索证据如何推理与作答”，而不是“如何背诵检索证据”。
+  - 检索位置 $`j \in \mathcal{I}_{\text{ret}}`$ 的输出头 `logits[:, j-1, :]` 收到的直接梯度严格等于 `0`（不惩罚也不奖励模型“预测出百科原文”）；
+  - 但紧随其后的模型自生成位置 $`t \in \mathcal{I}_{\text{gen}}\,(t > j)`$ 的损失 $`\mathcal{L}_t`$ 在反向传播时，通过 Causal Self-Attention 的注意力权重 $`\alpha_{t, j}`$ 与值向量 $`\mathbf{v}_j`$，沿链式法则 $`\frac{\partial \mathcal{L}_t}{\partial \mathbf{k}_j}\frac{\partial \mathbf{k}_j}{\partial W_K} + \frac{\partial \mathcal{L}_t}{\partial \mathbf{v}_j}\frac{\partial \mathbf{v}_j}{\partial W_V}`$ 将**阅读理解与证据提取梯度**完整回传至所有 Transformer 层权重。换言之，模型学的是“给定检索证据如何推理与作答”，而不是“如何背诵检索证据”。
 
 #### 第三层追问：深入到 veRL 代码细节——PPO 做 GAE 递推时，中间夹着一段 `info_mask=0` 的检索 Token，直接沿全序列递推再末段乘 `loss_mask` 和在 `info_mask=1` 子序列上跳步桥接（Action-Level Bridging）有什么区别？
-- **Staff 级满分回答**：这是一个非常尖锐的工程与理论边界点！在早期 veRL 适配实现（`compute_gae_advantage_return`）中，若对完整序列跑 $\delta_t = r_t + \gamma V(s_{t+1}) - V(s_t)$ 再用 `loss_mask` 遮盖最终的 `advantages`（且 Critic 训练时 `compute_value_loss` 也屏蔽了 `info_mask=0` 的位置），那么存在一个隐蔽隐患：
-  - 当 $\gamma = 1, \lambda = 1$（Search-R1 默认配置）时，GAE 退化为纯蒙特卡洛回报残差 $\hat{A}_t = \sum_{k \ge t} r_k - V(s_t)$，中间未经监督的 $V(s_j)\,(j \in \mathcal{I}_{\text{ret}})$ 在望远镜求和（Telescoping Sum）中**严格相消**！所以当且仅当 $\gamma\lambda = 1$ 时，直接全序列递推是数学无害的；
-  - 一旦工程上将 $\lambda < 1$（例如 $\lambda = 0.95$ 用于降方差），全序列递推会把 Critic 在未训练过的检索位上输出的噪声估计 $V_\psi(s_j)$ 乘以 $(1 - \lambda)$ 泄漏进前序生成 Token 的优势里，同时 $(\gamma\lambda)^{l_{\text{ret}}}$ 会因为 500 个外部检索 Token 白白把第 1 跳查询的回报折扣衰减掉 $0.95^{500} \approx 7 \times 10^{-12}$（彻底抹杀首跳梯度！）。因此当 $\lambda < 1$ 时，**必须**在有效生成 Token 索引上做跳步桥接（跳过检索位不衰减 $\gamma\lambda$，仅在决策步推进 GAE）。
+- **Staff 级满分回答**：这是一个非常尖锐的工程与理论边界点！在早期 veRL 适配实现（`compute_gae_advantage_return`）中，若对完整序列跑 $`\delta_t = r_t + \gamma V(s_{t+1}) - V(s_t)`$ 再用 `loss_mask` 遮盖最终的 `advantages`（且 Critic 训练时 `compute_value_loss` 也屏蔽了 `info_mask=0` 的位置），那么存在一个隐蔽隐患：
+  - 当 $`\gamma = 1, \lambda = 1`$（Search-R1 默认配置）时，GAE 退化为纯蒙特卡洛回报残差 $`\hat{A}_t = \sum_{k \ge t} r_k - V(s_t)`$，中间未经监督的 $`V(s_j)\,(j \in \mathcal{I}_{\text{ret}})`$ 在望远镜求和（Telescoping Sum）中**严格相消**！所以当且仅当 $`\gamma\lambda = 1`$ 时，直接全序列递推是数学无害的；
+  - 一旦工程上将 $`\lambda < 1`$（例如 $`\lambda = 0.95`$ 用于降方差），全序列递推会把 Critic 在未训练过的检索位上输出的噪声估计 $`V_\psi(s_j)`$ 乘以 $`(1 - \lambda)`$ 泄漏进前序生成 Token 的优势里，同时 $`(\gamma\lambda)^{l_{\text{ret}}}`$ 会因为 500 个外部检索 Token 白白把第 1 跳查询的回报折扣衰减掉 $`0.95^{500} \approx 7 \times 10^{-12}`$（彻底抹杀首跳梯度！）。因此当 $`\lambda < 1`$ 时，**必须**在有效生成 Token 索引上做跳步桥接（跳过检索位不衰减 $`\gamma\lambda`$，仅在决策步推进 GAE）。
 
-- **常见误解排雷**：误以为“只要把检索段在 `attention_mask` 里也 mask 掉就完事了”（那样模型直接变成瞎子，完全看不到检索内容）；或误以为“$\lambda = 0.95$ 可以直接套用在原始 Token 级 GAE 循环里”（会导致跨轮次折扣灾难）。
+- **常见误解排雷**：误以为“只要把检索段在 `attention_mask` 里也 mask 掉就完事了”（那样模型直接变成瞎子，完全看不到检索内容）；或误以为“$`\lambda = 0.95`$ 可以直接套用在原始 Token 级 GAE 循环里”（会导致跨轮次折扣灾难）。
 
 ---
 
@@ -1088,18 +1120,18 @@ flowchart TD
 
 #### 第二层追问：为什么原生 GRPO 在 Qwen2.5-7B-Base 上后期发生 Reward Collapse，PPO 却能稳住？
 - **Staff 级满分回答**：多轮搜索场景放大了原生 GRPO 的三个结构性弱点：
-  1. **无 Critic 的粗粒度跨轮归因噪声**：3 跳轨迹包含 3 次独立检索决策。PPO 的 Critic $V_\psi(h_t)$ 能在观测到第 1 轮 `<information>` 后立刻抬升后续状态价值，精准奖励好查询、惩罚坏查询；GRPO 把最终二值标量 $\hat{A}_i$ 均匀涂抹到全部 3 轮 Token，导致“前两跳精准、第三跳手滑写错”的轨迹全盘挨罚，梯度方向高度震荡。
-  2. **二值结果下的组方差畸变**：当 $G=5$ 组内出现 4 错 1 对（偏难题）或 4 对 1 错（偏易题）时，除以 $\sigma_G = 0.4$ 会给孤立样本施加 $|\hat{A}_i| = 2.0$ 的尖峰梯度；而全对/全错组有效梯度为 0，变相缩水有效 Batch Size。
-  3. **对称裁剪与序列级平均诱导的长度-熵坍缩**：原生 GRPO 使用固定对称裁剪 $\epsilon = 0.2$ 压制低概率探索 Token 的上涨空间（限制多跳新查询词涌现），且按轨迹自生成长度 $1/\sum \mathbb{I}(y_{i,t})$ 归一化，导致“短的错误轨迹”每个 Token 分配到远超“长的正确轨迹”的负梯度权重，高熵 Base 模型在中后期迅速滑向策略熵塌缩与格式崩溃。
+  1. **无 Critic 的粗粒度跨轮归因噪声**：3 跳轨迹包含 3 次独立检索决策。PPO 的 Critic $`V_\psi(h_t)`$ 能在观测到第 1 轮 `<information>` 后立刻抬升后续状态价值，精准奖励好查询、惩罚坏查询；GRPO 把最终二值标量 $`\hat{A}_i`$ 均匀涂抹到全部 3 轮 Token，导致“前两跳精准、第三跳手滑写错”的轨迹全盘挨罚，梯度方向高度震荡。
+  2. **二值结果下的组方差畸变**：当 $`G=5`$ 组内出现 4 错 1 对（偏难题）或 4 对 1 错（偏易题）时，除以 $`\sigma_G = 0.4`$ 会给孤立样本施加 $`|\hat{A}_i| = 2.0`$ 的尖峰梯度；而全对/全错组有效梯度为 0，变相缩水有效 Batch Size。
+  3. **对称裁剪与序列级平均诱导的长度-熵坍缩**：原生 GRPO 使用固定对称裁剪 $`\epsilon = 0.2`$ 压制低概率探索 Token 的上涨空间（限制多跳新查询词涌现），且按轨迹自生成长度 $`1/\sum \mathbb{I}(y_{i,t})`$ 归一化，导致“短的错误轨迹”每个 Token 分配到远超“长的正确轨迹”的负梯度权重，高熵 Base 模型在中后期迅速滑向策略熵塌缩与格式崩溃。
 
 #### 第三层追问：如果只有 8 卡 H100 跑不动 7B/14B 的独立 Critic，如何改造 GRPO 在多轮 Search-RL 上打平甚至超越 PPO？
 - **Staff 级满分回答**：祭出 2025–2026 经过大厂大规模验证的四件套组合拳：
-  1. **DAPO 稳定三件套**：**Clip-Higher**（非对称裁剪 $\epsilon_{\text{low}}=0.2, \epsilon_{\text{high}}=0.28$，放开低概率检索探索词的上涨天花板防熵坍缩）+ **Dynamic Sampling**（过滤掉组内全 0 / 全 1 的零方差 Prompt，补采至有效梯度满批）+ **Token-Level Policy Gradient Loss**（跨整个 Batch 按有效自生成 Token 总数统一归一化，消除短错误轨迹对单 Token 梯度的放大偏差，配合 Dr.GRPO 去掉除以 $\sigma_G$ 的难度偏置）。
+  1. **DAPO 稳定三件套**：**Clip-Higher**（非对称裁剪 $`\epsilon_{\text{low}}=0.2, \epsilon_{\text{high}}=0.28`$，放开低概率检索探索词的上涨天花板防熵坍缩）+ **Dynamic Sampling**（过滤掉组内全 0 / 全 1 的零方差 Prompt，补采至有效梯度满批）+ **Token-Level Policy Gradient Loss**（跨整个 Batch 按有效自生成 Token 总数统一归一化，消除短错误轨迹对单 Token 梯度的放大偏差，配合 Dr.GRPO 去掉除以 $`\sigma_G`$ 的难度偏置）。
   2. **去噪 KL 与温和冷启动**：对 Base 模型先用 500–2,000 条高质量合成多跳轨迹做轻量格式 Warmup SFT（或使用 R1-Searcher 式前 20 步格式+检索激活奖励），再切全量结果 RL，避免早期大面积全 0 崩溃。
   3. **轮次级细粒度信用分配（Turn-Level Advantage / Tree-GRPO）**：对失败轨迹或在中间检索节点分叉（Branching Rollout），在每个 `<search>` 决策点估计局部子组均值作为 Turn Baseline，无需独立 7B Critic 参数即可逼近 PPO 的轮次级归因精度。
   4. **序列/轮次级重要性校正（GSPO / Truncated IS）**：针对多轮长轨迹与异步推理引入的 off-policy 漂移，用序列/轮次几何平均比率替代易爆炸的纯 Token 级比率。
 
-- **常见误解排雷**：误以为“GRPO 永远比 PPO 好、永远省算力”（其实 GRPO 因为 $G=5\sim 16$ 的 Rollout 乘数，在多轮检索 I/O 昂贵场景下，Rollout 时间与检索 QPS 反而是 PPO 的 $5\times$，总 Wall-Clock 成本并不一定更低！）。
+- **常见误解排雷**：误以为“GRPO 永远比 PPO 好、永远省算力”（其实 GRPO 因为 $`G=5\sim 16`$ 的 Rollout 乘数，在多轮检索 I/O 昂贵场景下，Rollout 时间与检索 QPS 反而是 PPO 的 $`5\times`$，总 Wall-Clock 成本并不一定更低！）。
 
 ---
 
@@ -1115,15 +1147,15 @@ flowchart TD
   3. **跨轮重复 Prefill 与左/右 Padding 碎片**：原版 `generation.py` 每轮把旧状态与新 `<information>` 拼接后重新打包送入 vLLM，若未启用 Prefix Caching 且采用固定长度张量拼接（`tensor_helper.py`），每次迭代都重复计算数千个历史 Token 的 Attention Prefill。
 
 #### 第二层追问：解释原版 `_generate_with_gpu_padding()` 为什么必须在压缩活跃样本后额外按 `dp_world_size` 补齐虚拟样本，有什么隐患？
-- **Staff 级满分回答**：在 `veRL` 的 SPMD（Single Program Multiple Data）分布式架构中，`actor_rollout_wg.generate_sequences(batch)` 会通过 `DataProto.chunk(world_size)` 把全局批次均匀切分给每个 Data-Parallel Rank。随着多轮推进，活跃样本数 $N_{\text{active}}$ 不断减少，一旦 $N_{\text{active}}$ 不能被 `dp_world_size`（例如 128）整除，甚至当 $N_{\text{active}} < 128$ 时，`chunk` 会产生空分片触发 NCCL 集合通信（AllGather / Barrier）死锁或 Shape 不匹配崩溃。
+- **Staff 级满分回答**：在 `veRL` 的 SPMD（Single Program Multiple Data）分布式架构中，`actor_rollout_wg.generate_sequences(batch)` 会通过 `DataProto.chunk(world_size)` 把全局批次均匀切分给每个 Data-Parallel Rank。随着多轮推进，活跃样本数 $`N_{\text{active}}`$ 不断减少，一旦 $`N_{\text{active}}`$ 不能被 `dp_world_size`（例如 128）整除，甚至当 $`N_{\text{active}} < 128`$ 时，`chunk` 会产生空分片触发 NCCL 集合通信（AllGather / Barrier）死锁或 Shape 不匹配崩溃。
   - 原版 `_generate_with_gpu_padding` 通过复制末尾活跃样本补齐到 `dp_world_size` 整数倍来规避死锁，生成后再切片丢弃虚拟输出。
   - **128 卡下的致命隐患**：到了第 8–10 轮，假如全批次只剩 10 条长尾样本，补齐到 128 条意味着 **92.2% 的推理算力都在重复计算无用的 Padding 副本**！
 
 #### 第三层追问：给出 128 卡长程 Agent RL 的生产级重构架构方案。
 - **Staff 级满分回答**：实施**四层解耦重构**：
   1. **全异步 Agent-Level Rollout Pool（消除轮次屏障与 DP 补齐浪费）**：将 128 卡按动态比例拆分为独立部署的 **Inference Worker 池（如 80 卡跑 SGLang/vLLM Continuous Batching + RadixAttention/APC）** 与 **Training Worker 池（48 卡 FSDP/Megatron Learner）**。每条轨迹作为轻量级 Python `asyncio` 协程独立运行“推理请求 → 异步工具/检索调用 → 下一轮推理”，完成即刻释放槽位接纳新 Prompt，彻底消灭 92% 尾部空泡。
-  2. **前缀树亲和路由（Prefix-Aware Session Routing）**：推理网关按 `trajectory_id` 做一致性哈希路由，把同一条轨迹的第 $1 \dots 10$ 轮始终粘性路由到同一台 vLLM/SGLang 实例，最大化命中 GPU 显存中的 KV Prefix Cache，将多轮 Prefill 成本砍掉 60% 以上。
-  3. **有界陈旧度异步更新（Bounded-Staleness Off-Policy Control）**：Learner 每完成一次权重更新，通过 RDMA/NCCL 参数广播（或异步权重热更新）推送新版本 $v$ 至推理池；对进行中的长尾轨迹允许最多滞后 $\Delta v \le 2$ 个版本（Partial Rollout 跨版本续跑，逐段记录对应 $\pi_{\theta_{\text{old}}}$ 对数概率），超出窗口的极端陈旧样本直接丢弃或由截断重要性权重保护。
+  2. **前缀树亲和路由（Prefix-Aware Session Routing）**：推理网关按 `trajectory_id` 做一致性哈希路由，把同一条轨迹的第 $`1 \dots 10`$ 轮始终粘性路由到同一台 vLLM/SGLang 实例，最大化命中 GPU 显存中的 KV Prefix Cache，将多轮 Prefill 成本砍掉 60% 以上。
+  3. **有界陈旧度异步更新（Bounded-Staleness Off-Policy Control）**：Learner 每完成一次权重更新，通过 RDMA/NCCL 参数广播（或异步权重热更新）推送新版本 $`v`$ 至推理池；对进行中的长尾轨迹允许最多滞后 $`\Delta v \le 2`$ 个版本（Partial Rollout 跨版本续跑，逐段记录对应 $`\pi_{\theta_{\text{old}}}`$ 对数概率），超出窗口的极端陈旧样本直接丢弃或由截断重要性权重保护。
   4. **检索服务多级缓存与熔断**：在检索网关前加分布式查询缓存（Redis/Memcached）拦截 GRPO 组内大量高度相似的子查询，叠加单次检索超时熔断（返回结构化超时提示给模型触发重试或切换查询词，绝不阻塞全集群）。
 
 - **常见误解排雷**：误以为“把检索服务器多开几个 Uvicorn Worker 就能解决 128 卡瓶颈”（根本瓶颈在同步轮次屏障与 SPMD 尾部 Padding 浪费，不解耦 Rollout 调度无法根治 GPU 空泡）。
@@ -1137,13 +1169,13 @@ flowchart TD
 
 #### 第一层追问：Search-R1 只用二值 EM 为什么能在 7B 上训通，又在哪些业务场景直接失灵？
 - **Staff 级满分回答**：在 7B QA 基准上能训通，是因为：① 预训练 7B 模型读懂 Table 1 系统指令后，前几步就有 10%–20% 概率天然输出合法 `<answer>` 并命中简单 NQ 问题，提供了非零梯度火种；② EM 规则极其严格，任何不按 `<answer>` 格式输出或乱填的行为直接得 `0` 分，变相隐式包含了最强硬的格式约束；③ 无中间过程奖励避免了人工设计 Heuristic 奖励带来的目标错位。
-  - **直接失灵的场景**：① **开放长文本/总结/对比报告**（无唯一短词答案，EM 恒为 0）；② **同义表达与实体别名密集领域**（如“中芯国际” vs “SMIC”、“2025年3月” vs “March 2025”，EM 假阴性率超 25%–40%，严重污染正负优势符号）；③ **小模型（$\le 3\text{B}$ Base）或超复杂工具 Schema（JSON 多参数调用）**，冷启动零奖励率超过 98%，无梯度可学。
+  - **直接失灵的场景**：① **开放长文本/总结/对比报告**（无唯一短词答案，EM 恒为 0）；② **同义表达与实体别名密集领域**（如“中芯国际” vs “SMIC”、“2025年3月” vs “March 2025”，EM 假阴性率超 25%–40%，严重污染正负优势符号）；③ **小模型（$`\le 3\text{B}`$ Base）或超复杂工具 Schema（JSON 多参数调用）**，冷启动零奖励率超过 98%，无梯度可学。
 
 #### 第二层追问：列举多轮检索 RL 中最隐蔽的 4 种 Reward Hacking 模式，并给出针对性封堵手段。
 - **Staff 级满分回答**：
   1. **自造伪证据（Self-Hallucinated `<information>` Injection）**：模型输出 `</search>` 后不停机，紧接着自己编造一段 `<information>正确答案是 X</information>` 试图走捷径。**封堵**：推理引擎将 `</search>` 与 `</answer>` 注册为硬 `stop_strings`，同时在 `postprocess_predictions()` 里严格正则截断首个闭合标签后的一切残留 Token（正如代码验真二所示）。
   2. **多标签夹带与尾部覆盖套利（Multi-Answer Tag Stuffing）**：因为 `qa_em.py` 默认取最后一个 `<answer>`（或若实现不当取任意匹配），模型可能在同一轮输出多个 `<answer>` 或在 `<think>` 里偷偷把题面里的候选词塞进嵌套标签。**封堵**：严格校验整条轨迹仅允许出现唯一一对合法 `<answer>...</answer>`，且禁止在 `<think>` 未闭合前出现 `<answer>`，违规直接归零。
-  3. **冗余检索刷步数或无效复读查询（Looping / Degenerate Querying）**：检索失败后连续 3 轮发出完全一模一样的 `<search>`，既拖垮线上延迟又挤爆上下文。**封堵**：在环境层对重复 Query 做精确/高相似度去重拦截，返回明确状态提示（如重复查询提醒，且将提示段 `info_mask=0`），并对无新增信息增益的冗余检索在奖励端施加轻微步数惩罚 $-\lambda_{\text{step}} \cdot \max(0, n_{\text{search}} - n_0)$。
+  3. **冗余检索刷步数或无效复读查询（Looping / Degenerate Querying）**：检索失败后连续 3 轮发出完全一模一样的 `<search>`，既拖垮线上延迟又挤爆上下文。**封堵**：在环境层对重复 Query 做精确/高相似度去重拦截，返回明确状态提示（如重复查询提醒，且将提示段 `info_mask=0`），并对无新增信息增益的冗余检索在奖励端施加轻微步数惩罚 $`-\lambda_{\text{step}} \cdot \max(0, n_{\text{search}} - n_0)`$。
   4. **过度检索替代内部常识（Lazy Over-Searching）**：哪怕问“法国首都是哪里”也要发一次检索，白白增加线上 500ms 延迟与搜索 API 费用。**封堵**：引入 R1-Searcher++ 式的**知识边界效率激励**——在答案正确的前提下，对“仅凭可靠内参直接答对”给予略高于“多轮检索后答对”的微幅效率加成（例如 `1.0` vs `0.95`），同时对“没搜却盲猜答错”给予严格 `0`（或微负分），逼迫模型学会精准校准自身知识边界（Calibration）。
 
 #### 第三层追问：迁移到开放域 Deep Research 长报告任务时，如何设计抗黑客的 Verifier 体系？
@@ -1156,7 +1188,7 @@ flowchart TD
 
 ---
 
-### 追问组五：Top-$k$ 倒 U 曲线、Sim-to-Real 检索分布漂移与线上 P99 延迟预算
+### 追问组五：Top-$`k`$ 倒 U 曲线、Sim-to-Real 检索分布漂移与线上 P99 延迟预算
 
 - **面试官原题**：“Table 7 里 `top-k=5` 比 `top-k=3` 整整掉 3.1 个点（0.431 → 0.400）。你们业务如果训练用本地离线 Wiki+E5，上线换成公司实时混合搜索引擎（网页噪声极大、偶尔超时），还要扛住 P99 总延迟 < 6 秒的 SLA，你怎么从算法和系统两端统筹设计？”
 - **底层考察逻辑**：考察 Principal 级别端到端落地视野——能否把论文中的超参消融与线上检索噪声、Sim-to-Real 泛化及 SLA 延迟预算打通成一个可落地的工程架构。
@@ -1177,7 +1209,7 @@ flowchart TD
 #### 第三层追问：线上 SLA 要求 P99 TTFT < 1.5s、端到端总延迟 < 6s，Search-R1 默认串行 4 轮明显会超时，算法与系统怎么联合压进 SLA？
 - **Staff 级满分回答**：必须打破“串行单查询”范式，做**算法-系统协同预算控制（Latency-Aware Agentic RL）**：
   1. **协议升级为并行子查询（Parallel Sub-Query Dispatch）**：将单查询协议 `<search> q </search>` 扩展为支持单轮并发多查询（如 `<search> q1 | q2 </search>` 或 JSON Query Array），在对比类/并列类多跳问题（如 2Wiki 对比两位导演生卒年）中，将原本 2–3 轮串行 RTT 压缩为 **1 轮并发检索 RTT**（实测降低端到端延迟 35%–50%）。
-  2. **预算感知条件化与推理期硬闸门（Budget-Conditioned RL）**：在训练 Prompt 中显式注入剩余轮次/时间预算标记（如 `remaining_budget: 2`），配合推理端动态预算控制——当累计耗时超过 $4.2\text{ s}$ 时，网关在 `<information>` 后自动注入预算耗尽系统提示并禁止后续 `<search>`，强制模型基于已有证据在剩余 $1.8\text{ s}$ 内完成 `<answer>` 汇总，确保 P99 严格不越线。
+  2. **预算感知条件化与推理期硬闸门（Budget-Conditioned RL）**：在训练 Prompt 中显式注入剩余轮次/时间预算标记（如 `remaining_budget: 2`），配合推理端动态预算控制——当累计耗时超过 $`4.2\text{ s}`$ 时，网关在 `<information>` 后自动注入预算耗尽系统提示并禁止后续 `<search>`，强制模型基于已有证据在剩余 $`1.8\text{ s}`$ 内完成 `<answer>` 汇总，确保 P99 严格不越线。
   3. **流式首字隐藏与投机检索（TTFT 优化）**：主推理模型进入 `<think>` 后即刻向前端流式推送精简状态事件（或折叠思考进度）保障感知 TTFT < 0.8s；同时对高置信度简单问题，并行启动“快速单跳预检索（Speculative Retrieval）”，若模型首轮决定直接作答则丢弃预检索结果，若模型发起搜索且语义重合则直接零等待命中本地缓存。
 
 - **常见误解排雷**：误以为“线上为了保 P99 延迟，直接把 `max_turns` 硬砍成 1 就行了”（硬砍成 1 会把多跳搜索退化成静态单轮 RAG，丧失 Search-R1 最大的多跳增益；正确做法是**并行化并列跳 + 预算条件化训练 + 知识边界免搜**，把宝贵的串行轮次留给真正存在依赖关系的桥接跳）。

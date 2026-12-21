@@ -310,7 +310,7 @@ stateDiagram-v2
 
 这是 MCP Python SDK 中**工程含金量最高、也最容易写出死锁与串包 Bug** 的核心链路。在 `stdio` 中只有一对 `(stdin, stdout)`，所有消息天然顺序串行；但在 Streamable HTTP 中，同一个客户端会话下可能同时存在：
 - 1 条长期挂起监听主动推送的 `GET /mcp` 独立 SSE 流；
-- $M$ 条并发执行中的 `POST /mcp` 请求（每个 `tools/call` 都可能升级为独立的 SSE 流，在其最终 `JSONRPCResponse` 返回前中途穿插多条 `notifications/progress`、`notifications/message` 甚至反向 `sampling/createMessage` 请求）。
+- $`M`$ 条并发执行中的 `POST /mcp` 请求（每个 `tools/call` 都可能升级为独立的 SSE 流，在其最终 `JSONRPCResponse` 返回前中途穿插多条 `notifications/progress`、`notifications/message` 甚至反向 `sampling/createMessage` 请求）。
 
 `StreamableHTTPServerTransport` 用了一个极其优雅的双通道模型解决路由问题：
 1. **入站汇总（多 HTTP → 单 AnyIO 流）**：无论是 `POST /mcp` 的新请求、通知，还是客户端对服务端 Sampling 请求的回包 `JSONRPCResponse`，全部包装为 `SessionMessage(message=..., metadata=ServerMessageMetadata(request_context=http_request))`，统一写入 `self._read_stream_writer`，由 `BaseSession._receive_loop` 单点消费，彻底避免多协程并发操作会话状态的竞态。
@@ -355,7 +355,7 @@ stateDiagram-v2
 除最常用的 `tools/call` 外，MCP 协议中另外两大核心原语 `Resources`（只读上下文数据面，由应用/模型按 URI 拉取）与 `Prompts`（服务端托管的结构化提示词模板）在 FastMCP 2.x 源码中由 `ResourceManager` 与 `PromptManager` 分别托管，具备与 `ToolManager` 明显不同的匹配与路由特征：
 
 1. **静态资源优先 + 模板正则回退（`ResourceManager.get_resource`）**：
-   - 当开发者通过 `@mcp.resource("config://app/version")` 注册无花括号占位符的 URI 时，FastMCP 将其登记为 `FunctionResource` 存入 `self._resources[uri]`，运行时 $O(1)$ 哈希直达；
+   - 当开发者通过 `@mcp.resource("config://app/version")` 注册无花括号占位符的 URI 时，FastMCP 将其登记为 `FunctionResource` 存入 `self._resources[uri]`，运行时 $`O(1)`$ 哈希直达；
    - 当 URI 包含 `{tenant_id}`、`{path*}` 等 RFC 6570 简化模板占位符（如 `@mcp.resource("repo://{org}/{name}/readme")`）时，登记为 `FunctionResourceTemplate` 存入 `self._templates`，在注册期编译为带命名捕获组的正则表达式，并在 `read_resource(uri)` 命中时自动抽取路径变量、经 `FuncMetadata` 做类型强转（如把字符串 `"42"` 转为 `int`）并注入 `Context` 后调用底层函数；
    - **企业安全红线**：路径模板参数属于不可信用户输入（尤其含通配段 `{filepath*}` 时），若业务函数直接拿捕获变量拼接本地路径或对象存储 Key，极易引发越权读文件；必须在 `on_read_resource` Middleware 中校验 `tenant_id` 与当前 `AccessToken` 归属一致。
 2. **动态订阅与变更通知**：若服务端在初始化能力声明 `resources.subscribe = True`，客户端可发送 `resources/subscribe(uri)`；当后端配置或知识库更新时，服务端调用 `ctx.session.send_resource_updated(uri)` 经 `GET_STREAM_KEY` 独立 SSE 通道向订阅会话下发 `notifications/resources/updated`，客户端按需重新 `resources/read` 拉取最新快照（拉模式避免推送超大二进制载荷阻塞 SSE 通道）。
@@ -1472,56 +1472,61 @@ if __name__ == "__main__":
 
 #### 1. 有状态 Streamable HTTP 网关内存与 FD 上限账本
 
-设单个 Uvicorn/ASGI Worker 维持 $N_{\text{sess}}$ 个活跃有状态 MCP 会话，每个会话含 1 个 `StreamableHTTPServerTransport`、1 个 `ServerSession`、1 条挂起 `GET /mcp` SSE 流、平均 $c$ 条并发在途 `POST /mcp` 流，以及 `EventStore` 为每个活跃流保留最近 $E$ 条事件（平均单事件 JSON 大小 $B_{\text{evt}}$）：
+设单个 Uvicorn/ASGI Worker 维持 $`N_{\text{sess}}`$ 个活跃有状态 MCP 会话，每个会话含 1 个 `StreamableHTTPServerTransport`、1 个 `ServerSession`、1 条挂起 `GET /mcp` SSE 流、平均 $`c`$ 条并发在途 `POST /mcp` 流，以及 `EventStore` 为每个活跃流保留最近 $`E`$ 条事件（平均单事件 JSON 大小 $`B_{\text{evt}}`$）：
 
-$$
+```math
 M_{\text{worker}} = M_{\text{base}} + N_{\text{sess}} \cdot \Big( M_{\text{session\_obj}} + (1 + c) \cdot M_{\text{anyio\_stream}} + E \cdot B_{\text{evt}} \Big)
-$$
+```
+
 
 其中实测 Python 3.11 + Starlette + AnyIO 典型开销：`M_base ≈ 90 MB`（解释器 + Pydantic v2 + FastMCP 静态 Schema），`M_session_obj ≈ 48 KB`（`ServerSession` + `Transport` + `TaskGroup` + 协程帧），单对 `anyio.MemoryObjectStream` 与 HTTP 读写缓冲约 `24 KB`。
 
-- 若开启无界内存 `EventStore` 且 $E = 200, B_{\text{evt}} = 16\text{ KB}$（大工具返回），单会话内存飙升至 **3.27 MB**，$10{,}000$ 并发会话即吃掉 **32.7 GB RAM**，单机瞬间 OOM；
+- 若开启无界内存 `EventStore` 且 $`E = 200, B_{\text{evt}} = 16\text{ KB}`$（大工具返回），单会话内存飙升至 **3.27 MB**，$`10{,}000`$ 并发会话即吃掉 **32.7 GB RAM**，单机瞬间 OOM；
 - 若切换至 **Redis Stream 外部 `EventStore`** 或 **`stateless_http=True`**，进程内常驻内存仅剩 `M_base + N_active_inflight * 32 KB`：即便 2,000 QPS 并发在途请求（平均耗时 100 ms → 并发在途 200），Worker 常驻内存稳定在 **100 MB 以内**！
 
 文件描述符（FD）消耗满足：
 
-$$
+```math
 \text{FD}_{\text{total}} = N_{\text{sess}} \cdot (1_{\text{GET\_SSE}} + c_{\text{POST}}) \cdot \eta_{\text{h2}} + N_{\text{upstream\_pool}}
-$$
+```
 
-在 HTTP/1.1 下 $\eta_{\text{h2}} = 1$（每个挂起 GET SSE 独占 1 条 TCP 连接 + 并发 POST 另占连接，且受浏览器/客户端同域名 6 连接池上限挤压）；在 **HTTP/2 多路复用** 下多个流复用单条 TCP 连接，FD 压缩 4–8 倍，但必须在 L7 网关（Nginx/Envoy）调大 `http2_max_concurrent_streams` 并关闭针对 `text/event-stream` 的代理缓冲（`X-Accel-Buffering: no`）。
+
+在 HTTP/1.1 下 $`\eta_{\text{h2}} = 1`$（每个挂起 GET SSE 独占 1 条 TCP 连接 + 并发 POST 另占连接，且受浏览器/客户端同域名 6 连接池上限挤压）；在 **HTTP/2 多路复用** 下多个流复用单条 TCP 连接，FD 压缩 4–8 倍，但必须在 L7 网关（Nginx/Envoy）调大 `http2_max_concurrent_streams` 并关闭针对 `text/event-stream` 的代理缓冲（`X-Accel-Buffering: no`）。
 
 #### 2. MCP Tool Schema 的 LLM Token 税与推理卡 KV Cache 显存账本
 
 很多 Agent 平台团队只盯 MCP 服务本身的毫秒级耗时，却忽略了 **MCP 协议对上游 LLM 推理集群最大的性能杀手是 `tools/list` 注入的 Schema Token 税与 Prefix Cache 失效率**！
 
-设 Agent 挂载 $K$ 个 MCP Server，共暴露 $T$ 个工具，平均每个工具原始 JSON Schema 消耗 $\bar{s}_{\text{raw}}$ tokens（含 `$defs`、嵌套 `title` 与冗长 docstring，实测通常 180–320 tokens），经 FastMCP `compress_schema` 优化后降至 $\bar{s}_{\text{opt}}$ tokens（约 90–150 tokens）：
+设 Agent 挂载 $`K`$ 个 MCP Server，共暴露 $`T`$ 个工具，平均每个工具原始 JSON Schema 消耗 $`\bar{s}_{\text{raw}}`$ tokens（含 `$defs`、嵌套 `title` 与冗长 docstring，实测通常 180–320 tokens），经 FastMCP `compress_schema` 优化后降至 $`\bar{s}_{\text{opt}}`$ tokens（约 90–150 tokens）：
 
-$$
+```math
 N_{\text{schema\_tok}} = T \cdot \bar{s}, \qquad \Delta M_{\text{KV\_per\_req}} = N_{\text{schema\_tok}} \cdot 2 \cdot L \cdot H_{\text{kv}} \cdot d_{\text{head}} \cdot b_{\text{dtype}}
-$$
+```
 
-同时，工具定义导致的单次 Prefill 额外计算时延（假设计算受限区 Compute-Bound，算力利用率 $\eta$）：
 
-$$
+同时，工具定义导致的单次 Prefill 额外计算时延（假设计算受限区 Compute-Bound，算力利用率 $`\eta`$）：
+
+```math
 \Delta \text{TTFT}_{\text{schema}} \approx \frac{2 \cdot P_{\text{active}} \cdot N_{\text{schema\_tok}}}{\text{FLOPS}_{\text{peak}} \cdot \eta}
-$$
+```
 
-若这 $N_{\text{schema\_tok}}$ 位于 System Prompt 最前端且**排序严格确定**，vLLM V1 Automatic Prefix Caching（APC）可在所有请求间 100% 共享该段 KV 块（零重复计算、零冗余显存）；**一旦某上游 MCP Server 动态增删工具或 `dict` 迭代顺序漂移导致前 10 个工具列表哈希变动，整段后续 Prompt + 对话历史的链式块哈希（`hash_block_tokens`）全部雪崩失效！**
+
+若这 $`N_{\text{schema\_tok}}`$ 位于 System Prompt 最前端且**排序严格确定**，vLLM V1 Automatic Prefix Caching（APC）可在所有请求间 100% 共享该段 KV 块（零重复计算、零冗余显存）；**一旦某上游 MCP Server 动态增删工具或 `dict` 迭代顺序漂移导致前 10 个工具列表哈希变动，整段后续 Prompt + 对话历史的链式块哈希（`hash_block_tokens`）全部雪崩失效！**
 
 #### 3. 端到端 MCP 调用 P99 延迟分解公式
 
-$$
+```math
 L_{\text{e2e}} = L_{\text{TLS+L7}} + L_{\text{DNS\_Guard}} + L_{\text{Auth/JWKS}} + L_{\text{JSON-RPC+Pydantic}} + L_{\text{MW\_Chain}} + L_{\text{ToolExec}} + L_{\text{SSE\_Flush}}
-$$
+```
+
 
 ### 5.2 生产容量与硬件定量核算表（H100 80GB 集群 vs RTX 5070 Ti 16GB 本地开发端）
 
-| 核算场景 / 参数配置 | MCP 网关层开销（单 8C16G Pod） | 上游 LLM 推理节点显存与 TTFT 影响（H100 80GB · 70B FP8 / GQA $L=80, H_{\text{kv}}=8, d=128$） | 本地 Agent 端显存与 TTFT 影响（RTX 5070 Ti 16GB · 14B Q4/FP8 / GQA $L=48, H_{\text{kv}}=8, d=128$） | 工程治理红线与动作 |
+| 核算场景 / 参数配置 | MCP 网关层开销（单 8C16G Pod） | 上游 LLM 推理节点显存与 TTFT 影响（H100 80GB · 70B FP8 / GQA $`L=80, H_{\text{kv}}=8, d=128`$） | 本地 Agent 端显存与 TTFT 影响（RTX 5070 Ti 16GB · 14B Q4/FP8 / GQA $`L=48, H_{\text{kv}}=8, d=128`$） | 工程治理红线与动作 |
 | :--- | :--- | :--- | :--- | :--- |
-| **轻载规范态**：20 个核心工具（`compress_schema` 后 $\bar{s}=110$ tok） | `N_schema = 2,200 tok`；JSON-RPC+Pydantic 单次开销 **0.35–0.8 ms**；无状态 8 Worker 支持 **~4,500 QPS** | 单请求 KV 增量 **7.0 MB**（FP8）；Prefill 理论增量 **~31 ms**；开启 vLLM APC 且工具排序稳定后额外计算归 **0 ms** | 单请求 KV 增量 **4.2 MB**（FP8）；Prefill 增量 **~55 ms**；常驻权重占 ~9.5 GB，剩余 ~6.5 GB KV 空间充裕 | 必须按 `tool.name` 字典序固定输出 `tools/list`，锁定 Prefix Cache 命中率 >95% |
-| **中载失控态**：接入 12 个 MCP Server 共 180 个原始工具（未压缩 $\bar{s}=260$ tok） | `N_schema = 46,800 tok`；单次 `tools/list` 响应体达 **~210 KB**，序列化耗时增至 **~6 ms** | 单请求 KV 增量 **149.8 MB**（100 并发若 APC 失效即额外吞噬 **14.98 GB** HBM）；无命中时单次 TTFT 暴涨 **~660 ms** | 单请求 KV 增量 **89.9 MB**；Prefill 耗时暴增 **~1.17 s**；32K 上下文窗口直接被工具描述塞爆（OOM / 截断失智） | **绝对禁止全量挂载**！在 FastMCP Gateway 层引入“语义路由 / 分层 Tool Search Meta-Tool”，将活跃工具收敛至 $\le 25$ 个 |
-| **有状态万级长连接**：10,000 Agent 并发挂起 `GET /mcp` SSE + 内存 `EventStore` ($E=64, B=8\text{ KB}$) | 单机常驻内存 **~5.8 GB**（仅会话+缓冲），需至少 20,000 FD，L7 必须开启粘性哈希 | 仅影响控制面连接，不直接占推理卡显存；但若反向 `ctx.sample()` 洪峰并发打回推理集群，将触发推理队列排队 | 不适用单机万并发 | 生产 >2,000 并发长连接一律启用 **`stateless_http=True`** 或 **Redis Stream `EventStore` + 一致性哈希网关** |
+| **轻载规范态**：20 个核心工具（`compress_schema` 后 $`\bar{s}=110`$ tok） | `N_schema = 2,200 tok`；JSON-RPC+Pydantic 单次开销 **0.35–0.8 ms**；无状态 8 Worker 支持 **~4,500 QPS** | 单请求 KV 增量 **7.0 MB**（FP8）；Prefill 理论增量 **~31 ms**；开启 vLLM APC 且工具排序稳定后额外计算归 **0 ms** | 单请求 KV 增量 **4.2 MB**（FP8）；Prefill 增量 **~55 ms**；常驻权重占 ~9.5 GB，剩余 ~6.5 GB KV 空间充裕 | 必须按 `tool.name` 字典序固定输出 `tools/list`，锁定 Prefix Cache 命中率 >95% |
+| **中载失控态**：接入 12 个 MCP Server 共 180 个原始工具（未压缩 $`\bar{s}=260`$ tok） | `N_schema = 46,800 tok`；单次 `tools/list` 响应体达 **~210 KB**，序列化耗时增至 **~6 ms** | 单请求 KV 增量 **149.8 MB**（100 并发若 APC 失效即额外吞噬 **14.98 GB** HBM）；无命中时单次 TTFT 暴涨 **~660 ms** | 单请求 KV 增量 **89.9 MB**；Prefill 耗时暴增 **~1.17 s**；32K 上下文窗口直接被工具描述塞爆（OOM / 截断失智） | **绝对禁止全量挂载**！在 FastMCP Gateway 层引入“语义路由 / 分层 Tool Search Meta-Tool”，将活跃工具收敛至 $`\le 25`$ 个 |
+| **有状态万级长连接**：10,000 Agent 并发挂起 `GET /mcp` SSE + 内存 `EventStore` ($`E=64, B=8\text{ KB}`$) | 单机常驻内存 **~5.8 GB**（仅会话+缓冲），需至少 20,000 FD，L7 必须开启粘性哈希 | 仅影响控制面连接，不直接占推理卡显存；但若反向 `ctx.sample()` 洪峰并发打回推理集群，将触发推理队列排队 | 不适用单机万并发 | 生产 >2,000 并发长连接一律启用 **`stateless_http=True`** 或 **Redis Stream `EventStore` + 一致性哈希网关** |
 
 ---
 
@@ -1535,7 +1540,7 @@ $$
   2. 客户端的 `initialize` 被 K8s Service Round-Robin 分发到 `Pod-1/Worker-2`，该进程创建了 `ServerSession` 并将状态置为 `Initializing` 后签发 `Mcp-Session-Id: abc123`；
   3. 下一毫秒客户端携带 `Mcp-Session-Id: abc123` 发 `notifications/initialized` 被分到 `Pod-3/Worker-1`，该进程内存字典中根本没有 `abc123`，直接返回 `404`；即便某些 SDK/网关错误地自动重建了新 Transport，新 `ServerSession` 状态仍处于 `NotInitialized`，紧随其后的 `tools/call` 立即撞上状态机守卫报错。
 - **监控指标锚点**：
-  - `mcp_http_responses_total{status="404", reason="session_not_found"}` 飙升与副本数 $N$ 呈精确 $(N-1)/N$ 比例；
+  - `mcp_http_responses_total{status="404", reason="session_not_found"}` 飙升与副本数 $`N`$ 呈精确 $`(N-1)/N`$ 比例；
   - `mcp_active_sessions_gauge` 在各 Worker 间极不均匀且出现大量停留在 `Initializing` 的半开僵尸会话（直至 `DEFAULT_SESSION_IDLE_TIMEOUT` 才回收）。
 - **根治修复方案**：
   - **首选方案（90% 企业无状态查询/操作类 MCP）**：显式启用 `FastMCP(..., stateless_http=True, json_response=True)`（或调用 `mcp.http_app(stateless_http=True)`），彻底消除进程内 `_server_instances` 状态绑定，单副本多 Worker 与 K8s 弹性扩缩容完全无痛。
