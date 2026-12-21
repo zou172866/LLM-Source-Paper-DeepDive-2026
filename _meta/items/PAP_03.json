@@ -1,0 +1,38 @@
+{
+  "id": "PAP_03",
+  "kind": "paper",
+  "title": "DAPO 与 Dr.GRPO：大规模 RLVR 训练稳定化与去偏机理",
+  "track": "Track A 算法 / 后训练 RLVR",
+  "paper": "DAPO: An Open-Source LLM Reinforcement Learning System at Scale (ByteDance Seed, arXiv:2503.14476) & Understanding R1-Zero-Like Training / Dr. GRPO (arXiv:2503.20783)",
+  "rel_path": "02-2024-2026顶会与核心论文精读/03-DAPO与DrGRPO_大规模RLVR训练稳定化与去偏.md",
+  "arxiv_id": "2503.14476 / 2503.20783",
+  "venue_year": "NeurIPS 2025 / COLM 2025",
+  "sources": [
+    {
+      "title": "DAPO: An Open-Source LLM Reinforcement Learning System at Scale (arXiv:2503.14476, NeurIPS 2025)",
+      "url": "https://arxiv.org/abs/2503.14476",
+      "type": "paper"
+    },
+    {
+      "title": "Understanding R1-Zero-Like Training: A Critical Perspective (arXiv:2503.20783, COLM 2025)",
+      "url": "https://arxiv.org/abs/2503.20783",
+      "type": "paper"
+    },
+    {
+      "title": "BytedTsinghua-SIA/DAPO Official Repository (verl DAPO Recipe)",
+      "url": "https://github.com/BytedTsinghua-SIA/DAPO",
+      "type": "official_repo"
+    },
+    {
+      "title": "sail-sg/understand-r1-zero Official Dr. GRPO & Oat-Zero Repository",
+      "url": "https://github.com/sail-sg/understand-r1-zero",
+      "type": "official_repo"
+    },
+    {
+      "title": "volcengine/verl Official HybridFlow RLHF/RLVR Framework",
+      "url": "https://github.com/volcengine/verl",
+      "type": "official_repo"
+    }
+  ],
+  "one_line_summary": "打穿大规模 RLVR 训练稳定化与理论去偏的双核基石：DAPO 以 Clip-Higher/Dynamic Sampling/Token-Level Loss/Overlong Shaping 在 Qwen2.5-32B 上以 50% 步数斩获 AIME24 50 分，Dr. GRPO 严格证明并消除了原始 GRPO 的响应长度与问题难度两大系统性偏置，是大厂后训练算法二三面必考核心。"
+}

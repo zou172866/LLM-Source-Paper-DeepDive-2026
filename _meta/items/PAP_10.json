@@ -1,0 +1,38 @@
+{
+  "id": "PAP_10",
+  "kind": "paper",
+  "title": "SWE-agent：ACI 智能体计算机接口与长程 Harness 设计律",
+  "track": "Track C Agent / Harness 工程",
+  "paper": "SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering (NeurIPS 2024, arXiv:2405.15793)",
+  "rel_path": "02-2024-2026顶会与核心论文精读/10-SWE-agent_ACI智能体计算机接口与长程Harness设计律.md",
+  "arxiv_id": "2405.15793",
+  "venue_year": "NeurIPS 2024",
+  "sources": [
+    {
+      "title": "SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering (arXiv:2405.15793)",
+      "url": "https://arxiv.org/abs/2405.15793",
+      "type": "paper"
+    },
+    {
+      "title": "SWE-agent Official GitHub Repository (SWE-agent/SWE-agent)",
+      "url": "https://github.com/SWE-agent/SWE-agent",
+      "type": "official_repo"
+    },
+    {
+      "title": "SWE-agent Official Documentation (swe-agent.com)",
+      "url": "https://swe-agent.com/",
+      "type": "official_blog"
+    },
+    {
+      "title": "Building Effective Agents (Anthropic Engineering)",
+      "url": "https://www.anthropic.com/engineering/building-effective-agents",
+      "type": "official_blog"
+    },
+    {
+      "title": "OpenHands: An Open Platform for AI Software Developers as Generalist Agents (arXiv:2407.16741)",
+      "url": "https://arxiv.org/abs/2407.16741",
+      "type": "paper"
+    }
+  ],
+  "one_line_summary": "首次提出面向大模型的 Agent-Computer Interface (ACI) 工程范式，通过 100 行有界视窗、Linter 原子回滚编辑、50 条有界搜索摘要、历史观测折叠与 Docker 预算沙箱，在 SWE-bench Lite 上同基座实现较裸 Shell +7.0pp（无示例 +10.7pp）绝对涨幅，奠定 2024–2026 Coding Agent Harness 核心设计律。"
+}

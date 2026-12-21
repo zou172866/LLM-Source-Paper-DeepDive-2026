@@ -1,0 +1,15 @@
+# OS & Editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.tmp
+
+# Python temporary artifacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/

@@ -1,0 +1,38 @@
+{
+  "id": "PAP_20",
+  "kind": "paper",
+  "title": "NeurIPS 2026 理论双最佳：流形表征几何度量与尺度敏感可学性",
+  "track": "Track A 算法 / 深度学习基础理论",
+  "paper": "Geometry-Aware Similarity Metrics for Neural Representations on Riemannian and Statistical Manifolds (arXiv:2603.28764) & Scale-Sensitive Shattering: Learnability and Evaluability at Optimal Scale (arXiv:2605.13684)",
+  "rel_path": "02-2024-2026顶会与核心论文精读/20-NeurIPS2026理论双最佳_流形表征度量与尺度敏感可学性.md",
+  "arxiv_id": "arXiv:2603.28764 & arXiv:2605.13684",
+  "venue_year": "NeurIPS 2026 Best Paper (Main Track) / 2026.12",
+  "sources": [
+    {
+      "title": "Geometry-Aware Similarity Metrics for Neural Representations on Riemannian and Statistical Manifolds (Cayco-Gajic & Pellegrino, NeurIPS 2026 Best Paper / Oral)",
+      "url": "https://arxiv.org/abs/2603.28764",
+      "type": "paper"
+    },
+    {
+      "title": "Scale-Sensitive Shattering: Learnability and Evaluability at Optimal Scale (Aiyer, Mansour, Moran, Shao & Waknine, NeurIPS 2026 Best Paper)",
+      "url": "https://arxiv.org/abs/2605.13684",
+      "type": "paper"
+    },
+    {
+      "title": "A Theoretical Framework for Statistical Evaluability of Generative Models (Aiyer, Mansour, Moran & Shao, ICML 2026, PMLR 306:1475-1498)",
+      "url": "https://arxiv.org/abs/2604.05324",
+      "type": "paper"
+    },
+    {
+      "title": "Similarity of Neural Network Representations Revisited (Kornblith et al., ICML 2019, CKA Baseline)",
+      "url": "https://arxiv.org/abs/1905.00414",
+      "type": "paper"
+    },
+    {
+      "title": "Generalized Shape Metrics on Neural Representations (Williams et al., NeurIPS 2021)",
+      "url": "https://arxiv.org/abs/2110.14739",
+      "type": "paper"
+    }
+  ],
+  "one_line_summary": "NeurIPS 2026 双理论 Best Paper 精读：以黎曼拉回与 Fisher-Rao 谱比伪距离（MSA）突破 CKA/RSA 外蕴失明，并以直接经验 l_inf 覆盖界终结近 30 年实值可学性因子 2 悬案与有界 IPM 的 1-vs-3 可评估二分法。"
+}

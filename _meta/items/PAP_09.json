@@ -1,0 +1,28 @@
+{
+  "id": "PAP_09",
+  "kind": "paper",
+  "title": "HippoRAG 2：个性化 PageRank 与非参数联想记忆图谱 RAG",
+  "track": "Track C Agent & RAG",
+  "paper": "From RAG to Memory: Non-Parametric Continual Learning for Large Language Models / HippoRAG 2 (ICML 2025, arXiv:2502.14802)",
+  "rel_path": "02-2024-2026顶会与核心论文精读/09-HippoRAG2_个性化PageRank与非参数联想记忆图谱RAG.md",
+  "arxiv_id": "2502.14802",
+  "venue_year": "ICML 2025",
+  "sources": [
+    {
+      "title": "From RAG to Memory: Non-Parametric Continual Learning for Large Language Models (arXiv:2502.14802)",
+      "url": "https://arxiv.org/abs/2502.14802",
+      "type": "paper"
+    },
+    {
+      "title": "From RAG to Memory: Non-Parametric Continual Learning for Large Language Models (ICML 2025, PMLR 267:21497-21515)",
+      "url": "https://proceedings.mlr.press/v267/gutierrez25a.html",
+      "type": "paper"
+    },
+    {
+      "title": "OSU-NLP-Group/HippoRAG Official Repository (HippoRAG & HippoRAG 2)",
+      "url": "https://github.com/OSU-NLP-Group/HippoRAG",
+      "type": "official_repo"
+    }
+  ],
+  "one_line_summary": "通过将原始段落节点与 OpenIE 实体三元组联合建构异构图、引入 Query-to-Triple + LLM Recognition Memory 过滤门控（含无损稠密回退）以及阻尼耦合个性化 PageRank（d=0.5, 段落耦合系数 0.05），在多跳联想检索 Recall@5 较 NV-Embed-v2 绝对提升约 7%（87.1% vs 80.2%）的同时全面反超单跳事实回忆与长篇理解，破除早期图谱 RAG 在单跳任务上倒退的困局。"
+}

@@ -1,0 +1,33 @@
+{
+  "id": "PAP_11",
+  "kind": "paper",
+  "title": "Search-R1：强化学习驱动的多步检索与工具推理 Agent",
+  "track": "Track C Agent + Track A RLVR",
+  "paper": "Search-R1: Training LLMs to Reason and Leverage Search Engines with Reinforcement Learning (arXiv:2503.09516)",
+  "rel_path": "02-2024-2026顶会与核心论文精读/11-Search-R1_强化学习驱动的多步检索与工具推理Agent.md",
+  "arxiv_id": "2503.09516",
+  "venue_year": "COLM 2025",
+  "sources": [
+    {
+      "title": "Search-R1: Training LLMs to Reason and Leverage Search Engines with Reinforcement Learning (arXiv:2503.09516)",
+      "url": "https://arxiv.org/abs/2503.09516",
+      "type": "paper"
+    },
+    {
+      "title": "Search-R1: Training LLMs to Reason and Leverage Search Engines with Reinforcement Learning (COLM 2025 OpenReview)",
+      "url": "https://openreview.net/forum?id=z1Y969i8w1",
+      "type": "paper"
+    },
+    {
+      "title": "PeterGriffinJin/Search-R1 Official GitHub Repository",
+      "url": "https://github.com/PeterGriffinJin/Search-R1",
+      "type": "official_repo"
+    },
+    {
+      "title": "volcengine/verl Official GitHub Repository (HybridFlow RL Engine)",
+      "url": "https://github.com/volcengine/verl",
+      "type": "official_repo"
+    }
+  ],
+  "one_line_summary": "将 DeepSeek-R1 式可验证结果强化学习（RLVR）拓展至多轮交错搜索引擎交互，通过核心工程机制 Retrieved Token Masking（仅对模型自生成 Token 计算策略梯度与 KL、屏蔽外部检索文本）彻底解决工具增强 RL 的优化崩溃问题，在 7 大单跳/多跳 QA 基准上较标准 RAG 实现最高 +41% 相对提升（Qwen2.5-7B），并沉淀出 veRL 多轮 Agent RL 训练范式。"
+}

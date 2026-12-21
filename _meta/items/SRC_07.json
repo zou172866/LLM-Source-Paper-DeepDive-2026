@@ -1,0 +1,97 @@
+{
+  "id": "SRC_07",
+  "kind": "source",
+  "title": "FastMCP 与 MCP Python SDK 协议栈源码精读",
+  "track": "Track C AI Agent 全栈 / 后端平台",
+  "repo": "jlowin/fastmcp + modelcontextprotocol/python-sdk",
+  "rel_path": "01-顶级开源仓库源码精读/07-FastMCP与MCP_Python_SDK协议栈源码精读.md",
+  "version_scope": "modelcontextprotocol/python-sdk v1.x 主流生产架构（v1.9–v1.26+，含 src/mcp/shared/session.py、server/session.py、lowlevel/server.py、streamable_http.py、streamable_http_manager.py、transport_security.py、server/fastmcp/、server/auth/）与 PrefectHQ/fastmcp（原 jlowin/fastmcp）2.x 主干源码，并同步覆盖 MCP 规范 2025-03-26 → 2025-06-18/2025-11-25 → 2026 无状态 Streamable HTTP 及 Python SDK v2.x（MCPServer / JSONRPCDispatcher）演进边界",
+  "sources": [
+    {
+      "title": "Model Context Protocol Official Python SDK Repository",
+      "url": "https://github.com/modelcontextprotocol/python-sdk",
+      "type": "official_repo"
+    },
+    {
+      "title": "MCP Python SDK Streamable HTTP Server Transport Source (src/mcp/server/streamable_http.py)",
+      "url": "https://github.com/modelcontextprotocol/python-sdk/blob/main/src/mcp/server/streamable_http.py",
+      "type": "official_repo"
+    },
+    {
+      "title": "MCP Python SDK Streamable HTTP Session Manager Source (src/mcp/server/streamable_http_manager.py)",
+      "url": "https://github.com/modelcontextprotocol/python-sdk/blob/main/src/mcp/server/streamable_http_manager.py",
+      "type": "official_repo"
+    },
+    {
+      "title": "MCP Python SDK Server Session & InitializationState Source (src/mcp/server/session.py)",
+      "url": "https://github.com/modelcontextprotocol/python-sdk/blob/main/src/mcp/server/session.py",
+      "type": "official_repo"
+    },
+    {
+      "title": "MCP Python SDK Low-Level Server Source (src/mcp/server/lowlevel/server.py)",
+      "url": "https://github.com/modelcontextprotocol/python-sdk/blob/main/src/mcp/server/lowlevel/server.py",
+      "type": "official_repo"
+    },
+    {
+      "title": "MCP Python SDK Transport Security & DNS Rebinding Protection (src/mcp/server/transport_security.py)",
+      "url": "https://github.com/modelcontextprotocol/python-sdk/blob/main/src/mcp/server/transport_security.py",
+      "type": "official_repo"
+    },
+    {
+      "title": "FastMCP Official GitHub Repository (PrefectHQ/fastmcp, formerly jlowin/fastmcp)",
+      "url": "https://github.com/PrefectHQ/fastmcp",
+      "type": "official_repo"
+    },
+    {
+      "title": "FastMCP Official Documentation (Middleware, OAuthProxy, Auth & Composition)",
+      "url": "https://gofastmcp.com/",
+      "type": "official_docs"
+    },
+    {
+      "title": "Model Context Protocol Official Specification: Transports (Streamable HTTP)",
+      "url": "https://modelcontextprotocol.io/specification/2025-03-26/basic/transports",
+      "type": "official_docs"
+    },
+    {
+      "title": "Model Context Protocol Official Specification: Authorization (OAuth 2.1 & RFC 9728)",
+      "url": "https://modelcontextprotocol.io/specification/2025-06-18/basic/authorization",
+      "type": "official_docs"
+    }
+  ],
+  "key_files_verified": [
+    "src/mcp/types.py",
+    "src/mcp/shared/session.py",
+    "src/mcp/shared/message.py",
+    "src/mcp/shared/context.py",
+    "src/mcp/server/session.py",
+    "src/mcp/server/lowlevel/server.py",
+    "src/mcp/server/streamable_http.py",
+    "src/mcp/server/streamable_http_manager.py",
+    "src/mcp/server/transport_security.py",
+    "src/mcp/server/auth/provider.py",
+    "src/mcp/server/auth/routes.py",
+    "src/mcp/server/auth/middleware/bearer_auth.py",
+    "src/mcp/server/auth/middleware/auth_context.py",
+    "src/mcp/server/fastmcp/server.py",
+    "src/mcp/server/fastmcp/tools/tool_manager.py",
+    "src/mcp/server/fastmcp/resources/resource_manager.py",
+    "src/mcp/server/fastmcp/prompts/manager.py",
+    "src/mcp/server/fastmcp/utilities/func_metadata.py",
+    "src/mcp/server/fastmcp/utilities/context_injection.py",
+    "src/fastmcp/server/server.py",
+    "src/fastmcp/server/context.py",
+    "src/fastmcp/server/dependencies.py",
+    "src/fastmcp/server/http.py",
+    "src/fastmcp/server/proxy.py",
+    "src/fastmcp/server/middleware/middleware.py",
+    "src/fastmcp/server/auth/auth.py",
+    "src/fastmcp/server/auth/oauth_proxy.py",
+    "src/fastmcp/server/auth/providers/jwt.py",
+    "src/fastmcp/tools/tool.py",
+    "src/fastmcp/tools/tool_manager.py",
+    "src/fastmcp/resources/resource_manager.py",
+    "src/fastmcp/prompts/prompt_manager.py",
+    "src/fastmcp/utilities/json_schema.py"
+  ],
+  "one_line_summary": "穿透 MCP 官方 Python SDK 与 FastMCP 2.x 从 JSON-RPC 2.0 握手状态机、Streamable HTTP 单端点多路复用与 Last-Event-ID 断线重放、Python 签名到 JSON Schema 自动反射与 ContextVar 依赖注入，到 OAuth 2.1（RFC 9728/8707/OAuthProxy）与企业级工具沙箱的全栈源码，附两段可直接运行的最小等价验真、Token 税/显存/并发定量账本与 3 个线上 P0 排障实战。"
+}

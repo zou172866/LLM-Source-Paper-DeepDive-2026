@@ -1,0 +1,33 @@
+{
+  "id": "PAP_12",
+  "kind": "paper",
+  "title": "Mem0：生产级可伸缩图与向量长程 Agent 记忆架构",
+  "track": "Track C Agent / 长程记忆系统",
+  "paper": "Mem0: Building Production-Ready AI Agents with Scalable Long-Term Memory (arXiv:2504.19413)",
+  "rel_path": "02-2024-2026顶会与核心论文精读/12-Mem0_生产级可伸缩图与向量长程Agent记忆架构.md",
+  "arxiv_id": "2504.19413",
+  "venue_year": "ECAI 2025 / arXiv 2025-04",
+  "sources": [
+    {
+      "title": "Mem0: Building Production-Ready AI Agents with Scalable Long-Term Memory (arXiv:2504.19413)",
+      "url": "https://arxiv.org/abs/2504.19413",
+      "type": "paper"
+    },
+    {
+      "title": "mem0ai/mem0 Official GitHub Repository (v1.x Graph Memory & v2.x Hybrid Entity Store)",
+      "url": "https://github.com/mem0ai/mem0",
+      "type": "official_repo"
+    },
+    {
+      "title": "Mem0 Official Research Portal & Benchmark Documentation",
+      "url": "https://mem0.ai/research",
+      "type": "official_blog"
+    },
+    {
+      "title": "Zep: A Temporal Knowledge Graph Architecture for Agent Memory (arXiv:2501.13956)",
+      "url": "https://arxiv.org/abs/2501.13956",
+      "type": "paper"
+    }
+  ],
+  "one_line_summary": "Mem0 通过“异步摘要 + 近期窗口事实抽取”与“Top-s 向量召回 + LLM 原子状态机（ADD/UPDATE/DELETE/NOOP）”双阶段记忆管线，辅以图增强版 Mem0^g 的实体-关系三元组与冲突边软失效机制，在 LOCOMO 上较 OpenAI Memory 取得 26.43% 相对 J 分增益，较 Full-Context 削减 91.59% P95 延迟与 93.22% 单次检索 Token 开销。"
+}

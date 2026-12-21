@@ -1,0 +1,33 @@
+{
+  "id": "PAP_07",
+  "kind": "paper",
+  "title": "EAGLE-3：多层特征融合与训练期模拟的投机解码",
+  "track": "Track B Infra / 推理加速",
+  "paper": "EAGLE-3: Scaling up Inference Acceleration of Large Language Models via Training-Time Test (arXiv:2503.01840)",
+  "rel_path": "02-2024-2026顶会与核心论文精读/07-EAGLE-3_特征融合与训练期模拟投机解码.md",
+  "arxiv_id": "2503.01840",
+  "venue_year": "NeurIPS 2025",
+  "sources": [
+    {
+      "title": "EAGLE-3: Scaling up Inference Acceleration of Large Language Models via Training-Time Test (arXiv:2503.01840)",
+      "url": "https://arxiv.org/abs/2503.01840",
+      "type": "paper"
+    },
+    {
+      "title": "SafeAILab/EAGLE Official Implementation (EAGLE / EAGLE-2 / EAGLE-3)",
+      "url": "https://github.com/SafeAILab/EAGLE",
+      "type": "official_repo"
+    },
+    {
+      "title": "SGLang Official EAGLE-3 Model Implementation (llama_eagle3.py)",
+      "url": "https://github.com/sgl-project/sglang/blob/main/python/sglang/srt/models/llama_eagle3.py",
+      "type": "official_repo"
+    },
+    {
+      "title": "vLLM Official EAGLE-3 Model Implementation (llama_eagle3.py)",
+      "url": "https://github.com/vllm-project/vllm/blob/main/vllm/model_executor/models/llama_eagle3.py",
+      "type": "official_repo"
+    }
+  ],
+  "one_line_summary": "废除特征回归约束并融合 Target LLM 低/中/高三层特征，结合训练期模拟（TTT）对角稀疏注意力与压缩词表映射，打破投机解码 Data Scaling 天花板，实现 3.0x-6.5x 无损延迟加速与 SGLang BS=64 下 1.38x 吞吐提升。"
+}

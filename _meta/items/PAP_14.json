@@ -1,0 +1,43 @@
+{
+  "id": "PAP_14",
+  "kind": "paper",
+  "title": "Nemotron-Cascade：分领域级联强化学习与通用推理模型",
+  "track": "Track A 算法 / 后训练 RLVR",
+  "paper": "Nemotron-Cascade: Scaling Cascaded Reinforcement Learning for General-Purpose Reasoning Models (NeurIPS 2026 Best Paper, arXiv:2512.13607; Nemotron-Cascade 2, arXiv:2603.19220)",
+  "rel_path": "02-2024-2026顶会与核心论文精读/14-Nemotron-Cascade_分领域级联强化学习与通用推理模型.md",
+  "arxiv_id": "2512.13607 / 2603.19220",
+  "venue_year": "NeurIPS 2026 Best Paper / 2025.12 & 2026.03",
+  "sources": [
+    {
+      "title": "Nemotron-Cascade: Scaling Cascaded Reinforcement Learning for General-Purpose Reasoning Models (arXiv:2512.13607)",
+      "url": "https://arxiv.org/abs/2512.13607",
+      "type": "paper"
+    },
+    {
+      "title": "Nemotron-Cascade 2: Post-Training LLMs with Cascade RL and Multi-Domain On-Policy Distillation (arXiv:2603.19220)",
+      "url": "https://arxiv.org/abs/2603.19220",
+      "type": "paper"
+    },
+    {
+      "title": "NVIDIA NeMo RL: Scalable Post-Training & Reinforcement Learning Library (GRPO / MOPD)",
+      "url": "https://github.com/NVIDIA-NeMo/RL",
+      "type": "official_repo"
+    },
+    {
+      "title": "Nemotron-Cascade-14B-Thinking Official Model Card & Weights",
+      "url": "https://huggingface.co/nvidia/Nemotron-Cascade-14B-Thinking",
+      "type": "official_repo"
+    },
+    {
+      "title": "Nemotron-Cascade-8B Stage-by-Stage Intermediate Checkpoints & Ablation Results",
+      "url": "https://huggingface.co/nvidia/Nemotron-Cascade-8B-Intermediate-ckpts",
+      "type": "official_repo"
+    },
+    {
+      "title": "Nemotron-Cascade-2-30B-A3B Official Model Card & Weights",
+      "url": "https://huggingface.co/nvidia/Nemotron-Cascade-2-30B-A3B",
+      "type": "official_repo"
+    }
+  ],
+  "one_line_summary": "NeurIPS 2026 Best Paper 提出分领域级联强化学习（Cascade RL：SFT→RLHF→IF-RL→Math→Code→SWE）及 Cascade 2 的多域同策略蒸馏（MOPD），系统破解传统多域混合 RL 的梯度冲突、长尾气泡与验证器耦合难题，14B 稠密模型反超 671B 教师、30B-A3B 混合 MoE 斩获 IMO/IOI/ICPC 三金，是 2026 大厂后训练 RLVR 必考范式。"
+}

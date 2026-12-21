@@ -1,0 +1,33 @@
+{
+  "id": "PAP_04",
+  "kind": "paper",
+  "title": "Native Sparse Attention (NSA)：硬件对齐原生稀疏注意力",
+  "track": "Track A 算法 / 长上下文注意力",
+  "paper": "Native Sparse Attention: Hardware-Aligned and Natively Trainable Sparse Attention (DeepSeek, arXiv:2502.11089)",
+  "rel_path": "02-2024-2026顶会与核心论文精读/04-Native_Sparse_Attention(NSA)_硬件对齐原生稀疏注意力.md",
+  "arxiv_id": "2502.11089",
+  "venue_year": "ACL 2025 (Best Paper Award, arXiv:2502.11089)",
+  "sources": [
+    {
+      "title": "Native Sparse Attention: Hardware-Aligned and Natively Trainable Sparse Attention (arXiv:2502.11089)",
+      "url": "https://arxiv.org/abs/2502.11089",
+      "type": "paper"
+    },
+    {
+      "title": "Native Sparse Attention: Hardware-Aligned and Natively Trainable Sparse Attention (ACL 2025 Best Paper, Volume 1: Long Papers)",
+      "url": "https://aclanthology.org/2025.acl-long.1126/",
+      "type": "paper"
+    },
+    {
+      "title": "fla-org/native-sparse-attention: Triton implementation of Native Sparse Attention",
+      "url": "https://github.com/fla-org/native-sparse-attention",
+      "type": "official_repo"
+    },
+    {
+      "title": "deepseek-ai/FlashMLA: Hardware-optimized MLA and Sparse Attention Kernels",
+      "url": "https://github.com/deepseek-ai/FlashMLA",
+      "type": "official_repo"
+    }
+  ],
+  "one_line_summary": "DeepSeek ACL 2025 Best Paper：以粗粒度块压缩、GQA组共享细粒度块选择与局部滑窗三分支门控并行融合，配合Group-Centric硬件对齐Triton Kernel，在64k序列实现Decoding 11.6x/Forward 9.0x/Backward 6.0x实测加速，且LongBench与AIME推理全面反超Full Attention。"
+}

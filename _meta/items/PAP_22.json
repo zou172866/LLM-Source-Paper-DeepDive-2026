@@ -1,0 +1,43 @@
+{
+  "id": "PAP_22",
+  "kind": "paper",
+  "title": "Scaling Proactive Compute：当 AI Agent 学会主动预计算任务",
+  "track": "Track C Agent / Test-Time Compute",
+  "paper": "Scaling Proactive Compute: When Agents Anticipate the Task (arXiv:2612.00191, 2026.12)",
+  "rel_path": "02-2024-2026顶会与核心论文精读/22-Scaling_Proactive_Compute_Agent主动预计算与测试时算力经济学.md",
+  "arxiv_id": "2612.00191",
+  "venue_year": "arXiv:2612.00191 (2026.12)",
+  "sources": [
+    {
+      "title": "Scaling Proactive Compute: When Agents Anticipate the Task (arXiv:2612.00191, Stanford University & Meta)",
+      "url": "https://arxiv.org/abs/2612.00191",
+      "type": "paper"
+    },
+    {
+      "title": "Official Repository: ScalingIntelligence/proactive-compute (MIT License)",
+      "url": "https://github.com/ScalingIntelligence/proactive-compute",
+      "type": "official_repo"
+    },
+    {
+      "title": "Stanford Scaling Intelligence Lab Project Page: Scaling Proactive Compute",
+      "url": "https://proactive-compute.stanford.edu",
+      "type": "official_blog"
+    },
+    {
+      "title": "Act While Thinking: Accelerating LLM Agents via Pattern-Aware Speculative Tool Execution / PASTE (arXiv:2603.18897)",
+      "url": "https://arxiv.org/abs/2603.18897",
+      "type": "paper"
+    },
+    {
+      "title": "Anticipate and Learn: Unleashing Idle-Time Compute in Proactive Agents / ProAct (arXiv:2605.25971)",
+      "url": "https://arxiv.org/abs/2605.25971",
+      "type": "paper"
+    },
+    {
+      "title": "Speculate Wide, Answer Narrow: Lossless Speculative Tool Execution for Reasoning Agents / SWAN (arXiv:2612.00940)",
+      "url": "https://arxiv.org/abs/2612.00940",
+      "type": "paper"
+    }
+  ],
+  "one_line_summary": "2026 年 12 月 Stanford Scaling Intelligence Lab 与 Meta 提出的 Agent 算力新缩放轴：打破传统被动推理（MLE-Bench 中 88%–97% 时间空等），以离线预算强迫预研（128k 预研换取 7×–221× 等效测试时预算、工具调用削减 4×–10×）、多 Agent 分层 Scout 突破 112M–134M 词元单窗瓶颈（抗 P>=64k Context Rot）及在线工具等待期并发重叠（MLE-Bench 提速 1.6×–2.0×），配齐投机浪费 vs 延迟收益经济学模型与只读/CoW 安全边界。"
+}

@@ -1,0 +1,38 @@
+{
+  "id": "PAP_25",
+  "kind": "paper",
+  "title": "注意力洞察推理模型：ASAG 自适应早停与 Preplan-and-Anchor 细粒度策略优化",
+  "track": "Track A 算法 + Track B 推理优化",
+  "paper": "Stop When Further Reasoning Won't Help: Attention-State Adaptive Generation (ASAG, ICML 2026 Spotlight, arXiv:2606.15070) & Attention Illuminates LLM Reasoning: Preplan-and-Anchor Rhythm (ICML 2026, arXiv:2510.13554)",
+  "rel_path": "02-2024-2026顶会与核心论文精读/25-注意力洞察推理模型_ASAG早停与Preplan-and-Anchor策略优化.md",
+  "arxiv_id": "arXiv:2606.15070 & arXiv:2510.13554",
+  "venue_year": "ICML 2026 Spotlight & ICML 2026",
+  "sources": [
+    {
+      "title": "Stop When Further Reasoning Won't Help: Attention-State Adaptive Generation in Reasoning Models (ICML 2026 Spotlight)",
+      "url": "https://arxiv.org/abs/2606.15070",
+      "type": "paper"
+    },
+    {
+      "title": "Attention Illuminates LLM Reasoning: The Preplan-and-Anchor Rhythm Enables Fine-Grained Policy Optimization (ICML 2026)",
+      "url": "https://arxiv.org/abs/2510.13554",
+      "type": "paper"
+    },
+    {
+      "title": "Hugging Face Papers: Attention Illuminates LLM Reasoning (arXiv:2510.13554)",
+      "url": "https://huggingface.co/papers/2510.13554",
+      "type": "official_blog"
+    },
+    {
+      "title": "Beyond the 80/20 Rule: High-Entropy Minority Tokens Drive Effective Reinforcement Learning for LLM Reasoning",
+      "url": "https://arxiv.org/abs/2506.01939",
+      "type": "paper"
+    },
+    {
+      "title": "Dynamic Early Exit in Reasoning Models (DEER)",
+      "url": "https://arxiv.org/abs/2504.15895",
+      "type": "paper"
+    }
+  ],
+  "one_line_summary": "ICML 2026 注意力机理双星：推理侧 ASAG 以动作转折点注意力熵+置信度四象限状态机在零重训下削减约 40% CoT 冗余并反增精度，训练侧 Preplan-and-Anchor 凭 WAAD/FAI 捕获局部前瞻与全局回锚节律重构细粒度 RLVR 信用分配。"
+}

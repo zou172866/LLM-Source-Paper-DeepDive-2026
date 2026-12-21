@@ -1,0 +1,93 @@
+{
+  "id": "SRC_01",
+  "kind": "source",
+  "title": "vLLM V1 引擎核心源码精读",
+  "track": "Track B Infra（全员通用）",
+  "repo": "vllm-project/vllm",
+  "rel_path": "01-顶级开源仓库源码精读/01-vLLM_V1引擎核心源码精读.md",
+  "version_scope": "vllm-project/vllm 主干 V1 架构（覆盖 v0.8–v0.16 经典 V1 路径及 2026 主干 AsyncScheduler、Hybrid KV Cache Coordinator、Dual-Mode CUDA Graph 与 Model Runner V2 演进）",
+  "sources": [
+    {
+      "title": "vllm-project/vllm Official GitHub Repository",
+      "url": "https://github.com/vllm-project/vllm",
+      "type": "official_repo"
+    },
+    {
+      "title": "vLLM V1 EngineCore Source (vllm/v1/engine/core.py)",
+      "url": "https://github.com/vllm-project/vllm/blob/main/vllm/v1/engine/core.py",
+      "type": "official_repo"
+    },
+    {
+      "title": "vLLM V1 Unified Scheduler Source (vllm/v1/core/sched/scheduler.py)",
+      "url": "https://github.com/vllm-project/vllm/blob/main/vllm/v1/core/sched/scheduler.py",
+      "type": "official_repo"
+    },
+    {
+      "title": "vLLM V1 KVCacheManager & BlockPool Source (vllm/v1/core/kv_cache_manager.py)",
+      "url": "https://github.com/vllm-project/vllm/blob/main/vllm/v1/core/kv_cache_manager.py",
+      "type": "official_repo"
+    },
+    {
+      "title": "vLLM V1 BlockPool Source (vllm/v1/core/block_pool.py)",
+      "url": "https://github.com/vllm-project/vllm/blob/main/vllm/v1/core/block_pool.py",
+      "type": "official_repo"
+    },
+    {
+      "title": "vLLM V1 Alpha Release Engineering Blog: Architecture Deep Dive",
+      "url": "https://blog.vllm.ai/2025/01/27/v1-alpha-release.html",
+      "type": "official_blog"
+    },
+    {
+      "title": "vLLM Official Design Docs: Architecture Overview",
+      "url": "https://docs.vllm.ai/en/latest/design/architecture_overview/",
+      "type": "official_docs"
+    },
+    {
+      "title": "vLLM Official Design Docs: Automatic Prefix Caching",
+      "url": "https://docs.vllm.ai/en/latest/design/prefix_caching/",
+      "type": "official_docs"
+    },
+    {
+      "title": "vLLM Official Design Docs: CUDA Graphs",
+      "url": "https://docs.vllm.ai/en/latest/design/cuda_graphs/",
+      "type": "official_docs"
+    },
+    {
+      "title": "vLLM Official Design Docs: Hybrid KV Cache Manager",
+      "url": "https://docs.vllm.ai/en/latest/design/hybrid_kv_cache_manager/",
+      "type": "official_docs"
+    },
+    {
+      "title": "Efficient Memory Management for Large Language Model Serving with PagedAttention (SOSP 2023)",
+      "url": "https://arxiv.org/abs/2309.06180",
+      "type": "paper"
+    }
+  ],
+  "key_files_verified": [
+    "vllm/v1/engine/async_llm.py",
+    "vllm/v1/engine/core_client.py",
+    "vllm/v1/engine/core.py",
+    "vllm/v1/core/sched/scheduler.py",
+    "vllm/v1/core/sched/async_scheduler.py",
+    "vllm/v1/core/sched/output.py",
+    "vllm/v1/request.py",
+    "vllm/v1/core/kv_cache_manager.py",
+    "vllm/v1/core/kv_cache_coordinator.py",
+    "vllm/v1/core/single_type_kv_cache_manager.py",
+    "vllm/v1/core/block_pool.py",
+    "vllm/v1/core/kv_cache_utils.py",
+    "vllm/v1/worker/gpu_model_runner.py",
+    "vllm/v1/worker/gpu_input_batch.py",
+    "vllm/v1/worker/block_table.py",
+    "vllm/v1/worker/gpu/model_runner.py",
+    "vllm/v1/worker/gpu/states.py",
+    "vllm/v1/worker/gpu/input_batch.py",
+    "vllm/v1/worker/gpu/buffer_utils.py",
+    "vllm/attention/layer.py",
+    "vllm/v1/attention/selector.py",
+    "vllm/v1/attention/backends/flash_attn.py",
+    "vllm/v1/attention/backends/flashinfer.py",
+    "vllm/compilation/cuda_graph.py"
+  ],
+  "one_line_summary": "穿透 vLLM V1 从 ZeroMQ 多进程解耦、Unified Token-Budget 调度、O(1) 侵入式分页 KV 块池与 APC 哈希前缀树、Persistent Batch 与双模 CUDA Graph 到 FlashAttention/PagedAttention 算子分发的全栈核心源码，含两段可运行最小等价验真、显存带宽账本与 P0 排障实战。"
+}

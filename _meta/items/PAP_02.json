@@ -1,0 +1,48 @@
+{
+  "id": "PAP_02",
+  "kind": "paper",
+  "title": "DeepSeek-R1 与 GRPO：可验证奖励强化学习推理涌现机理",
+  "track": "Track A 算法 / 后训练 RLVR",
+  "paper": "DeepSeek-R1: Incentivizing Reasoning Capability in LLMs via Reinforcement Learning (arXiv:2501.12948) & DeepSeekMath GRPO (arXiv:2402.03300)",
+  "rel_path": "02-2024-2026顶会与核心论文精读/02-DeepSeek-R1与GRPO_RLVR推理涌现机理.md",
+  "arxiv_id": "2501.12948",
+  "venue_year": "arXiv 2025 (Nature 2025) & arXiv 2024",
+  "sources": [
+    {
+      "title": "DeepSeek-R1: Incentivizing Reasoning Capability in LLMs via Reinforcement Learning (arXiv:2501.12948)",
+      "url": "https://arxiv.org/abs/2501.12948",
+      "type": "paper"
+    },
+    {
+      "title": "DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models (arXiv:2402.03300)",
+      "url": "https://arxiv.org/abs/2402.03300",
+      "type": "paper"
+    },
+    {
+      "title": "DeepSeek-R1 Official Repository (deepseek-ai/DeepSeek-R1)",
+      "url": "https://github.com/deepseek-ai/DeepSeek-R1",
+      "type": "official_repo"
+    },
+    {
+      "title": "verl: Volcano Engine Reinforcement Learning for LLMs (volcengine/verl)",
+      "url": "https://github.com/volcengine/verl",
+      "type": "official_repo"
+    },
+    {
+      "title": "DAPO: An Open-Source LLM Reinforcement Learning System at Scale (arXiv:2503.14476)",
+      "url": "https://arxiv.org/abs/2503.14476",
+      "type": "paper"
+    },
+    {
+      "title": "Understanding R1-Zero-Like Training: A Critical Perspective (Dr. GRPO, arXiv:2503.20783)",
+      "url": "https://arxiv.org/abs/2503.20783",
+      "type": "paper"
+    },
+    {
+      "title": "Group Sequence Policy Optimization (GSPO, arXiv:2507.18071)",
+      "url": "https://arxiv.org/abs/2507.18071",
+      "type": "paper"
+    }
+  ],
+  "one_line_summary": "打穿无 Critic 的 GRPO 组相对优势与 Schulman k3 梯度对偶性、纯规则 RLVR 触发 Aha Moment 与 Test-Time 长度涌现机理、四阶段冷启动对齐配方及大模型 RL 蒸馏小模型核心消融结论。"
+}

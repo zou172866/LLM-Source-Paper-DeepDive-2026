@@ -1,0 +1,65 @@
+{
+  "id": "SRC_03",
+  "kind": "source",
+  "title": "DeepSeek 核心栈（MLA / FlashMLA / DeepEP）源码精读",
+  "track": "Track A 算法 + Track B Infra",
+  "repo": "deepseek-ai/FlashMLA + deepseek-ai/DeepEP + deepseek-ai/DeepSeek-V3",
+  "rel_path": "01-顶级开源仓库源码精读/03-DeepSeek核心栈_MLA_FlashMLA与DeepEP源码精读.md",
+  "version_scope": "DeepSeek-V3 main (inference/) + FlashMLA main (Hopper SM90 / Blackwell SM100, Dense & DSA Sparse, BF16 & 656B FP8 KV) + DeepEP main (intranode / internode / internode_ll IBGDA) + DeepGEMM main (FP8 1x128 & 128x128 block-scaled dense & M-grouped GEMM)",
+  "sources": [
+    {
+      "title": "deepseek-ai/DeepSeek-V3 Official GitHub Repository (inference/model.py & inference/kernel.py)",
+      "url": "https://github.com/deepseek-ai/DeepSeek-V3",
+      "type": "official_repo"
+    },
+    {
+      "title": "deepseek-ai/FlashMLA Official GitHub Repository (Hopper SM90 & Blackwell SM100 MLA Kernels)",
+      "url": "https://github.com/deepseek-ai/FlashMLA",
+      "type": "official_repo"
+    },
+    {
+      "title": "deepseek-ai/DeepEP Official GitHub Repository (High-Throughput & Low-Latency MoE EP Communication)",
+      "url": "https://github.com/deepseek-ai/DeepEP",
+      "type": "official_repo"
+    },
+    {
+      "title": "deepseek-ai/DeepGEMM Official GitHub Repository (Fine-Grained FP8 Block-Scaled Dense & Grouped GEMM)",
+      "url": "https://github.com/deepseek-ai/DeepGEMM",
+      "type": "official_repo"
+    },
+    {
+      "title": "DeepSeek-V3 Technical Report (arXiv:2412.19437)",
+      "url": "https://arxiv.org/abs/2412.19437",
+      "type": "paper"
+    },
+    {
+      "title": "DeepSeek-V2: A Strong, Economical, and Efficient Mixture-of-Experts Language Model (arXiv:2405.04434)",
+      "url": "https://arxiv.org/abs/2405.04434",
+      "type": "paper"
+    }
+  ],
+  "key_files_verified": [
+    "deepseek-ai/DeepSeek-V3/inference/model.py",
+    "deepseek-ai/DeepSeek-V3/inference/kernel.py",
+    "deepseek-ai/DeepSeek-V3/inference/generate.py",
+    "deepseek-ai/DeepSeek-V3/inference/configs/config_671B.json",
+    "deepseek-ai/FlashMLA/flash_mla/flash_mla_interface.py",
+    "deepseek-ai/FlashMLA/csrc/pybind.cpp",
+    "deepseek-ai/FlashMLA/csrc/flash_fwd_mla_metadata.cu",
+    "deepseek-ai/FlashMLA/csrc/sm90/",
+    "deepseek-ai/FlashMLA/csrc/sm100/",
+    "deepseek-ai/DeepEP/deep_ep/buffer.py",
+    "deepseek-ai/DeepEP/deep_ep/utils.py",
+    "deepseek-ai/DeepEP/csrc/deep_ep.cpp",
+    "deepseek-ai/DeepEP/csrc/config.hpp",
+    "deepseek-ai/DeepEP/csrc/event.hpp",
+    "deepseek-ai/DeepEP/csrc/kernels/intranode.cu",
+    "deepseek-ai/DeepEP/csrc/kernels/internode.cu",
+    "deepseek-ai/DeepEP/csrc/kernels/internode_ll.cu",
+    "deepseek-ai/DeepEP/csrc/kernels/ibgda_device.cuh",
+    "deepseek-ai/DeepEP/csrc/kernels/buffer.cuh",
+    "deepseek-ai/DeepEP/csrc/kernels/runtime.cu",
+    "deepseek-ai/DeepGEMM/csrc/apis/gemm.hpp"
+  ],
+  "one_line_summary": "穿透 DeepSeek-V3 MLA 低秩压缩与矩阵吸收、FlashMLA Hopper/Blackwell Split-KV 与 656B FP8/稀疏演进、DeepEP 双面异构与 IBGDA 零 SM 钩子通信及 DeepGEMM 块缩放 FP8 分组 GEMM 的四层软硬协同源码精读。"
+}

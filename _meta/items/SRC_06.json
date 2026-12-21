@@ -1,0 +1,103 @@
+{
+  "id": "SRC_06",
+  "kind": "source",
+  "title": "LangGraph Pregel 状态机与持久化源码精读",
+  "track": "Track C AI Agent 全栈",
+  "repo": "langchain-ai/langgraph",
+  "rel_path": "01-顶级开源仓库源码精读/06-LangGraph_Pregel状态机与持久化源码精读.md",
+  "version_scope": "langchain-ai/langgraph 主干架构（覆盖 v0.3–v0.6 Pregel 模块私有化重构与 Command/interrupt 演进，直至 v1.0+ 生产稳定主干的 durability 模式、defer 延迟汇聚、CachePolicy、Checkpoint v=4 与 xxh3 确定性中断 ID）",
+  "sources": [
+    {
+      "title": "langchain-ai/langgraph Official GitHub Repository",
+      "url": "https://github.com/langchain-ai/langgraph",
+      "type": "official_repo"
+    },
+    {
+      "title": "LangGraph StateGraph & CompiledStateGraph Source (libs/langgraph/langgraph/graph/state.py)",
+      "url": "https://github.com/langchain-ai/langgraph/blob/main/libs/langgraph/langgraph/graph/state.py",
+      "type": "official_repo"
+    },
+    {
+      "title": "LangGraph Pregel Core Runtime Entry Source (libs/langgraph/langgraph/pregel/main.py)",
+      "url": "https://github.com/langchain-ai/langgraph/blob/main/libs/langgraph/langgraph/pregel/main.py",
+      "type": "official_repo"
+    },
+    {
+      "title": "LangGraph PregelLoop Execution Loop Source (libs/langgraph/langgraph/pregel/_loop.py)",
+      "url": "https://github.com/langchain-ai/langgraph/blob/main/libs/langgraph/langgraph/pregel/_loop.py",
+      "type": "official_repo"
+    },
+    {
+      "title": "LangGraph Pregel Scheduling & Write Algorithm Source (libs/langgraph/langgraph/pregel/_algo.py)",
+      "url": "https://github.com/langchain-ai/langgraph/blob/main/libs/langgraph/langgraph/pregel/_algo.py",
+      "type": "official_repo"
+    },
+    {
+      "title": "LangGraph Channels Package Directory (libs/langgraph/langgraph/channels)",
+      "url": "https://github.com/langchain-ai/langgraph/tree/main/libs/langgraph/langgraph/channels",
+      "type": "official_repo"
+    },
+    {
+      "title": "LangGraph Interrupt & Command Primitives Source (libs/langgraph/langgraph/types.py)",
+      "url": "https://github.com/langchain-ai/langgraph/blob/main/libs/langgraph/langgraph/types.py",
+      "type": "official_repo"
+    },
+    {
+      "title": "LangGraph BaseCheckpointSaver & CheckpointTuple Source (libs/checkpoint/langgraph/checkpoint/base/__init__.py)",
+      "url": "https://github.com/langchain-ai/langgraph/blob/main/libs/checkpoint/langgraph/checkpoint/base/__init__.py",
+      "type": "official_repo"
+    },
+    {
+      "title": "LangGraph Postgres Checkpointer Schema & SQL Source (libs/checkpoint-postgres/langgraph/checkpoint/postgres/base.py)",
+      "url": "https://github.com/langchain-ai/langgraph/blob/main/libs/checkpoint-postgres/langgraph/checkpoint/postgres/base.py",
+      "type": "official_repo"
+    },
+    {
+      "title": "LangGraph Official Documentation: Pregel Runtime, Persistence & Interrupts",
+      "url": "https://langchain-ai.github.io/langgraph/concepts/pregel/",
+      "type": "official_docs"
+    },
+    {
+      "title": "LangChain Official Documentation: LangGraph v1.0 Persistence & Durability",
+      "url": "https://docs.langchain.com/oss/python/langgraph/persistence",
+      "type": "official_docs"
+    },
+    {
+      "title": "Pregel: A System for Large-Scale Graph Processing (SIGMOD 2010)",
+      "url": "https://dl.acm.org/doi/10.1145/1807167.1807184",
+      "type": "paper"
+    }
+  ],
+  "key_files_verified": [
+    "libs/langgraph/langgraph/graph/state.py",
+    "libs/langgraph/langgraph/graph/_branch.py",
+    "libs/langgraph/langgraph/constants.py",
+    "libs/langgraph/langgraph/_internal/_constants.py",
+    "libs/langgraph/langgraph/_internal/_scratchpad.py",
+    "libs/langgraph/langgraph/types.py",
+    "libs/langgraph/langgraph/errors.py",
+    "libs/langgraph/langgraph/pregel/main.py",
+    "libs/langgraph/langgraph/pregel/_loop.py",
+    "libs/langgraph/langgraph/pregel/_algo.py",
+    "libs/langgraph/langgraph/pregel/_runner.py",
+    "libs/langgraph/langgraph/pregel/_read.py",
+    "libs/langgraph/langgraph/pregel/_write.py",
+    "libs/langgraph/langgraph/pregel/_checkpoint.py",
+    "libs/langgraph/langgraph/pregel/_retry.py",
+    "libs/langgraph/langgraph/channels/base.py",
+    "libs/langgraph/langgraph/channels/last_value.py",
+    "libs/langgraph/langgraph/channels/binop.py",
+    "libs/langgraph/langgraph/channels/ephemeral_value.py",
+    "libs/langgraph/langgraph/channels/topic.py",
+    "libs/langgraph/langgraph/channels/named_barrier_value.py",
+    "libs/langgraph/langgraph/channels/any_value.py",
+    "libs/langgraph/langgraph/channels/untracked_value.py",
+    "libs/checkpoint/langgraph/checkpoint/base/__init__.py",
+    "libs/checkpoint/langgraph/checkpoint/memory/__init__.py",
+    "libs/checkpoint/langgraph/checkpoint/serde/jsonplus.py",
+    "libs/checkpoint-postgres/langgraph/checkpoint/postgres/base.py",
+    "libs/checkpoint-postgres/langgraph/checkpoint/postgres/__init__.py",
+    "libs/checkpoint-postgres/langgraph/checkpoint/postgres/aio.py"
+  ],
+  "one_line_summary": "穿透 LangGraph 从 StateGraph 编译降维、Pregel BSP 超步循环（Plan/Execute/Update）、Channel 通信契约、Checkpointer 三表持久化与 pending_writes 子步级容错恢复，到 interrupt()/Command(resume=...) 无状态重放与 Time-Travel 分叉的全栈核心源码，含两段可运行最小等价验真、存储延迟定量账本与 P0 排障实战。"
+}

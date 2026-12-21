@@ -1,0 +1,58 @@
+{
+  "id": "PAP_17",
+  "kind": "paper",
+  "title": "The Flexibility Trap：扩散语言模型任意顺序生成的推理陷阱",
+  "track": "Track A 算法 / 生成范式",
+  "paper": "The Flexibility Trap: Rethinking the Value of Arbitrary Order in Diffusion Language Models (ICML 2026 Outstanding Paper, arXiv:2601.15165)",
+  "rel_path": "02-2024-2026顶会与核心论文精读/17-The_Flexibility_Trap_扩散语言模型任意顺序生成的推理陷阱.md",
+  "arxiv_id": "2601.15165",
+  "venue_year": "ICML 2026 Outstanding Paper",
+  "sources": [
+    {
+      "title": "The Flexibility Trap: Why Arbitrary Order Limits Reasoning Potential in Diffusion Language Models (ICML 2026 Outstanding Paper, arXiv:2601.15165)",
+      "url": "https://arxiv.org/abs/2601.15165",
+      "type": "paper"
+    },
+    {
+      "title": "LeapLabTHU/JustGRPO Official Repository (Tsinghua University LEAP Lab)",
+      "url": "https://github.com/LeapLabTHU/JustGRPO",
+      "type": "official_repo"
+    },
+    {
+      "title": "Large Language Diffusion Models (LLaDA, arXiv:2502.09992)",
+      "url": "https://arxiv.org/abs/2502.09992",
+      "type": "paper"
+    },
+    {
+      "title": "d1: Scaling Reasoning in Diffusion Large Language Models via Reinforcement Learning (diffu-GRPO, arXiv:2504.12216)",
+      "url": "https://arxiv.org/abs/2504.12216",
+      "type": "paper"
+    },
+    {
+      "title": "Block Diffusion: Interpolating Between Autoregressive and Diffusion Language Models (BD3-LMs, arXiv:2503.09573)",
+      "url": "https://arxiv.org/abs/2503.09573",
+      "type": "paper"
+    },
+    {
+      "title": "Sandwiched Policy Gradient for Masked Diffusion Language Models (SPG, arXiv:2510.09541)",
+      "url": "https://arxiv.org/abs/2510.09541",
+      "type": "paper"
+    },
+    {
+      "title": "Principled RL for Diffusion LLMs Emerges from a Sequence-Level Perspective (ESPO, arXiv:2512.03759)",
+      "url": "https://arxiv.org/abs/2512.03759",
+      "type": "paper"
+    },
+    {
+      "title": "Dream 7B: Diffusion Large Language Models (arXiv:2508.15487)",
+      "url": "https://arxiv.org/abs/2508.15487",
+      "type": "paper"
+    },
+    {
+      "title": "Fast-dLLM: Training-free Acceleration of Diffusion LLM by Enabling KV Cache and Parallel Decoding (arXiv:2505.22618)",
+      "url": "https://arxiv.org/abs/2505.22618",
+      "type": "paper"
+    }
+  ],
+  "one_line_summary": "ICML 2026 杰出论文直击离散扩散语言模型（dLLM）的“灵活性陷阱”：揭示任意顺序信心优先解码因绕过高熵逻辑分叉词导致熵退化与 Pass@k 覆盖坍塌，提出极简 JustGRPO 以训练期自回归顺序解除 RL 灵活性税，在 LLaDA-8B-Instruct 上斩获 GSM8K 89.1% / MATH-500 45.1% / HumanEval 49.4% / MBPP 52.4%（LoRA 更达 GSM8K 89.6% / HumanEval 50.6%）并无损保留推理期并行解码能力。"
+}

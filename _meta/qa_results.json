@@ -1,0 +1,1192 @@
+{
+  "generated_at": "2026-12-20 11:49:25",
+  "total_docs": 32,
+  "passed_static": 32,
+  "failed_static": 0,
+  "total_chars": 2582542,
+  "total_py_blocks": 67,
+  "total_py_ast_errors": 0,
+  "total_mermaid_blocks": 72,
+  "total_mermaid_errors": 0,
+  "total_external_urls": 0,
+  "total_sources": 207,
+  "runtime_smoke": {
+    "total_main_blocks": 64,
+    "passed": 64,
+    "failed": 0,
+    "timeout": 0,
+    "failures": []
+  },
+  "items": [
+    {
+      "id": "SRC_01",
+      "path": "01-顶级开源仓库源码精读/01-vLLM_V1引擎核心源码精读.md",
+      "rel_path": "01-顶级开源仓库源码精读/01-vLLM_V1引擎核心源码精读.md",
+      "kind": "source",
+      "ok": true,
+      "char_count": 89802,
+      "py_blocks": 2,
+      "py_ast_errors": 0,
+      "mermaid_blocks": 3,
+      "mermaid_errors": 0,
+      "external_urls": 0,
+      "source_count": 11,
+      "errors": [],
+      "warnings": [],
+      "runtime_smoke": [
+        {
+          "block_index": 1,
+          "start_line": 335,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "[PASS] UnifiedV1Scheduler + O(1) BlockPool + APC 验真通过: steps=12, evictions=4, r4_preemptions=1, r5_preemptions=1",
+          "stderr_tail": ""
+        },
+        {
+          "block_index": 2,
+          "start_line": 925,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "[PASS] PersistentInputBatch(condense) + Dual-Mode CUDAGraphDispatcher + Unified Paged Varlen Attention 数值与路由双验真通过!",
+          "stderr_tail": ""
+        }
+      ]
+    },
+    {
+      "id": "SRC_02",
+      "path": "01-顶级开源仓库源码精读/02-SGLang_RadixAttention与约束解码源码精读.md",
+      "rel_path": "01-顶级开源仓库源码精读/02-SGLang_RadixAttention与约束解码源码精读.md",
+      "kind": "source",
+      "ok": true,
+      "char_count": 86471,
+      "py_blocks": 2,
+      "py_ast_errors": 0,
+      "mermaid_blocks": 3,
+      "mermaid_errors": 0,
+      "external_urls": 0,
+      "source_count": 11,
+      "errors": [],
+      "warnings": [],
+      "runtime_smoke": [
+        {
+          "block_index": 1,
+          "start_line": 409,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "[PASS] MinimalRadixCache: 页对齐分裂、lock_ref 继承、多租户隔离、级联 LRU 驱逐与槽位守恒全部通过！",
+          "stderr_tail": ""
+        },
+        {
+          "block_index": 2,
+          "start_line": 810,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "[PASS] Overlap FutureMap 验真通过: 5 个变长并发请求 Bit-Exact 100% 一致 (安全废弃冗余步数=5)\n[PASS] XGrammar Bitmask + Jump-Forward 验真通过: 纯掩码=10步 ({\"status\":\"OK\",\"code\":0}), 跳转前瞻=3步 ({\"status\":\"OK\",\"code\":0}), 前向计算缩减 70.0%",
+          "stderr_tail": ""
+        }
+      ]
+    },
+    {
+      "id": "SRC_03",
+      "path": "01-顶级开源仓库源码精读/03-DeepSeek核心栈_MLA_FlashMLA与DeepEP源码精读.md",
+      "rel_path": "01-顶级开源仓库源码精读/03-DeepSeek核心栈_MLA_FlashMLA与DeepEP源码精读.md",
+      "kind": "source",
+      "ok": true,
+      "char_count": 93447,
+      "py_blocks": 2,
+      "py_ast_errors": 0,
+      "mermaid_blocks": 4,
+      "mermaid_errors": 0,
+      "external_urls": 0,
+      "source_count": 6,
+      "errors": [],
+      "warnings": [],
+      "runtime_smoke": [
+        {
+          "block_index": 1,
+          "start_line": 555,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "[PASS] MLA naive-vs-absorb max_diff=4.40e-07 | FlashMLA Split-KV (splits=[1, 3, 4, 1]) max_diff=1.91e-06 | 656B FP8 KV cos_sim=0.999267 | Prefill absorb/naive=3.18x, Decode absorb/naive=0.0083x",
+          "stderr_tail": ""
+        },
+        {
+          "block_index": 2,
+          "start_line": 914,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "[PASS] DeepEP Normal exact_diff=1.64e-06 | RDMA dedup=140 vs naive=277 (-49.5%) | Single DeepGEMM cos=0.999288 (err=0.0377) | LL E2E SwiGLU rel_l2_err=0.0641, cos_sim=0.997946",
+          "stderr_tail": ""
+        }
+      ]
+    },
+    {
+      "id": "SRC_04",
+      "path": "01-顶级开源仓库源码精读/04-PyTorch_FSDP2与TorchTitan分布式源码精读.md",
+      "rel_path": "01-顶级开源仓库源码精读/04-PyTorch_FSDP2与TorchTitan分布式源码精读.md",
+      "kind": "source",
+      "ok": true,
+      "char_count": 106691,
+      "py_blocks": 2,
+      "py_ast_errors": 0,
+      "mermaid_blocks": 3,
+      "mermaid_errors": 0,
+      "external_urls": 0,
+      "source_count": 10,
+      "errors": [],
+      "warnings": [],
+      "runtime_smoke": [
+        {
+          "block_index": 1,
+          "start_line": 427,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "[PASS] FSDP2 runtime equivalence verified! AG calls=4, RS calls=2, max_loss_diff=1.19e-07",
+          "stderr_tail": ""
+        },
+        {
+          "block_index": 2,
+          "start_line": 1024,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "[PASS] TorchTitan 5D Mesh (512 GPUs, NVLink-aligned TP=8) & Async DCP (submit=71.12ms, 4->2 reshard exact) verified!",
+          "stderr_tail": ""
+        }
+      ]
+    },
+    {
+      "id": "SRC_05",
+      "path": "01-顶级开源仓库源码精读/05-veRL_HybridEngine与RLVR后训练源码精读.md",
+      "rel_path": "01-顶级开源仓库源码精读/05-veRL_HybridEngine与RLVR后训练源码精读.md",
+      "kind": "source",
+      "ok": true,
+      "char_count": 93468,
+      "py_blocks": 4,
+      "py_ast_errors": 0,
+      "mermaid_blocks": 3,
+      "mermaid_errors": 0,
+      "external_urls": 0,
+      "source_count": 12,
+      "errors": [],
+      "warnings": [],
+      "runtime_smoke": [
+        {
+          "block_index": 1,
+          "start_line": 260,
+          "runnable_main": false,
+          "status": "skipped_no_main"
+        },
+        {
+          "block_index": 2,
+          "start_line": 386,
+          "runnable_main": false,
+          "status": "skipped_no_main"
+        },
+        {
+          "block_index": 3,
+          "start_line": 438,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "[VERIFIED #1] max_logit_diff=7.15e-07 | naive_peak=1179648 B | layered_peak=638976 B | peak_reduction=45.8%",
+          "stderr_tail": ""
+        },
+        {
+          "block_index": 4,
+          "start_line": 861,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "[VERIFIED #2] kk_imbalance=1.006 (vs naive=3.023) | dapo_grad=-0.625 (vs sym_grad=0.000) | token_mean=0.75 vs seq_mean=0.50 | min_k3=0.018731",
+          "stderr_tail": ""
+        }
+      ]
+    },
+    {
+      "id": "SRC_06",
+      "path": "01-顶级开源仓库源码精读/06-LangGraph_Pregel状态机与持久化源码精读.md",
+      "rel_path": "01-顶级开源仓库源码精读/06-LangGraph_Pregel状态机与持久化源码精读.md",
+      "kind": "source",
+      "ok": true,
+      "char_count": 112353,
+      "py_blocks": 3,
+      "py_ast_errors": 0,
+      "mermaid_blocks": 3,
+      "mermaid_errors": 0,
+      "external_urls": 0,
+      "source_count": 12,
+      "errors": [],
+      "warnings": [],
+      "runtime_smoke": [
+        {
+          "block_index": 1,
+          "start_line": 299,
+          "runnable_main": false,
+          "status": "skipped_no_main"
+        },
+        {
+          "block_index": 2,
+          "start_line": 496,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "ALL VERIFICATION 1 ASSERTIONS PASSED (BSP + Channels + PendingWrites + Fork + Send/Defer)!",
+          "stderr_tail": ""
+        },
+        {
+          "block_index": 3,
+          "start_line": 1406,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "ALL VERIFICATION 2 ASSERTIONS PASSED (Single Multi-Interrupt + Parallel ID-Routed Resume)!",
+          "stderr_tail": ""
+        }
+      ]
+    },
+    {
+      "id": "SRC_07",
+      "path": "01-顶级开源仓库源码精读/07-FastMCP与MCP_Python_SDK协议栈源码精读.md",
+      "rel_path": "01-顶级开源仓库源码精读/07-FastMCP与MCP_Python_SDK协议栈源码精读.md",
+      "kind": "source",
+      "ok": true,
+      "char_count": 102750,
+      "py_blocks": 2,
+      "py_ast_errors": 0,
+      "mermaid_blocks": 3,
+      "mermaid_errors": 0,
+      "external_urls": 0,
+      "source_count": 10,
+      "errors": [],
+      "warnings": [],
+      "runtime_smoke": [
+        {
+          "block_index": 1,
+          "start_line": 393,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "[PASS] Implementation 1: All 7 Streamable HTTP + Session State Machine + EventStore invariants verified!",
+          "stderr_tail": ""
+        },
+        {
+          "block_index": 2,
+          "start_line": 1021,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "[PASS] Implementation 2: All 7 FastMCP Reflection + ContextVar + OAuth/Sandbox invariants verified!",
+          "stderr_tail": ""
+        }
+      ]
+    },
+    {
+      "id": "PAP_01",
+      "path": "02-2024-2026顶会与核心论文精读/01-DeepSeek-V3_MLA与无辅助损失MoE与FP8训练.md",
+      "rel_path": "02-2024-2026顶会与核心论文精读/01-DeepSeek-V3_MLA与无辅助损失MoE与FP8训练.md",
+      "kind": "paper",
+      "ok": true,
+      "char_count": 74193,
+      "py_blocks": 2,
+      "py_ast_errors": 0,
+      "mermaid_blocks": 2,
+      "mermaid_errors": 0,
+      "external_urls": 0,
+      "source_count": 6,
+      "errors": [],
+      "warnings": [],
+      "runtime_smoke": [
+        {
+          "block_index": 1,
+          "start_line": 502,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "[PASS] MLA Absorption max_diff=3.33e-16, V3 KV compression=56.89x",
+          "stderr_tail": ""
+        },
+        {
+          "block_index": 2,
+          "start_line": 674,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "[PASS] MoE max/avg imbalance: 5.95x -> 1.08x | FP8 rel_err: coarse=0.9530 vs fine=0.0367 (26.0x better) | MTP loss=6.987",
+          "stderr_tail": ""
+        }
+      ]
+    },
+    {
+      "id": "PAP_02",
+      "path": "02-2024-2026顶会与核心论文精读/02-DeepSeek-R1与GRPO_RLVR推理涌现机理.md",
+      "rel_path": "02-2024-2026顶会与核心论文精读/02-DeepSeek-R1与GRPO_RLVR推理涌现机理.md",
+      "kind": "paper",
+      "ok": true,
+      "char_count": 65425,
+      "py_blocks": 2,
+      "py_ast_errors": 0,
+      "mermaid_blocks": 2,
+      "mermaid_errors": 0,
+      "external_urls": 0,
+      "source_count": 7,
+      "errors": [],
+      "warnings": [],
+      "runtime_smoke": [
+        {
+          "block_index": 1,
+          "start_line": 456,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "[PASS] Script 1 verified: RLOO (G-1)/G identity, GRPO 8.0x length dilution, DAPO/Dr. GRPO debiasing, Dynamic Sampling & Clip-Higher all passed!",
+          "stderr_tail": ""
+        },
+        {
+          "block_index": 2,
+          "start_line": 749,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "[PASS] Script 2 verified:\n  Exact Reverse KL = 0.879170, E[k3] = 0.879170, E[k2] = 1.285565\n  max|grad_direct(k3) - grad(Forward_KL)| = 6.94e-18 (exact identity!)\n  max|grad_direct(k3) - grad(Reverse_KL)| = 1.07e-01\n  max|grad_SF_repaired - grad(Reverse_KL)| = 2.78e-17 (exact identity!)\n  Small-shift variance reduction Var(k1)/Var(k3) = 394.4x",
+          "stderr_tail": ""
+        }
+      ]
+    },
+    {
+      "id": "PAP_03",
+      "path": "02-2024-2026顶会与核心论文精读/03-DAPO与DrGRPO_大规模RLVR训练稳定化与去偏.md",
+      "rel_path": "02-2024-2026顶会与核心论文精读/03-DAPO与DrGRPO_大规模RLVR训练稳定化与去偏.md",
+      "kind": "paper",
+      "ok": true,
+      "char_count": 69627,
+      "py_blocks": 2,
+      "py_ast_errors": 0,
+      "mermaid_blocks": 2,
+      "mermaid_errors": 0,
+      "external_urls": 0,
+      "source_count": 5,
+      "errors": [],
+      "warnings": [],
+      "runtime_smoke": [
+        {
+          "block_index": 1,
+          "start_line": 459,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "-mean               | 短错/长错单 token 梯度比 = 1.0000\n[PASS] seq-mean-token-sum-norm  | 短错/长错单 token 梯度比 = 1.0000\n[PASS] Dr. GRPO 梯度与 RLOO 精确等价 (比例系数 (G-1)/(G*C_max) = 0.013672)\n[PASS] Clip-Higher 非对称梯度验证通过 (sym_clipfrac=1.00, dapo_clipfrac=0.50)\n[PASS] Overlong 软惩罚边界点核验通过: [0.0, -0.0, -0.5, -1.0, -1.0]\n[PASS] Dynamic Sampling 过滤统计核验通过: {'total_prompts': 4.0, 'kept_prompts': 2.0, 'filtered_ratio': 0.5}",
+          "stderr_tail": ""
+        },
+        {
+          "block_index": 2,
+          "start_line": 693,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "GRPO -> P(long|wrong)=0.5000, P(long|right)=0.5000, E[L|wrong]=14.00\n[PASS] 定理 1 响应长度偏置与 Dr. GRPO 无偏性实跑验真通过！\nSymmetric (0.20/0.20): {'p_explore': 0.037815820425748825, 'ratio_explore': 1.2605273723602295, 'entropy': 0.7824679017066956}\nDAPO      (0.20/0.28): {'p_explore': 0.03978617861866951, 'ratio_explore': 1.3262059688568115, 'entropy': 0.7980930209159851}\n[PASS] Clip-Higher 低频探索抬升与高熵维持实跑验真通过！",
+          "stderr_tail": ""
+        }
+      ]
+    },
+    {
+      "id": "PAP_04",
+      "path": "02-2024-2026顶会与核心论文精读/04-Native_Sparse_Attention(NSA)_硬件对齐原生稀疏注意力.md",
+      "rel_path": "02-2024-2026顶会与核心论文精读/04-Native_Sparse_Attention(NSA)_硬件对齐原生稀疏注意力.md",
+      "kind": "paper",
+      "ok": true,
+      "char_count": 67510,
+      "py_blocks": 2,
+      "py_ast_errors": 0,
+      "mermaid_blocks": 2,
+      "mermaid_errors": 0,
+      "external_urls": 0,
+      "source_count": 4,
+      "errors": [],
+      "warnings": [],
+      "runtime_smoke": [
+        {
+          "block_index": 1,
+          "start_line": 400,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "[PASS] NSA PyTorch faithful verification succeeded! max_prefix_diff=0.00e+00, cmp_mlp_grad_norm=4.092e-03, gate_grad_norm=3.629e-01",
+          "stderr_tail": ""
+        },
+        {
+          "block_index": 2,
+          "start_line": 721,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "[PASS] Group-Centric Online Softmax matches ref (max_err=7.75e-07); 64k decode_speedup=11.64x, prefill_flops_ratio=9.14x, AI_shared=16.0 vs AI_unshared=1.0 FLOPs/B, SRAM=58.0 KiB",
+          "stderr_tail": ""
+        }
+      ]
+    },
+    {
+      "id": "PAP_05",
+      "path": "02-2024-2026顶会与核心论文精读/05-FlashAttention-3_Hopper异步流水与FP8块量化.md",
+      "rel_path": "02-2024-2026顶会与核心论文精读/05-FlashAttention-3_Hopper异步流水与FP8块量化.md",
+      "kind": "paper",
+      "ok": true,
+      "char_count": 78957,
+      "py_blocks": 2,
+      "py_ast_errors": 0,
+      "mermaid_blocks": 2,
+      "mermaid_errors": 0,
+      "external_urls": 0,
+      "source_count": 4,
+      "errors": [],
+      "warnings": [],
+      "runtime_smoke": [
+        {
+          "block_index": 1,
+          "start_line": 519,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "e 3 IID] Baseline Per-Tensor FP8 : RMSE = 1.7599e-02\n[Table 3 IID] Block Quant Only        : RMSE = 1.4426e-02\n[Table 3 IID] Incoherent Only         : RMSE = 8.8319e-03\n[Table 3 IID] FA-3 Full (Blk+Incoh)   : RMSE = 8.6844e-03 (Gain: 2.03x)\n[Cross-Head]  Small-scale Head 1 RMSE: Per-Tensor=2.7621e-04 vs BlockQuant=2.6855e-05 (Gain: 10.3x)\nALL FP8 INCOHERENT + BLOCK QUANTIZATION ASSERTIONS PASSED!",
+          "stderr_tail": ""
+        },
+        {
+          "block_index": 2,
+          "start_line": 764,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "l=False) max_abs_err = 1.94e-07\n2-Stage Algorithm 2 (causal=True ) max_abs_err = 3.58e-07\nH100 FP16 model: FA-2=343 TFLOPs/s (34.7%) -> FA-3=795 TFLOPs/s (80.4%), speedup=2.32x, regs=64512/65536, SMEM=160.0/228 KB\nH100 FP8  model: FA-2=493 TFLOPs/s (24.9%) -> FA-3=1126 TFLOPs/s (56.9%), speedup=2.28x, regs=64512/65536, SMEM=176.0/228 KB\nALL 2-STAGE PIPELINE & HOPPER SM90 BUDGET ASSERTIONS PASSED!",
+          "stderr_tail": ""
+        }
+      ]
+    },
+    {
+      "id": "PAP_06",
+      "path": "02-2024-2026顶会与核心论文精读/06-DistServe_Prefill-Decode分离架构与Goodput最优化.md",
+      "rel_path": "02-2024-2026顶会与核心论文精读/06-DistServe_Prefill-Decode分离架构与Goodput最优化.md",
+      "kind": "paper",
+      "ok": true,
+      "char_count": 78026,
+      "py_blocks": 2,
+      "py_ast_errors": 0,
+      "mermaid_blocks": 2,
+      "mermaid_errors": 0,
+      "external_urls": 0,
+      "source_count": 6,
+      "errors": [],
+      "warnings": [],
+      "runtime_smoke": [
+        {
+          "block_index": 1,
+          "start_line": 443,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "refill: P90 TTFT=890.0ms, P90 TPOT=69.6ms, SLO Att=33.6%\nDistServe (3P1D): P90 TTFT=911.1ms, P90 TPOT=40.5ms, SLO Att=99.1%\nAlg 1 (Low Affinity / IB)    : cfg={'n_p': 3, 'tp_p': 4, 'pp_p': 1, 'n_d': 1, 'tp_d': 4, 'pp_d': 1}, SLO Att=100.0%\nAlg 2 (High Affinity / 25GbE): cfg={'n_p': 2, 'tp_p': 4, 'pp_p': 1, 'n_d': 2, 'tp_d': 4, 'pp_d': 1}, SLO Att=99.4%\nALL SIMULATOR & PLACEMENT ASSERTIONS PASSED!",
+          "stderr_tail": ""
+        },
+        {
+          "block_index": 2,
+          "start_line": 947,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "TP 8->2 (GQA dedup) : max_abs_err=1.79e-07, KV traffic saved=50.0%\nTP 2->4 (KV split)  : max_abs_err=2.68e-07, KV traffic saved=0.0%\nTP 4->8 (KV fan-out): max_abs_err=2.98e-07\nALL HETEROGENEOUS TP RESHARDING & GQA EQUIVALENCE TESTS PASSED!",
+          "stderr_tail": ""
+        }
+      ]
+    },
+    {
+      "id": "PAP_07",
+      "path": "02-2024-2026顶会与核心论文精读/07-EAGLE-3_特征融合与训练期模拟投机解码.md",
+      "rel_path": "02-2024-2026顶会与核心论文精读/07-EAGLE-3_特征融合与训练期模拟投机解码.md",
+      "kind": "paper",
+      "ok": true,
+      "char_count": 73274,
+      "py_blocks": 2,
+      "py_ast_errors": 0,
+      "mermaid_blocks": 2,
+      "mermaid_errors": 0,
+      "external_urls": 0,
+      "source_count": 4,
+      "errors": [],
+      "warnings": [],
+      "runtime_smoke": [
+        {
+          "block_index": 1,
+          "start_line": 480,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "[PASS] EAGLE-3 TTT equivalence verified! K=7, total_loss=6.560987, max_grad_diff=4.89e-09, vocab_bijection=OK",
+          "stderr_tail": ""
+        },
+        {
+          "block_index": 2,
+          "start_line": 826,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "[PASS] Deep tree (depth=5) & Lossless OOV Sampling verified!\n  beta_theory=0.7401, beta_emp=0.7411, TV_dist=0.00334\n  OOV_mass_target=0.1239, OOV_mass_emp=0.1237, E[tau|gamma=6]=3.38",
+          "stderr_tail": ""
+        }
+      ]
+    },
+    {
+      "id": "PAP_08",
+      "path": "02-2024-2026顶会与核心论文精读/08-Mamba-2与结构化状态空间对偶(SSD)_线性序列与Hybrid架构.md",
+      "rel_path": "02-2024-2026顶会与核心论文精读/08-Mamba-2与结构化状态空间对偶(SSD)_线性序列与Hybrid架构.md",
+      "kind": "paper",
+      "ok": true,
+      "char_count": 75522,
+      "py_blocks": 2,
+      "py_ast_errors": 0,
+      "mermaid_blocks": 2,
+      "mermaid_errors": 0,
+      "external_urls": 0,
+      "source_count": 6,
+      "errors": [],
+      "warnings": [],
+      "runtime_smoke": [
+        {
+          "block_index": 1,
+          "start_line": 458,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "SSD 三重前向、四路反向梯度及 Varlen seq_idx 打包自测全部通过 (误差 < 1e-9)!",
+          "stderr_tail": ""
+        },
+        {
+          "block_index": 2,
+          "start_line": 656,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "Mamba-2 Block Prefill/Decode 与 TP=2 单次 AllReduce 自测全部通过 (误差 < 1e-10)!",
+          "stderr_tail": ""
+        }
+      ]
+    },
+    {
+      "id": "PAP_09",
+      "path": "02-2024-2026顶会与核心论文精读/09-HippoRAG2_个性化PageRank与非参数联想记忆图谱RAG.md",
+      "rel_path": "02-2024-2026顶会与核心论文精读/09-HippoRAG2_个性化PageRank与非参数联想记忆图谱RAG.md",
+      "kind": "paper",
+      "ok": true,
+      "char_count": 73809,
+      "py_blocks": 2,
+      "py_ast_errors": 0,
+      "mermaid_blocks": 2,
+      "mermaid_errors": 0,
+      "external_urls": 0,
+      "source_count": 3,
+      "errors": [],
+      "warnings": [],
+      "runtime_smoke": [
+        {
+          "block_index": 1,
+          "start_line": 500,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "[PASS] HippoRAG 2 Engine Verified | syn_w=0.9894 | L1_err=6.89e-10 | iters=22 | DPR_top3=[0, 3, 4] -> HippoRAG2_top3=[1, 0, 2] | fallback_top1=P5",
+          "stderr_tail": "E:\\tmp\\UserTemp\\tmp9ndoy_od.py:146: UserWarning: Sparse CSR tensor support is in beta state. If you miss a functionality in the sparse tensor support, please submit a feature request to https://github.com/pytorch/pytorch/issues. (Triggered internally at C:\\actions-runner\\_work\\pytorch\\pytorch\\aten\\src\\ATen\\SparseCsrTensorImpl.cpp:51.)\n  self.P_T_csr = self.P_T_dense.to_sparse_csr()"
+        },
+        {
+          "block_index": 2,
+          "start_line": 891,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "[PASS] Autograd Jacobian Verified (max_diff=2.22e-16) | Non-local mass: d=0.5 -> 0.477, d=0.85 -> 0.788\n[PASS] MuSiQue-Scale CSR Benchmark | V=71,656 | nnz=426,472 | CSR_RAM=5.43 MB | iters=14 | latency=4.02 ms",
+          "stderr_tail": "(Triggered internally at C:\\actions-runner\\_work\\pytorch\\pytorch\\aten\\src\\ATen\\Context.cpp:767.)\n  coo = torch.sparse_coo_tensor(\nE:\\tmp\\UserTemp\\tmpgpsitu8k.py:71: UserWarning: Sparse CSR tensor support is in beta state. If you miss a functionality in the sparse tensor support, please submit a feature request to https://github.com/pytorch/pytorch/issues. (Triggered internally at C:\\actions-runner\\_work\\pytorch\\pytorch\\aten\\src\\ATen\\SparseCsrTensorImpl.cpp:51.)\n  P_T_csr = coo.to_sparse_csr()"
+        }
+      ]
+    },
+    {
+      "id": "PAP_10",
+      "path": "02-2024-2026顶会与核心论文精读/10-SWE-agent_ACI智能体计算机接口与长程Harness设计律.md",
+      "rel_path": "02-2024-2026顶会与核心论文精读/10-SWE-agent_ACI智能体计算机接口与长程Harness设计律.md",
+      "kind": "paper",
+      "ok": true,
+      "char_count": 70325,
+      "py_blocks": 2,
+      "py_ast_errors": 0,
+      "mermaid_blocks": 2,
+      "mermaid_errors": 0,
+      "external_urls": 0,
+      "source_count": 5,
+      "errors": [],
+      "warnings": [],
+      "runtime_smoke": [
+        {
+          "block_index": 1,
+          "start_line": 374,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "[PASS] Mini-ACI 5大核心原语全链路自测通过！",
+          "stderr_tail": ""
+        },
+        {
+          "block_index": 2,
+          "start_line": 688,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "[PASS] PyTorch 注意力质量: ACI=0.4616 vs RawShell=0.0675 (6.83x)\n[PASS] Linter 逃逸率(5次编辑): 无护栏=47.11%, 有原子回滚=6.59%, 期望单次尝试=1.132步\n[PASS] 最优视窗 W*=97行 | 30轮等效Token: 滑动折叠=245,725 vs CacheControl=142,788 | 交叉拐点 T*=86轮",
+          "stderr_tail": ""
+        }
+      ]
+    },
+    {
+      "id": "PAP_11",
+      "path": "02-2024-2026顶会与核心论文精读/11-Search-R1_强化学习驱动的多步检索与工具推理Agent.md",
+      "rel_path": "02-2024-2026顶会与核心论文精读/11-Search-R1_强化学习驱动的多步检索与工具推理Agent.md",
+      "kind": "paper",
+      "ok": true,
+      "char_count": 77840,
+      "py_blocks": 2,
+      "py_ast_errors": 0,
+      "mermaid_blocks": 2,
+      "mermaid_errors": 0,
+      "external_urls": 0,
+      "source_count": 4,
+      "errors": [],
+      "warnings": [],
+      "runtime_smoke": [
+        {
+          "block_index": 1,
+          "start_line": 441,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "[PASS 1] Dual-Mask Gradient Isolation | masked ret logit_grad_max=0.0e+00 | ret hidden_grad_norm=1.2875e-02 | unmasked ret logit_grad_max=9.8277e-03\n[PASS 2] Schulman k3 KL Proof | true_KL=0.01449 | masked_k3(y~pi)=0.01597 | unmasked_k3(y~P_R)=28.91483 (1996.1x explosion)\n[PASS 3] Masked GRPO Zero-Variance Guard & Masked GAE Verified",
+          "stderr_tail": ""
+        },
+        {
+          "block_index": 2,
+          "start_line": 758,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "[PASS 4] Multi-Turn Rollout & EM | scores=[1.0, 1.0, 1.0, 1.0] | ret_masked_tokens=25 | compacted_slots=8 (< naive 16)",
+          "stderr_tail": ""
+        }
+      ]
+    },
+    {
+      "id": "PAP_12",
+      "path": "02-2024-2026顶会与核心论文精读/12-Mem0_生产级可伸缩图与向量长程Agent记忆架构.md",
+      "rel_path": "02-2024-2026顶会与核心论文精读/12-Mem0_生产级可伸缩图与向量长程Agent记忆架构.md",
+      "kind": "paper",
+      "ok": true,
+      "char_count": 71911,
+      "py_blocks": 2,
+      "py_ast_errors": 0,
+      "mermaid_blocks": 2,
+      "mermaid_errors": 0,
+      "external_urls": 0,
+      "source_count": 4,
+      "errors": [],
+      "warnings": [],
+      "runtime_smoke": [
+        {
+          "block_index": 1,
+          "start_line": 482,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "Mem0 Vector + v2.x Hybrid Retrieval verification passed!",
+          "stderr_tail": ""
+        },
+        {
+          "block_index": 2,
+          "start_line": 819,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "Mem0^g Directed Graph + Soft Invalidation + Dual Retrieval verification passed!",
+          "stderr_tail": ""
+        }
+      ]
+    },
+    {
+      "id": "PAP_13",
+      "path": "02-2024-2026顶会与核心论文精读/13-MiniMax_MFlashKV与MSA2_NVMe_SSD模型存储协同KV缓存架构.md",
+      "rel_path": "02-2024-2026顶会与核心论文精读/13-MiniMax_MFlashKV与MSA2_NVMe_SSD模型存储协同KV缓存架构.md",
+      "kind": "paper",
+      "ok": true,
+      "char_count": 70381,
+      "py_blocks": 2,
+      "py_ast_errors": 0,
+      "mermaid_blocks": 2,
+      "mermaid_errors": 0,
+      "external_urls": 0,
+      "source_count": 4,
+      "errors": [],
+      "warnings": [],
+      "runtime_smoke": [
+        {
+          "block_index": 1,
+          "start_line": 396,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "[PASS] 单 KV 块物理字节数 = 4096 B (严格 4 KiB = 1 NVMe LBA 页)\n[PASS] 压缩索引形状 = (2, 8, 32, 64), Top-k 块索引形状 = (2, 1, 8)\n[PASS] 稀疏解码输出形状 = (2, 1, 256), Shared-Normalizer KL = 0.4587\n[PASS] 离群通道混叠 FP8 误差: 带逆旋转 = 0.07702 vs MSA2 Rotary-Free = 0.00340 (误差降低 22.68x)",
+          "stderr_tail": ""
+        },
+        {
+          "block_index": 2,
+          "start_line": 723,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "ayer Lookahead     | TPOT =  16.01 ms | 阻塞 =   1.90 ms\n[PASS] Janus-style 投机预取   | TPOT =  31.72 ms | 吞吐 =    24,212 tok/s (MFlashKV 提速 2.23x, 延迟降 55.2%)\n[PASS] 6 KiB 未对齐 (L=2)    | TPOT =  19.14 ms | 阻塞 =   5.03 ms\n[PASS] Naive Sync SSD (L=0)  | TPOT =  34.43 ms | 阻塞 =  20.32 ms\n[PASS] 失效边界 (hit=60%)    | TPOT =  27.29 ms | rho = 1.97 (越过稳定界爆发排队积压)\n[PASS] 存储介质单位成本降幅 (220 -> 1.25 USD/GB) = 99.43%",
+          "stderr_tail": ""
+        }
+      ]
+    },
+    {
+      "id": "PAP_14",
+      "path": "02-2024-2026顶会与核心论文精读/14-Nemotron-Cascade_分领域级联强化学习与通用推理模型.md",
+      "rel_path": "02-2024-2026顶会与核心论文精读/14-Nemotron-Cascade_分领域级联强化学习与通用推理模型.md",
+      "kind": "paper",
+      "ok": true,
+      "char_count": 70961,
+      "py_blocks": 2,
+      "py_ast_errors": 0,
+      "mermaid_blocks": 2,
+      "mermaid_errors": 0,
+      "external_urls": 0,
+      "source_count": 6,
+      "errors": [],
+      "warnings": [],
+      "runtime_smoke": [
+        {
+          "block_index": 1,
+          "start_line": 439,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "Stage 2 IF-RL]         {'RLHF_score': 2.7593748569488525, 'IF_acc': 1.0, 'Math_acc': 0.0}\n[Stage 3 Math kl=0.0]   {'RLHF_score': 3.128124952316284, 'IF_acc': 1.0, 'Math_acc': 1.0}\n[Stage 3 Math kl=0.5]   {'RLHF_score': 2.8687500953674316, 'IF_acc': 1.0, 'Math_acc': 0.1484375}\n[Stage 3 Math +Replay]  {'RLHF_score': 3.4984376430511475, 'IF_acc': 1.0, 'Math_acc': 1.0}\nALL SCRIPT 1 ASSERTIONS PASSED!",
+          "stderr_tail": ""
+        },
+        {
+          "block_index": 2,
+          "start_line": 846,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "Reverse-KL Grad max abs error: 1.49e-08\n[Before MOPD] Math KL=11.594 Hit=0.018 | Code KL=0.000 Hit=1.000\n[After  MOPD] Math KL=0.000 Hit=1.000 | Code KL=0.000 Hit=1.000\n[Check 3] Unified RL Rollout Utilization=44.3% vs Cascade Math Stage=83.3%\n[Check 4] 64K KV Cache (BF16): Nemotron-Cascade-2 (6 GQA) = 252.0 MiB vs 14B Dense (40 GQA) = 10240.0 MiB (40.6x smaller!)\nALL SCRIPT 2 ASSERTIONS PASSED!",
+          "stderr_tail": ""
+        }
+      ]
+    },
+    {
+      "id": "PAP_15",
+      "path": "02-2024-2026顶会与核心论文精读/15-FlashAttention-4_Blackwell非对称硬件缩放与算子流水协同设计.md",
+      "rel_path": "02-2024-2026顶会与核心论文精读/15-FlashAttention-4_Blackwell非对称硬件缩放与算子流水协同设计.md",
+      "kind": "paper",
+      "ok": true,
+      "char_count": 77716,
+      "py_blocks": 2,
+      "py_ast_errors": 0,
+      "mermaid_blocks": 2,
+      "mermaid_errors": 0,
+      "external_urls": 0,
+      "source_count": 5,
+      "errors": [],
+      "warnings": [],
+      "runtime_smoke": [
+        {
+          "block_index": 1,
+          "start_line": 477,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "16_exact_match_rate': 0.9918800592422485, 'bf16_within_1ulp_rate': 1.0, 'bf16_max_ulp_diff': 1.0}\n[Normal+Sink] std(tau=0): max=0.007873, mean=0.000224, skip=75.86%\n[Normal+Sink] FA4(tau=8): max=0.007873, mean=0.000231, skip=100.00%\n[SpikyLogits] FA4(tau=8): max=0.007873, mean=0.000234, rescaled_rows=18, skip=99.87%\n[PASS] Script 1 verified: degree-3 exp2 emulation & conditional rescaling passed!",
+          "stderr_tail": ""
+        },
+        {
+          "block_index": 2,
+          "start_line": 759,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "2, t_fma=646, util=100.0%\nB200 BF16 d=64  (FA-4 opt): t_mma=512, t_sfu=563, t_fma=618, util=82.9%\nBlackwell TMEM Plan: {'o0_cols': 128, 'o1_cols': 128, 's0_cols': 128, 's1_cols': 128, 'used_cols': 512, 'used_kb': 256}\nNon-causal 2-CTA dQ atomicAdd reduction: 50.00%\nCausal 2-CTA dQ atomicAdd reduction:     40.00%\n[PASS] Script 2 verified: Roofline model, TMEM layout & 2-CTA 5-GEMM backward passed!",
+          "stderr_tail": ""
+        }
+      ]
+    },
+    {
+      "id": "PAP_16",
+      "path": "02-2024-2026顶会与核心论文精读/16-DeepSeek_mHC_流形约束超连接与大规模稳定残差架构.md",
+      "rel_path": "02-2024-2026顶会与核心论文精读/16-DeepSeek_mHC_流形约束超连接与大规模稳定残差架构.md",
+      "kind": "paper",
+      "ok": true,
+      "char_count": 87135,
+      "py_blocks": 2,
+      "py_ast_errors": 0,
+      "mermaid_blocks": 2,
+      "mermaid_errors": 0,
+      "external_urls": 0,
+      "source_count": 8,
+      "errors": [],
+      "warnings": [],
+      "runtime_smoke": [
+        {
+          "block_index": 1,
+          "start_line": 518,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "子层深层复合映射：无约束 HC 爆炸 vs mHC 严格受控 ===\nPASS | 120-layer Unconstrained HC  : fwd_gain=  17686.16, bwd_gain=  12590.08\nPASS | 120-layer mHC (normal,t=20) : fwd_gain=  1.000000, bwd_gain=  1.000000\nPASS | 120-layer mHC (sharp, t=20) : fwd_gain=  1.000000, bwd_gain=  1.018256\n\n=== [验证 4] mHC 模块端到端前反向与 Sinkhorn-Knopp 双精度梯度数值校验 ===\nPASS | mHC end-to-end grad finite & Sinkhorn-Knopp autograd.gradcheck=True",
+          "stderr_tail": ""
+        },
+        {
+          "block_index": 2,
+          "start_line": 805,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "FLOP/B << H800 Ridge=295.2 FLOP/B (强 Memory-Bound)\n\n=== [验证 3] 选择性分块重计算最优块 L_r* 闭式解与 PyTorch Checkpoint 梯度等价性 ===\nPASS | L=60, n=4 -> 理论闭式 L_r*=6.32, 离散最优 L_r=6, 显存从 360C 压至 76C (节省 78.9%)\nPASS | Block Recomputation (L_r=4) max_out_diff=0.00e+00, max_grad_diff=0.00e+00\n\n=== [验证 4] 扩展 DualPipe 高优先级计算流重叠收益仿真 ===\nPASS | Naive PP overhead=19.02% (10.95ms) -> Extended DualPipe overhead=7.07% (9.85ms)",
+          "stderr_tail": ""
+        }
+      ]
+    },
+    {
+      "id": "PAP_17",
+      "path": "02-2024-2026顶会与核心论文精读/17-The_Flexibility_Trap_扩散语言模型任意顺序生成的推理陷阱.md",
+      "rel_path": "02-2024-2026顶会与核心论文精读/17-The_Flexibility_Trap_扩散语言模型任意顺序生成的推理陷阱.md",
+      "kind": "paper",
+      "ok": true,
+      "char_count": 84225,
+      "py_blocks": 2,
+      "py_ast_errors": 0,
+      "mermaid_blocks": 2,
+      "mermaid_errors": 0,
+      "external_urls": 0,
+      "source_count": 9,
+      "errors": [],
+      "warnings": [],
+      "runtime_smoke": [
+        {
+          "block_index": 1,
+          "start_line": 420,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": ".71% |  30.47% |  76.12% | 100.00%\nSemiAR_Block4          |    1.2013 |     2.90 |   0.23% |   0.94% |   3.75% |  15.00%\nArbitrary_ConfFirst    |    0.3922 |    10.75 |   0.00% |   0.00% |   0.00% |   0.00%\n解空间覆盖诊断 (k=64): AR-only 独解题目数 = 40/40, AO-only 独解题目数 = 0/40\n\n=== [实验 2] 边界条件对照：双向强约束满足任务 (类 Sudoku/逆向规划) ===\nAR_Order 准确率 = 15.50%  vs.  Arbitrary_ConfFirst 准确率 = 90.50%\nALL ASSERTIONS PASSED!",
+          "stderr_tail": ""
+        },
+        {
+          "block_index": 2,
+          "start_line": 785,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "=== MiniLLaDA + JustGRPO 端到端行为与并行解码保留验真 ===\n[似然估计方差] 单次 MC ELBO 标准差 = 0.6339  vs.  JustGRPO 精确原位 AR 似然标准差 = 0.000000\n[预训练基线]   AR 推理准确率 = 48.44% | 双向并行(tau=0.72) = 46.88% (均步数 2.45/6)\n[JustGRPO后]   AR 推理准确率 = 92.19% | 高保真并行(tau=0.90) = 90.62% (均步数 1.89/6, 加速 3.17x) | 高吞吐并行(tau=0.72) = 80.47% (均步数 1.27/6, 加速 4.71x)\n[权重流形偏移] ||Delta_theta||_2 / ||theta_0||_2 = 0.0824\nALL ASSERTIONS PASSED!",
+          "stderr_tail": ""
+        }
+      ]
+    },
+    {
+      "id": "PAP_18",
+      "path": "02-2024-2026顶会与核心论文精读/18-LLMs_Get_Lost_In_Multi-Turn_Conversation_多轮对话退化机理与评测.md",
+      "rel_path": "02-2024-2026顶会与核心论文精读/18-LLMs_Get_Lost_In_Multi-Turn_Conversation_多轮对话退化机理与评测.md",
+      "kind": "paper",
+      "ok": true,
+      "char_count": 77068,
+      "py_blocks": 2,
+      "py_ast_errors": 0,
+      "mermaid_blocks": 2,
+      "mermaid_errors": 0,
+      "external_urls": 0,
+      "source_count": 5,
+      "errors": [],
+      "warnings": [],
+      "runtime_smoke": [
+        {
+          "block_index": 1,
+          "start_line": 398,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "| P_bar= 45.6 | A90= 92.4 | U90_10= 88.8 | AvgAnsLen=298.0\n  Mode=snowball         | P_bar= 68.8 | A90= 92.8 | U90_10= 67.2 | AvgAnsLen=290.3\n  Mode=recap            | P_bar= 78.8 | A90=100.0 | U90_10= 56.4 | AvgAnsLen=325.4\n  Mode=time_travel_fork | P_bar= 91.6 | A90=100.0 | U90_10= 13.2 | AvgAnsLen=185.6\n[Pass 4] All 7-mode Sharded/Recap/Snowball/Time-Travel-Fork behavioral assertions PASSED.",
+          "stderr_tail": ""
+        },
+        {
+          "block_index": 2,
+          "start_line": 759,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "2 (AsstPollution=0.480), TimeTravelFork=0.738\n[Loss-in-Middle-Turns] Turn1=0.0085, Mid(2-4)Avg=0.0041, Turn8=0.0761\n[T=0 Cascade] Full(AT=0) U90_10=2.5 vs Sharded(AT=0,UT=0) U90_10=28.3\n[Abstention Gate] {'raw_acc': 44.67, 'gated_acc': 75.67, 'raw_bloat_ratio': 2.01, 'gated_bloat_ratio': 1.35}\n[All Assertions Passed] Multi-turn attention pollution, U-curve, T=0 cascade & abstention gate verified.",
+          "stderr_tail": ""
+        }
+      ]
+    },
+    {
+      "id": "PAP_19",
+      "path": "02-2024-2026顶会与核心论文精读/19-Transformers_are_Inherently_Succinct_表达简洁性理论突破.md",
+      "rel_path": "02-2024-2026顶会与核心论文精读/19-Transformers_are_Inherently_Succinct_表达简洁性理论突破.md",
+      "kind": "paper",
+      "ok": true,
+      "char_count": 83832,
+      "py_blocks": 2,
+      "py_ast_errors": 0,
+      "mermaid_blocks": 2,
+      "mermaid_errors": 0,
+      "external_urls": 0,
+      "source_count": 7,
+      "errors": [],
+      "warnings": [],
+      "runtime_smoke": [
+        {
+          "block_index": 1,
+          "start_line": 491,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "units | min_LTL >=  8 | PASS\nN= 5 | cols=2^5=32 | seq_len=386 | Transformer d=13 | min_DFA/NFA >= 2^32 | min_FP16_RNN >=  2 units | min_LTL >= 16 | PASS\nN= 6 | cols=2^6=64 | seq_len=898 | Transformer d=14 | min_DFA/NFA >= 2^64 | min_FP16_RNN >=  4 units | min_LTL >= 32 | PASS\nCorridor Tiling (N=5, width=32, rows=5): valid_violations=0, corrupted_violations=2 | PASS\nALL SCRIPT 1 ASSERTIONS PASSED!",
+          "stderr_tail": ""
+        },
+        {
+          "block_index": 2,
+          "start_line": 817,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": ".37%\n\n--- Exact Myhill-Nerode Minimal DFA & EXPSPACE Summary-Table Audit ---\nN=1 | universe 2^N= 2 | EXPSPACE summary_bits= 2 | min_DFA=2^(2^N)=  4 | verified_MN_pairs=    6\nN=2 | universe 2^N= 4 | EXPSPACE summary_bits= 4 | min_DFA=2^(2^N)= 16 | verified_MN_pairs=  120\nN=3 | universe 2^N= 8 | EXPSPACE summary_bits= 8 | min_DFA=2^(2^N)=256 | verified_MN_pairs=32640\nALL SCRIPT 2 ASSERTIONS PASSED!",
+          "stderr_tail": ""
+        }
+      ]
+    },
+    {
+      "id": "PAP_20",
+      "path": "02-2024-2026顶会与核心论文精读/20-NeurIPS2026理论双最佳_流形表征度量与尺度敏感可学性.md",
+      "rel_path": "02-2024-2026顶会与核心论文精读/20-NeurIPS2026理论双最佳_流形表征度量与尺度敏感可学性.md",
+      "kind": "paper",
+      "ok": true,
+      "char_count": 90208,
+      "py_blocks": 2,
+      "py_ast_errors": 0,
+      "mermaid_blocks": 2,
+      "mermaid_errors": 0,
+      "external_urls": 0,
+      "source_count": 5,
+      "errors": [],
+      "warnings": [],
+      "runtime_smoke": [
+        {
+          "block_index": 1,
+          "start_line": 481,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "1.0000\n[PASS] Benchmark B (Rich vs Lazy Local Warping, analytical d_MSA=0.7191): d_MSA=0.7195, s_MSA=0.2805, Linear_CKA=1.0000, RBF_CKA=1.0000, Procrustes=0.9995, RSA=1.0000, Geodesic_RSA=0.9998\n[PASS] Benchmark C (Fisher-Rao Statistical Manifold Reparameterization): FisherRao_s_MSA=1.000000, FisherRao_d_MSA=0.000000, Param_Linear_CKA=0.648863\nALL MSA RIEMANNIAN & FISHER-RAO VERIFICATIONS PASSED.",
+          "stderr_tail": ""
+        },
+        {
+          "block_index": 2,
+          "start_line": 889,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "=50000, n=500):\n  - Estimable W1 (finite fat_gamma): true=0.1987, plugin=0.1959, abs_err=0.0028\n  - Non-Estimable TV (infinite fat_gamma): plugin_TV(P_hat, P)=0.9683 (COLLAPSED!), plugin_TV(P_hat, Q0)=0.9804 vs true=0.2300\n  - Scheffe-Yatracos 3-Weak Tournament: chosen=Q0, TV(P, Q_hat)=0.2300, opt=0.2300, ratio=1.000 (<= 3.0)\nALL SCALE-SENSITIVE SHATTERING & IPM EVALUABILITY VERIFICATIONS PASSED.",
+          "stderr_tail": ""
+        }
+      ]
+    },
+    {
+      "id": "PAP_21",
+      "path": "02-2024-2026顶会与核心论文精读/21-Evolving_Infra_面向Agent工作负载的自适应推理服务.md",
+      "rel_path": "02-2024-2026顶会与核心论文精读/21-Evolving_Infra_面向Agent工作负载的自适应推理服务.md",
+      "kind": "paper",
+      "ok": true,
+      "char_count": 82172,
+      "py_blocks": 2,
+      "py_ast_errors": 0,
+      "mermaid_blocks": 2,
+      "mermaid_errors": 0,
+      "external_urls": 0,
+      "source_count": 5,
+      "errors": [],
+      "warnings": [],
+      "runtime_smoke": [
+        {
+          "block_index": 1,
+          "start_line": 407,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "| switches=0\n[Restart Elastic PD]   E2E=123156.3ms | P95_TTFT=98713.6ms | switches=3\n[Evolving Symmetric]   E2E=22600.2ms | P95_TTFT=3531.8ms | switches=3 | splits=[('coding_prefill_burst', 14, 2), ('math_decode_wave', 2, 14), ('computer_use_obs', 12, 4)]\n[Speedup vs Static PD] Mean E2E: 1.45x | P95 TTFT: 5.21x\n[Stationary Ablation]  Settled in 0 switch(es), E2E=5045.9ms -> ALL ASSERTIONS PASSED.",
+          "stderr_tail": ""
+        },
+        {
+          "block_index": 2,
+          "start_line": 735,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "[Baseline LRU+RR]      Mean_JCT=34.63s | P95_TTFT=10165.0ms | KV_Hit=2.4% | Recompute_Toks=1343488 | Premature_Evict=741\n[Evolving Infra DAG]   Mean_JCT=22.53s | P95_TTFT=3560.0ms | KV_Hit=63.1% | Recompute_Toks=507904 | Premature_Evict=0\n[Improvement Summary]  P95 TTFT Speedup=2.86x | JCT Delta=12.10s\n[Agent DAG + Branch KV Sim] ALL ASSERTIONS PASSED.",
+          "stderr_tail": ""
+        }
+      ]
+    },
+    {
+      "id": "PAP_22",
+      "path": "02-2024-2026顶会与核心论文精读/22-Scaling_Proactive_Compute_Agent主动预计算与测试时算力经济学.md",
+      "rel_path": "02-2024-2026顶会与核心论文精读/22-Scaling_Proactive_Compute_Agent主动预计算与测试时算力经济学.md",
+      "kind": "paper",
+      "ok": true,
+      "char_count": 69769,
+      "py_blocks": 2,
+      "py_ast_errors": 0,
+      "mermaid_blocks": 2,
+      "mermaid_errors": 0,
+      "external_urls": 0,
+      "source_count": 6,
+      "errors": [],
+      "warnings": [],
+      "runtime_smoke": [
+        {
+          "block_index": 1,
+          "start_line": 416,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "| Reactive=USD 0.3200 | Proactive=USD 0.1936 | Net Savings=+39.50%\nK=10 queries | Reactive=USD 0.6400 | Proactive=USD 0.2556 | Net Savings=+60.06%\nK=50 queries | Reactive=USD 3.2000 | Proactive=USD 0.7516 | Net Savings=+76.51%\n\n=== 3. Context Rot 下的单 Agent 最优停止预算 P* ===\nDiscovery slowdown (1k -> 128k): 8.47x | Optimal P*=85,700 tok | Net Value=USD 0.7966\n\nALL ECONOMICS & SAFETY ASSERTIONS PASSED.",
+          "stderr_tail": ""
+        },
+        {
+          "block_index": 2,
+          "start_line": 729,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "out ===\nSingle-Agent 128k coverage=64.6% (rot_at=64000) | 4-Scout Hierarchical coverage=85.0%\n\n=== 3. 在线 Tool-Wait 重叠仿真 (复现 MLE-Bench 3%-12% 活跃比与 1.6x-2.0x 提速) ===\nReactive=55.6 min (active LLM=8.6%) | Proactive=33.7 min | Speedup=1.65x\n\n=== 4. SWAN 宽域只读无损命中与 CoW 脏写拦截验真 ===\nWide-Read containment hit=True (16 lines) | Stale CoW commit safely aborted=True\n\nALL RUNTIME & ISOLATION ASSERTIONS PASSED.",
+          "stderr_tail": ""
+        }
+      ]
+    },
+    {
+      "id": "PAP_23",
+      "path": "02-2024-2026顶会与核心论文精读/23-Evidence-Linked_Memory_WikiTrace_证据绑定防Agent记忆退化.md",
+      "rel_path": "02-2024-2026顶会与核心论文精读/23-Evidence-Linked_Memory_WikiTrace_证据绑定防Agent记忆退化.md",
+      "kind": "paper",
+      "ok": true,
+      "char_count": 78462,
+      "py_blocks": 2,
+      "py_ast_errors": 0,
+      "mermaid_blocks": 2,
+      "mermaid_errors": 0,
+      "external_urls": 0,
+      "source_count": 6,
+      "errors": [],
+      "warnings": [],
+      "runtime_smoke": [
+        {
+          "block_index": 1,
+          "start_line": 469,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "'refund_id': 'RF-ORD-2026', 'ok': True}\n[场景B 查单] WikiTrace     -> ok=True | triggered=False | tool_calls=0 | 快速路径零下钻成功: {'status': 200, 'order_id': 'ORD-2027', 'state': 'DELIVERED', 'ok': True}\n[场景C 指纹防护] 成功拦截陈旧语料: 拒绝加载陈旧语料！语料指纹=c9c156b5930980ad，当前运行指纹=f4251e4c2bd08b89\n[场景D 完整性防护] 成功拦截篡改轨迹: 原始轨迹完整性校验失败 (step-0007)：expected=5cc1a19d9c26, actual=229ba25431b6\nALL WIKITRACE ENGINE ASSERTIONS PASSED!",
+          "stderr_tail": ""
+        },
+        {
+          "block_index": 2,
+          "start_line": 1037,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "> WikiTrace: kappa_eff=0.296<1 (亚临界收敛), q_40=11.29%, 理论不动点 q*=11.37%, 长程有效使用误差=3.18%\n[验真3 贝叶斯最优门控] 理论 tau*=0.1067, 经验最优 tau_emp=0.1050\n  -> Never Descend (0%):   Risk=3.0184, FailRate=20.18%, Cost=1.000x\n  -> Always Descend (100%): Risk=2.3704, FailRate=8.55%, Cost=1.515x\n  -> WikiTrace Gate (60.0%): Risk=2.1974, FailRate=8.89%, Cost=1.309x\nALL PYTORCH WIKITRACE MATHEMATICAL VERIFICATIONS PASSED!",
+          "stderr_tail": ""
+        }
+      ]
+    },
+    {
+      "id": "PAP_24",
+      "path": "02-2024-2026顶会与核心论文精读/24-Read_Less_Solve_More_SparseRead_Agent外部内容稀疏阅读控制.md",
+      "rel_path": "02-2024-2026顶会与核心论文精读/24-Read_Less_Solve_More_SparseRead_Agent外部内容稀疏阅读控制.md",
+      "kind": "paper",
+      "ok": true,
+      "char_count": 83760,
+      "py_blocks": 2,
+      "py_ast_errors": 0,
+      "mermaid_blocks": 2,
+      "mermaid_errors": 0,
+      "external_urls": 0,
+      "source_count": 6,
+      "errors": [],
+      "warnings": [],
+      "runtime_smoke": [
+        {
+          "block_index": 1,
+          "start_line": 448,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "[PASS] SparseRead Controller Verified | High-Sparsity Exposure=10.3% | Table Exposure=199/11425 chars (1.74%) | Gate Pre-Delivery=1.875L (<=2L) vs Post-Delivery=2.096L (>2L)",
+          "stderr_tail": ""
+        },
+        {
+          "block_index": 2,
+          "start_line": 984,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "000 | cached_bill=21000.0 | attn_mass=1.000 | score=0.6750\nNative-Fit (80.0%)   | Forced Sparse (No Gate) | raw= 29150 | replay= 424950 | cached_bill=68730.0 | attn_mass=0.971 | score=0.8924\nNative-Fit (80.0%)   | SparseRead (Full Gate)  | raw= 15000 | replay= 135000 | cached_bill=27000.0 | attn_mass=0.995 | score=0.9900\n[PASS] PyTorch IG Progressive Reading & Pareto Frontier Simulation Verified!",
+          "stderr_tail": ""
+        }
+      ]
+    },
+    {
+      "id": "PAP_25",
+      "path": "02-2024-2026顶会与核心论文精读/25-注意力洞察推理模型_ASAG早停与Preplan-and-Anchor策略优化.md",
+      "rel_path": "02-2024-2026顶会与核心论文精读/25-注意力洞察推理模型_ASAG早停与Preplan-and-Anchor策略优化.md",
+      "kind": "paper",
+      "ok": true,
+      "char_count": 65452,
+      "py_blocks": 2,
+      "py_ast_errors": 0,
+      "mermaid_blocks": 2,
+      "mermaid_errors": 0,
+      "external_urls": 0,
+      "source_count": 5,
+      "errors": [],
+      "warnings": [],
+      "runtime_smoke": [
+        {
+          "block_index": 1,
+          "start_line": 446,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "[ASAG Verifier PASS] States verified: A=vanilla_generation (H=0.812) | B=trap_escaping_jump_prompt (H=0.703, C=0.88) | C=convergence_boosting_logits_injection (prob 0.0456->0.2673) | D=attention_guided_early_exit (dH=0.0145, C=0.91)",
+          "stderr_tail": ""
+        },
+        {
+          "block_index": 2,
+          "start_line": 684,
+          "runnable_main": true,
+          "status": "passed",
+          "returncode": 0,
+          "stdout_tail": "[Preplan-and-Anchor Verifier PASS] Tiled-vs-Exact max err: WAAD=0.00e+00, FAI=0.00e+00 | Rhythm Grad Concentration: uniform=1.00x -> coupled=6.92x",
+          "stderr_tail": ""
+        }
+      ]
+    }
+  ]
+}

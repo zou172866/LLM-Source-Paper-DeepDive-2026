@@ -1,0 +1,38 @@
+{
+  "id": "PAP_15",
+  "kind": "paper",
+  "title": "FlashAttention-4：Blackwell 非对称硬件缩放与算子流水协同设计",
+  "track": "Track B Infra / CUDA 算子",
+  "paper": "FlashAttention-4: Algorithm and Kernel Pipelining Co-Design for Asymmetric Hardware Scaling (arXiv:2603.05451, Dao-AILab)",
+  "rel_path": "02-2024-2026顶会与核心论文精读/15-FlashAttention-4_Blackwell非对称硬件缩放与算子流水协同设计.md",
+  "arxiv_id": "2603.05451",
+  "venue_year": "arXiv:2603.05451 (2026.03) / MLSys 2026",
+  "sources": [
+    {
+      "title": "FlashAttention-4: Algorithm and Kernel Pipelining Co-Design for Asymmetric Hardware Scaling (arXiv:2603.05451)",
+      "url": "https://arxiv.org/abs/2603.05451",
+      "type": "paper"
+    },
+    {
+      "title": "Dao-AILab/flash-attention Official Repository (FlashAttention-4 CuTe-DSL)",
+      "url": "https://github.com/Dao-AILab/flash-attention",
+      "type": "official_repo"
+    },
+    {
+      "title": "FlashAttention-4 CuTe-DSL Source Tree (flash_attn/cute)",
+      "url": "https://github.com/Dao-AILab/flash-attention/tree/main/flash_attn/cute",
+      "type": "official_repo"
+    },
+    {
+      "title": "FlashAttention-4 CuTe-DSL Softmax Kernel Implementation (softmax.py)",
+      "url": "https://github.com/Dao-AILab/flash-attention/blob/main/flash_attn/cute/softmax.py",
+      "type": "official_repo"
+    },
+    {
+      "title": "Tri Dao Official Research Page — FlashAttention-4 Overview",
+      "url": "https://tridao.me",
+      "type": "official_blog"
+    }
+  ],
+  "one_line_summary": "直击 Blackwell 非对称硬件缩放（Tensor Core 翻倍但 SFU 与 SMEM 带宽停滞），以 tcgen05.mma+TMEM 流水线、3 阶多项式软件模拟 exp2、条件重缩放跳过、反向 2-CTA MMA 及 Python 嵌入式 CuTe-DSL 实现 B200 BF16 高达 1613 TFLOPs/s（71% 利用率），是 2026 Infra/CUDA 算子二三面核心必考。"
+}

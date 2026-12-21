@@ -1,0 +1,92 @@
+{
+  "id": "SRC_02",
+  "kind": "source",
+  "title": "SGLang RadixAttention 与约束解码源码精读",
+  "track": "Track B Infra / Track C Agent",
+  "repo": "sgl-project/sglang",
+  "rel_path": "01-顶级开源仓库源码精读/02-SGLang_RadixAttention与约束解码源码精读.md",
+  "version_scope": "sgl-project/sglang main (v0.4.x–v0.5.x, 2025–2026 演进主线)",
+  "sources": [
+    {
+      "title": "sgl-project/sglang 官方开源主仓库",
+      "url": "https://github.com/sgl-project/sglang",
+      "type": "official_repo"
+    },
+    {
+      "title": "SGLang RadixCache 源码 (python/sglang/srt/mem_cache/radix_cache.py)",
+      "url": "https://github.com/sgl-project/sglang/blob/main/python/sglang/srt/mem_cache/radix_cache.py",
+      "type": "official_repo"
+    },
+    {
+      "title": "SGLang Scheduler 源码 (python/sglang/srt/managers/scheduler.py)",
+      "url": "https://github.com/sgl-project/sglang/blob/main/python/sglang/srt/managers/scheduler.py",
+      "type": "official_repo"
+    },
+    {
+      "title": "SGLang XGrammar 约束解码后端源码 (python/sglang/srt/constrained/xgrammar_backend.py)",
+      "url": "https://github.com/sgl-project/sglang/blob/main/python/sglang/srt/constrained/xgrammar_backend.py",
+      "type": "official_repo"
+    },
+    {
+      "title": "SGLang FlashInfer Attention 后端源码 (python/sglang/srt/layers/attention/flashinfer_backend.py)",
+      "url": "https://github.com/sgl-project/sglang/blob/main/python/sglang/srt/layers/attention/flashinfer_backend.py",
+      "type": "official_repo"
+    },
+    {
+      "title": "SGLang PD Disaggregation 抽象传输连接层源码 (python/sglang/srt/disaggregation/base/conn.py)",
+      "url": "https://github.com/sgl-project/sglang/blob/main/python/sglang/srt/disaggregation/base/conn.py",
+      "type": "official_repo"
+    },
+    {
+      "title": "SGLang 论文：Efficient Execution of Structured Language Model Programs (arXiv:2312.07104)",
+      "url": "https://arxiv.org/abs/2312.07104",
+      "type": "paper"
+    },
+    {
+      "title": "XGrammar 论文：Flexible and Efficient Structured Generation Engine for Large Language Models (arXiv:2411.15100)",
+      "url": "https://arxiv.org/abs/2411.15100",
+      "type": "paper"
+    },
+    {
+      "title": "LMSYS 官方工程博客：SGLang v0.4 Zero-Overhead Batch Scheduler, Cache-Aware Load Balancer, Faster Structured Outputs",
+      "url": "https://lmsys.org/blog/2024-12-04-sglang-v0-4/",
+      "type": "official_blog"
+    },
+    {
+      "title": "LMSYS 官方工程博客：Deploying DeepSeek with PD Disaggregation and Large-Scale Expert Parallelism on 96 H100 GPUs",
+      "url": "https://lmsys.org/blog/2025-05-05-large-scale-ep/",
+      "type": "official_blog"
+    },
+    {
+      "title": "LMSYS 官方工程博客：SGLang HiCache: Fast Hierarchical KV Caching with Your Favorite Storage Backends",
+      "url": "https://lmsys.org/blog/2025-09-10-sglang-hicache/",
+      "type": "official_blog"
+    }
+  ],
+  "key_files_verified": [
+    "python/sglang/srt/mem_cache/radix_cache.py",
+    "python/sglang/srt/mem_cache/hiradix_cache.py",
+    "python/sglang/srt/mem_cache/memory_pool.py",
+    "python/sglang/srt/mem_cache/allocator.py",
+    "python/sglang/srt/managers/scheduler.py",
+    "python/sglang/srt/managers/req.py",
+    "python/sglang/srt/managers/schedule_batch.py",
+    "python/sglang/srt/managers/schedule_policy.py",
+    "python/sglang/srt/managers/tp_worker.py",
+    "python/sglang/srt/managers/tp_worker_overlap_thread.py",
+    "python/sglang/srt/managers/tokenizer_manager.py",
+    "python/sglang/srt/managers/detokenizer_manager.py",
+    "python/sglang/srt/constrained/base_grammar_backend.py",
+    "python/sglang/srt/constrained/xgrammar_backend.py",
+    "python/sglang/srt/constrained/outlines_backend.py",
+    "python/sglang/srt/disaggregation/base/conn.py",
+    "python/sglang/srt/disaggregation/prefill.py",
+    "python/sglang/srt/disaggregation/decode.py",
+    "python/sglang/srt/disaggregation/mooncake/conn.py",
+    "python/sglang/srt/disaggregation/nixl/conn.py",
+    "python/sglang/srt/layers/attention/flashinfer_backend.py",
+    "python/sglang/srt/model_executor/model_runner.py",
+    "python/sglang/srt/model_executor/forward_batch_info.py"
+  ],
+  "one_line_summary": "穿透拆解 SGLang SRT 引擎四大支柱：RadixCache 前缀树分裂与引用计数驱逐、Zero-Overhead Overlap 调度与 FutureMap 流水线、XGrammar 上下文无关位掩码与 Jump-Forward 跳转前瞻、以及 Mooncake/NIXL PD 分离传输与 FlashInfer 后端协同。"
+}

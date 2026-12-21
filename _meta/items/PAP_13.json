@@ -1,0 +1,33 @@
+{
+  "id": "PAP_13",
+  "kind": "paper",
+  "title": "MiniMax MFlashKV 与 MSA2：NVMe SSD 模型-存储协同 KV 缓存架构",
+  "track": "Track B Infra + Track A 模型存储协同",
+  "paper": "MiniMax MFlashKV & MiniMax Sparse Attention 2 (MSA2) / MiniMax-M4 Model-Storage Co-Design (2026.12)",
+  "rel_path": "02-2024-2026顶会与核心论文精读/13-MiniMax_MFlashKV与MSA2_NVMe_SSD模型存储协同KV缓存架构.md",
+  "arxiv_id": "2612.09588 / 2612.07395 / 2612.11484 (Repo: MiniMax-AI/MFlashKV, 2026.12)",
+  "venue_year": "arXiv 2026.12 (MiniMax-M4 Production Architecture & Open-Source Engine)",
+  "sources": [
+    {
+      "title": "MFlashKV: LLM Model and Storage Infrastructure Co-Design for High-Performance Sparse Attention Serving (arXiv:2612.09588)",
+      "url": "https://arxiv.org/abs/2612.09588",
+      "type": "paper"
+    },
+    {
+      "title": "MiniMax Sparse Attention 2: Hardware-Efficient Long-Context Modeling at Frontier Scale (arXiv:2612.07395)",
+      "url": "https://arxiv.org/abs/2612.07395",
+      "type": "paper"
+    },
+    {
+      "title": "MiniMax-M4: Scaling Model Intelligence Under Compute Constraints (arXiv:2612.11484)",
+      "url": "https://arxiv.org/abs/2612.11484",
+      "type": "paper"
+    },
+    {
+      "title": "MiniMax-AI/MFlashKV: Open-Source GPU/NPU-Driven NVMe KV Cache Storage Engine (MIT License)",
+      "url": "https://github.com/MiniMax-AI/MFlashKV",
+      "type": "official_repo"
+    }
+  ],
+  "one_line_summary": "MiniMax 2026.12 模型-存储原生协同突破：以 MSA2 128头共享256维(192无旋转V+64 RoPE K)将单Token KV压至1/4并精准对齐4 KiB NVMe物理页，借训练期确定性2-Layer Lookahead与零CPU内核旁路直连(RoCEv2 GPUDirect/昇腾UDMA/mflashkv_target.ko)，在768并发长程回放实现14.2 ms TPOT(相对全HBM损失<1%)、对比Janus提速1.5-1.8x且介质降本约99.4%。"
+}

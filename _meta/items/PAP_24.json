@@ -1,0 +1,43 @@
+{
+  "id": "PAP_24",
+  "kind": "paper",
+  "title": "Read Less, Solve More (SparseRead)：长程 Agent 外部内容稀疏阅读控制层",
+  "track": "Track C Agent / 上下文工程",
+  "paper": "Read Less, Solve More: Token-Efficient Sparse Reading of External Content for AI Agents (arXiv:2608.22237)",
+  "rel_path": "02-2024-2026顶会与核心论文精读/24-Read_Less_Solve_More_SparseRead_Agent外部内容稀疏阅读控制.md",
+  "arxiv_id": "2608.22237",
+  "venue_year": "arXiv 2026.08 (v3 2026.11)",
+  "sources": [
+    {
+      "title": "Read Less, Solve More: Token-Efficient Sparse Reading of External Content for AI Agents (arXiv:2608.22237)",
+      "url": "https://arxiv.org/abs/2608.22237",
+      "type": "paper"
+    },
+    {
+      "title": "SparseRead Official GitHub Repository (Liuzedooong/SparseReading)",
+      "url": "https://github.com/Liuzedooong/SparseReading",
+      "type": "official_repo"
+    },
+    {
+      "title": "Read Less, Solve More on Hugging Face Daily Papers (2608.22237)",
+      "url": "https://huggingface.co/papers/2608.22237",
+      "type": "paper"
+    },
+    {
+      "title": "SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering (arXiv:2405.15793)",
+      "url": "https://arxiv.org/abs/2405.15793",
+      "type": "paper"
+    },
+    {
+      "title": "SWE-Pruner: Self-Adaptive Context Pruning for Coding Agents (arXiv:2601.16746)",
+      "url": "https://arxiv.org/abs/2601.16746",
+      "type": "paper"
+    },
+    {
+      "title": "The Complexity Trap: Simple Observation Masking Is as Efficient as LLM Summarization for Agent Context Management (arXiv:2508.21433)",
+      "url": "https://arxiv.org/abs/2508.21433",
+      "type": "paper"
+    }
+  ],
+  "one_line_summary": "提出无需重训、跨框架可复用的外部内容准入控制层 SparseRead，通过 Read Intent Protocol（双层意图与 SHA-256 证据覆盖）、Adaptive Reader Backends（95% Wilson 下界约束最小成本选型）与 Budgeted Read Gate（预检 2L 滑雪租赁紧界及忠实全量回退），在 6 大前沿模型与 5 大场景 30 组评测中最高削减 92.9% Token 与 89.0% 端到端耗时并在 29/30 组保持或反超任务质量。"
+}

@@ -1,0 +1,93 @@
+{
+  "id": "SRC_05",
+  "kind": "source",
+  "title": "veRL HybridEngine 与 RLVR 后训练源码精读",
+  "track": "Track A 后训练算法 + Track B 训推 Infra",
+  "repo": "volcengine/verl",
+  "rel_path": "01-顶级开源仓库源码精读/05-veRL_HybridEngine与RLVR后训练源码精读.md",
+  "version_scope": "volcengine/verl main 主干（对齐 HybridFlow EuroSys 2025 论文 arXiv:2409.19256、DAPO 论文 arXiv:2503.14476 及 2025–2026 v0.4–v0.6+ 主干演进：FSDP2 DTensor + layered_summon、vLLM V1 sleep/wake_up、AgentLoop 异步多轮与 ModelEngine 抽象）",
+  "sources": [
+    {
+      "title": "veRL Official Repository (volcengine/verl)",
+      "url": "https://github.com/volcengine/verl",
+      "type": "official_repo"
+    },
+    {
+      "title": "veRL Official Documentation (ReadTheDocs)",
+      "url": "https://verl.readthedocs.io/en/latest/",
+      "type": "official_docs"
+    },
+    {
+      "title": "veRL Source: verl/trainer/ppo/ray_trainer.py (RayPPOTrainer & ResourcePoolManager)",
+      "url": "https://github.com/volcengine/verl/blob/main/verl/trainer/ppo/ray_trainer.py",
+      "type": "official_repo"
+    },
+    {
+      "title": "veRL Source: verl/trainer/ppo/core_algos.py (GRPO/DAPO Advantage, Clip-Higher, agg_loss & low_var_kl)",
+      "url": "https://github.com/volcengine/verl/blob/main/verl/trainer/ppo/core_algos.py",
+      "type": "official_repo"
+    },
+    {
+      "title": "veRL Source: verl/workers/sharding_manager/fsdp_vllm.py (FSDPVLLMShardingManager)",
+      "url": "https://github.com/volcengine/verl/blob/main/verl/workers/sharding_manager/fsdp_vllm.py",
+      "type": "official_repo"
+    },
+    {
+      "title": "veRL Source: verl/workers/sharding_manager/megatron_vllm.py (MegatronVLLMShardingManager)",
+      "url": "https://github.com/volcengine/verl/blob/main/verl/workers/sharding_manager/megatron_vllm.py",
+      "type": "official_repo"
+    },
+    {
+      "title": "veRL Source: verl/single_controller/ray/base.py (RayWorkerGroup, RayResourcePool & create_colocated_worker_cls)",
+      "url": "https://github.com/volcengine/verl/blob/main/verl/single_controller/ray/base.py",
+      "type": "official_repo"
+    },
+    {
+      "title": "veRL Source: verl/protocol.py (DataProto & DataProtoFuture)",
+      "url": "https://github.com/volcengine/verl/blob/main/verl/protocol.py",
+      "type": "official_repo"
+    },
+    {
+      "title": "veRL Source: verl/utils/seqlen_balancing.py (calculate_workload & karmarkar_karp LDM)",
+      "url": "https://github.com/volcengine/verl/blob/main/verl/utils/seqlen_balancing.py",
+      "type": "official_repo"
+    },
+    {
+      "title": "veRL Recipe: recipe/dapo/dapo_ray_trainer.py (RayDAPOTrainer & filter_groups Dynamic Sampling)",
+      "url": "https://github.com/volcengine/verl/blob/main/recipe/dapo/dapo_ray_trainer.py",
+      "type": "official_repo"
+    },
+    {
+      "title": "HybridFlow: A Flexible and Efficient RLHF Framework (EuroSys 2025, arXiv:2409.19256)",
+      "url": "https://arxiv.org/abs/2409.19256",
+      "type": "paper"
+    },
+    {
+      "title": "DAPO: An Open-Source LLM Reinforcement Learning System at Scale (arXiv:2503.14476)",
+      "url": "https://arxiv.org/abs/2503.14476",
+      "type": "paper"
+    }
+  ],
+  "key_files_verified": [
+    "verl/protocol.py",
+    "verl/single_controller/base/decorator.py",
+    "verl/single_controller/ray/base.py",
+    "verl/trainer/main_ppo.py",
+    "verl/trainer/ppo/ray_trainer.py",
+    "verl/trainer/ppo/core_algos.py",
+    "verl/workers/fsdp_workers.py",
+    "verl/workers/megatron_workers.py",
+    "verl/workers/actor/dp_actor.py",
+    "verl/workers/rollout/vllm_rollout/vllm_rollout_spmd.py",
+    "verl/workers/sharding_manager/fsdp_vllm.py",
+    "verl/workers/sharding_manager/fsdp_sglang.py",
+    "verl/workers/sharding_manager/megatron_vllm.py",
+    "verl/workers/reward_manager/naive.py",
+    "verl/workers/reward_manager/dapo.py",
+    "verl/workers/reward_manager/prime.py",
+    "verl/utils/seqlen_balancing.py",
+    "verl/experimental/agent_loop/agent_loop.py",
+    "recipe/dapo/dapo_ray_trainer.py"
+  ],
+  "one_line_summary": "源码级穿透 veRL 单控制器+多 Worker 编排（RayWorkerGroup/DataProto）、3D-HybridEngine 零冗余权重重分片与 KV Cache 卸载/恢复（layered_summon/vLLM Sleep Mode）、GRPO/DAPO 算法内核与 Karmarkar-Karp 序列均衡，配套双份可运行 PyTorch 验真代码、三档定量账本与 P0 排障闭环。"
+}

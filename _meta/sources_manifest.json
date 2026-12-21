@@ -1,0 +1,1460 @@
+{
+  "generated_at": "2026-12-20 11:49:25",
+  "model": "Gemini 4 Neon Extra High",
+  "total_docs": 32,
+  "total_verified_sources": 207,
+  "banned_domain_hits": 0,
+  "items": [
+    {
+      "id": "SRC_01",
+      "kind": "source",
+      "track": "Track B Infra（全员通用）",
+      "title": "vLLM V1 引擎核心源码精读",
+      "rel_path": "01-顶级开源仓库源码精读/01-vLLM_V1引擎核心源码精读.md",
+      "repo_or_paper": "vllm-project/vllm",
+      "version_or_venue": "vllm-project/vllm 主干 V1 架构（覆盖 v0.8–v0.16 经典 V1 路径及 2026 主干 AsyncScheduler、Hybrid KV Cache Coordinator、Dual-Mode CUDA Graph 与 Model Runner V2 演进）",
+      "arxiv_id": "",
+      "one_line_summary": "穿透 vLLM V1 从 ZeroMQ 多进程解耦、Unified Token-Budget 调度、O(1) 侵入式分页 KV 块池与 APC 哈希前缀树、Persistent Batch 与双模 CUDA Graph 到 FlashAttention/PagedAttention 算子分发的全栈核心源码，含两段可运行最小等价验真、显存带宽账本与 P0 排障实战。",
+      "sources": [
+        {
+          "title": "vllm-project/vllm Official GitHub Repository",
+          "url": "https://github.com/vllm-project/vllm",
+          "type": "official_repo"
+        },
+        {
+          "title": "vLLM V1 EngineCore Source (vllm/v1/engine/core.py)",
+          "url": "https://github.com/vllm-project/vllm/blob/main/vllm/v1/engine/core.py",
+          "type": "official_repo"
+        },
+        {
+          "title": "vLLM V1 Unified Scheduler Source (vllm/v1/core/sched/scheduler.py)",
+          "url": "https://github.com/vllm-project/vllm/blob/main/vllm/v1/core/sched/scheduler.py",
+          "type": "official_repo"
+        },
+        {
+          "title": "vLLM V1 KVCacheManager & BlockPool Source (vllm/v1/core/kv_cache_manager.py)",
+          "url": "https://github.com/vllm-project/vllm/blob/main/vllm/v1/core/kv_cache_manager.py",
+          "type": "official_repo"
+        },
+        {
+          "title": "vLLM V1 BlockPool Source (vllm/v1/core/block_pool.py)",
+          "url": "https://github.com/vllm-project/vllm/blob/main/vllm/v1/core/block_pool.py",
+          "type": "official_repo"
+        },
+        {
+          "title": "vLLM V1 Alpha Release Engineering Blog: Architecture Deep Dive",
+          "url": "https://blog.vllm.ai/2025/01/27/v1-alpha-release.html",
+          "type": "official_blog"
+        },
+        {
+          "title": "vLLM Official Design Docs: Architecture Overview",
+          "url": "https://docs.vllm.ai/en/latest/design/architecture_overview/",
+          "type": "official_docs"
+        },
+        {
+          "title": "vLLM Official Design Docs: Automatic Prefix Caching",
+          "url": "https://docs.vllm.ai/en/latest/design/prefix_caching/",
+          "type": "official_docs"
+        },
+        {
+          "title": "vLLM Official Design Docs: CUDA Graphs",
+          "url": "https://docs.vllm.ai/en/latest/design/cuda_graphs/",
+          "type": "official_docs"
+        },
+        {
+          "title": "vLLM Official Design Docs: Hybrid KV Cache Manager",
+          "url": "https://docs.vllm.ai/en/latest/design/hybrid_kv_cache_manager/",
+          "type": "official_docs"
+        },
+        {
+          "title": "Efficient Memory Management for Large Language Model Serving with PagedAttention (SOSP 2023)",
+          "url": "https://arxiv.org/abs/2309.06180",
+          "type": "paper"
+        }
+      ]
+    },
+    {
+      "id": "SRC_02",
+      "kind": "source",
+      "track": "Track B Infra / Track C Agent",
+      "title": "SGLang RadixAttention 与约束解码源码精读",
+      "rel_path": "01-顶级开源仓库源码精读/02-SGLang_RadixAttention与约束解码源码精读.md",
+      "repo_or_paper": "sgl-project/sglang",
+      "version_or_venue": "sgl-project/sglang main (v0.4.x–v0.5.x, 2025–2026 演进主线)",
+      "arxiv_id": "",
+      "one_line_summary": "穿透拆解 SGLang SRT 引擎四大支柱：RadixCache 前缀树分裂与引用计数驱逐、Zero-Overhead Overlap 调度与 FutureMap 流水线、XGrammar 上下文无关位掩码与 Jump-Forward 跳转前瞻、以及 Mooncake/NIXL PD 分离传输与 FlashInfer 后端协同。",
+      "sources": [
+        {
+          "title": "sgl-project/sglang 官方开源主仓库",
+          "url": "https://github.com/sgl-project/sglang",
+          "type": "official_repo"
+        },
+        {
+          "title": "SGLang RadixCache 源码 (python/sglang/srt/mem_cache/radix_cache.py)",
+          "url": "https://github.com/sgl-project/sglang/blob/main/python/sglang/srt/mem_cache/radix_cache.py",
+          "type": "official_repo"
+        },
+        {
+          "title": "SGLang Scheduler 源码 (python/sglang/srt/managers/scheduler.py)",
+          "url": "https://github.com/sgl-project/sglang/blob/main/python/sglang/srt/managers/scheduler.py",
+          "type": "official_repo"
+        },
+        {
+          "title": "SGLang XGrammar 约束解码后端源码 (python/sglang/srt/constrained/xgrammar_backend.py)",
+          "url": "https://github.com/sgl-project/sglang/blob/main/python/sglang/srt/constrained/xgrammar_backend.py",
+          "type": "official_repo"
+        },
+        {
+          "title": "SGLang FlashInfer Attention 后端源码 (python/sglang/srt/layers/attention/flashinfer_backend.py)",
+          "url": "https://github.com/sgl-project/sglang/blob/main/python/sglang/srt/layers/attention/flashinfer_backend.py",
+          "type": "official_repo"
+        },
+        {
+          "title": "SGLang PD Disaggregation 抽象传输连接层源码 (python/sglang/srt/disaggregation/base/conn.py)",
+          "url": "https://github.com/sgl-project/sglang/blob/main/python/sglang/srt/disaggregation/base/conn.py",
+          "type": "official_repo"
+        },
+        {
+          "title": "SGLang 论文：Efficient Execution of Structured Language Model Programs (arXiv:2312.07104)",
+          "url": "https://arxiv.org/abs/2312.07104",
+          "type": "paper"
+        },
+        {
+          "title": "XGrammar 论文：Flexible and Efficient Structured Generation Engine for Large Language Models (arXiv:2411.15100)",
+          "url": "https://arxiv.org/abs/2411.15100",
+          "type": "paper"
+        },
+        {
+          "title": "LMSYS 官方工程博客：SGLang v0.4 Zero-Overhead Batch Scheduler, Cache-Aware Load Balancer, Faster Structured Outputs",
+          "url": "https://lmsys.org/blog/2024-12-04-sglang-v0-4/",
+          "type": "official_blog"
+        },
+        {
+          "title": "LMSYS 官方工程博客：Deploying DeepSeek with PD Disaggregation and Large-Scale Expert Parallelism on 96 H100 GPUs",
+          "url": "https://lmsys.org/blog/2025-05-05-large-scale-ep/",
+          "type": "official_blog"
+        },
+        {
+          "title": "LMSYS 官方工程博客：SGLang HiCache: Fast Hierarchical KV Caching with Your Favorite Storage Backends",
+          "url": "https://lmsys.org/blog/2025-09-10-sglang-hicache/",
+          "type": "official_blog"
+        }
+      ]
+    },
+    {
+      "id": "SRC_03",
+      "kind": "source",
+      "track": "Track A 算法 + Track B Infra",
+      "title": "DeepSeek 核心栈（MLA / FlashMLA / DeepEP）源码精读",
+      "rel_path": "01-顶级开源仓库源码精读/03-DeepSeek核心栈_MLA_FlashMLA与DeepEP源码精读.md",
+      "repo_or_paper": "deepseek-ai/FlashMLA + deepseek-ai/DeepEP + deepseek-ai/DeepSeek-V3",
+      "version_or_venue": "DeepSeek-V3 main (inference/) + FlashMLA main (Hopper SM90 / Blackwell SM100, Dense & DSA Sparse, BF16 & 656B FP8 KV) + DeepEP main (intranode / internode / internode_ll IBGDA) + DeepGEMM main (FP8 1x128 & 128x128 block-scaled dense & M-grouped GEMM)",
+      "arxiv_id": "",
+      "one_line_summary": "穿透 DeepSeek-V3 MLA 低秩压缩与矩阵吸收、FlashMLA Hopper/Blackwell Split-KV 与 656B FP8/稀疏演进、DeepEP 双面异构与 IBGDA 零 SM 钩子通信及 DeepGEMM 块缩放 FP8 分组 GEMM 的四层软硬协同源码精读。",
+      "sources": [
+        {
+          "title": "deepseek-ai/DeepSeek-V3 Official GitHub Repository (inference/model.py & inference/kernel.py)",
+          "url": "https://github.com/deepseek-ai/DeepSeek-V3",
+          "type": "official_repo"
+        },
+        {
+          "title": "deepseek-ai/FlashMLA Official GitHub Repository (Hopper SM90 & Blackwell SM100 MLA Kernels)",
+          "url": "https://github.com/deepseek-ai/FlashMLA",
+          "type": "official_repo"
+        },
+        {
+          "title": "deepseek-ai/DeepEP Official GitHub Repository (High-Throughput & Low-Latency MoE EP Communication)",
+          "url": "https://github.com/deepseek-ai/DeepEP",
+          "type": "official_repo"
+        },
+        {
+          "title": "deepseek-ai/DeepGEMM Official GitHub Repository (Fine-Grained FP8 Block-Scaled Dense & Grouped GEMM)",
+          "url": "https://github.com/deepseek-ai/DeepGEMM",
+          "type": "official_repo"
+        },
+        {
+          "title": "DeepSeek-V3 Technical Report (arXiv:2412.19437)",
+          "url": "https://arxiv.org/abs/2412.19437",
+          "type": "paper"
+        },
+        {
+          "title": "DeepSeek-V2: A Strong, Economical, and Efficient Mixture-of-Experts Language Model (arXiv:2405.04434)",
+          "url": "https://arxiv.org/abs/2405.04434",
+          "type": "paper"
+        }
+      ]
+    },
+    {
+      "id": "SRC_04",
+      "kind": "source",
+      "track": "Track B 训练 Infra / Track A 算法工程",
+      "title": "PyTorch FSDP2 与 TorchTitan 分布式源码精读",
+      "rel_path": "01-顶级开源仓库源码精读/04-PyTorch_FSDP2与TorchTitan分布式源码精读.md",
+      "repo_or_paper": "pytorch/pytorch (distributed.fsdp) + pytorch/torchtitan",
+      "version_or_venue": "pytorch/pytorch main (PyTorch 2.6–2.12，本地源码核验基线 PyTorch 2.12.1 torch/distributed/fsdp/_fully_shard/ 与 torch/distributed/checkpoint/) + pytorch/torchtitan main (arXiv:2410.06511 论文基线及 2025–2026 5D/6D 并行编排与 Async DCP 主干演进)",
+      "arxiv_id": "",
+      "one_line_summary": "源码级穿透 PyTorch FSDP2（DTensor 逐参数分片、FSDPParamGroup 四流通信重叠与 Storage Resize 零拷贝显存管理）及 TorchTitan（5D DeviceMesh 正交编排、TP+FSDP2+CP+PP 叠加序与 Async DCP 异步快照落盘），配套双份可运行等价验真代码、定量账本与 P0 排障闭环。",
+      "sources": [
+        {
+          "title": "PyTorch Official Repository: torch/distributed/fsdp/_fully_shard",
+          "url": "https://github.com/pytorch/pytorch/tree/main/torch/distributed/fsdp/_fully_shard",
+          "type": "official_repo"
+        },
+        {
+          "title": "PyTorch FSDP2 Source: _fsdp_param.py (FSDPParam & Per-Parameter DTensor Sharding)",
+          "url": "https://github.com/pytorch/pytorch/blob/main/torch/distributed/fsdp/_fully_shard/_fsdp_param.py",
+          "type": "official_repo"
+        },
+        {
+          "title": "PyTorch FSDP2 Source: _fsdp_param_group.py (FSDPParamGroup, FSDPCommContext & Prefetch)",
+          "url": "https://github.com/pytorch/pytorch/blob/main/torch/distributed/fsdp/_fully_shard/_fsdp_param_group.py",
+          "type": "official_repo"
+        },
+        {
+          "title": "PyTorch FSDP2 Source: _fsdp_collectives.py (foreach_all_gather, foreach_reduce & SymmMem)",
+          "url": "https://github.com/pytorch/pytorch/blob/main/torch/distributed/fsdp/_fully_shard/_fsdp_collectives.py",
+          "type": "official_repo"
+        },
+        {
+          "title": "PyTorch Official Documentation: FSDP2 fully_shard API",
+          "url": "https://docs.pytorch.org/docs/stable/distributed.fsdp.fully_shard.html",
+          "type": "official_docs"
+        },
+        {
+          "title": "PyTorch Official Documentation: Distributed Checkpoint (DCP) & Async Save",
+          "url": "https://docs.pytorch.org/docs/stable/distributed.checkpoint.html",
+          "type": "official_docs"
+        },
+        {
+          "title": "TorchTitan Official Repository (pytorch/torchtitan)",
+          "url": "https://github.com/pytorch/torchtitan",
+          "type": "official_repo"
+        },
+        {
+          "title": "TorchTitan Source: torchtitan/distributed/parallel_dims.py (ParallelDims & 5D DeviceMesh)",
+          "url": "https://github.com/pytorch/torchtitan/blob/main/torchtitan/distributed/parallel_dims.py",
+          "type": "official_repo"
+        },
+        {
+          "title": "TorchTitan Source: torchtitan/components/checkpoint.py (CheckpointManager & AsyncMode)",
+          "url": "https://github.com/pytorch/torchtitan/blob/main/torchtitan/components/checkpoint.py",
+          "type": "official_repo"
+        },
+        {
+          "title": "TorchTitan: One-stop PyTorch native solution for production ready LLM pre-training (arXiv:2410.06511)",
+          "url": "https://arxiv.org/abs/2410.06511",
+          "type": "paper"
+        }
+      ]
+    },
+    {
+      "id": "SRC_05",
+      "kind": "source",
+      "track": "Track A 后训练算法 + Track B 训推 Infra",
+      "title": "veRL HybridEngine 与 RLVR 后训练源码精读",
+      "rel_path": "01-顶级开源仓库源码精读/05-veRL_HybridEngine与RLVR后训练源码精读.md",
+      "repo_or_paper": "volcengine/verl",
+      "version_or_venue": "volcengine/verl main 主干（对齐 HybridFlow EuroSys 2025 论文 arXiv:2409.19256、DAPO 论文 arXiv:2503.14476 及 2025–2026 v0.4–v0.6+ 主干演进：FSDP2 DTensor + layered_summon、vLLM V1 sleep/wake_up、AgentLoop 异步多轮与 ModelEngine 抽象）",
+      "arxiv_id": "",
+      "one_line_summary": "源码级穿透 veRL 单控制器+多 Worker 编排（RayWorkerGroup/DataProto）、3D-HybridEngine 零冗余权重重分片与 KV Cache 卸载/恢复（layered_summon/vLLM Sleep Mode）、GRPO/DAPO 算法内核与 Karmarkar-Karp 序列均衡，配套双份可运行 PyTorch 验真代码、三档定量账本与 P0 排障闭环。",
+      "sources": [
+        {
+          "title": "veRL Official Repository (volcengine/verl)",
+          "url": "https://github.com/volcengine/verl",
+          "type": "official_repo"
+        },
+        {
+          "title": "veRL Official Documentation (ReadTheDocs)",
+          "url": "https://verl.readthedocs.io/en/latest/",
+          "type": "official_docs"
+        },
+        {
+          "title": "veRL Source: verl/trainer/ppo/ray_trainer.py (RayPPOTrainer & ResourcePoolManager)",
+          "url": "https://github.com/volcengine/verl/blob/main/verl/trainer/ppo/ray_trainer.py",
+          "type": "official_repo"
+        },
+        {
+          "title": "veRL Source: verl/trainer/ppo/core_algos.py (GRPO/DAPO Advantage, Clip-Higher, agg_loss & low_var_kl)",
+          "url": "https://github.com/volcengine/verl/blob/main/verl/trainer/ppo/core_algos.py",
+          "type": "official_repo"
+        },
+        {
+          "title": "veRL Source: verl/workers/sharding_manager/fsdp_vllm.py (FSDPVLLMShardingManager)",
+          "url": "https://github.com/volcengine/verl/blob/main/verl/workers/sharding_manager/fsdp_vllm.py",
+          "type": "official_repo"
+        },
+        {
+          "title": "veRL Source: verl/workers/sharding_manager/megatron_vllm.py (MegatronVLLMShardingManager)",
+          "url": "https://github.com/volcengine/verl/blob/main/verl/workers/sharding_manager/megatron_vllm.py",
+          "type": "official_repo"
+        },
+        {
+          "title": "veRL Source: verl/single_controller/ray/base.py (RayWorkerGroup, RayResourcePool & create_colocated_worker_cls)",
+          "url": "https://github.com/volcengine/verl/blob/main/verl/single_controller/ray/base.py",
+          "type": "official_repo"
+        },
+        {
+          "title": "veRL Source: verl/protocol.py (DataProto & DataProtoFuture)",
+          "url": "https://github.com/volcengine/verl/blob/main/verl/protocol.py",
+          "type": "official_repo"
+        },
+        {
+          "title": "veRL Source: verl/utils/seqlen_balancing.py (calculate_workload & karmarkar_karp LDM)",
+          "url": "https://github.com/volcengine/verl/blob/main/verl/utils/seqlen_balancing.py",
+          "type": "official_repo"
+        },
+        {
+          "title": "veRL Recipe: recipe/dapo/dapo_ray_trainer.py (RayDAPOTrainer & filter_groups Dynamic Sampling)",
+          "url": "https://github.com/volcengine/verl/blob/main/recipe/dapo/dapo_ray_trainer.py",
+          "type": "official_repo"
+        },
+        {
+          "title": "HybridFlow: A Flexible and Efficient RLHF Framework (EuroSys 2025, arXiv:2409.19256)",
+          "url": "https://arxiv.org/abs/2409.19256",
+          "type": "paper"
+        },
+        {
+          "title": "DAPO: An Open-Source LLM Reinforcement Learning System at Scale (arXiv:2503.14476)",
+          "url": "https://arxiv.org/abs/2503.14476",
+          "type": "paper"
+        }
+      ]
+    },
+    {
+      "id": "SRC_06",
+      "kind": "source",
+      "track": "Track C AI Agent 全栈",
+      "title": "LangGraph Pregel 状态机与持久化源码精读",
+      "rel_path": "01-顶级开源仓库源码精读/06-LangGraph_Pregel状态机与持久化源码精读.md",
+      "repo_or_paper": "langchain-ai/langgraph",
+      "version_or_venue": "langchain-ai/langgraph 主干架构（覆盖 v0.3–v0.6 Pregel 模块私有化重构与 Command/interrupt 演进，直至 v1.0+ 生产稳定主干的 durability 模式、defer 延迟汇聚、CachePolicy、Checkpoint v=4 与 xxh3 确定性中断 ID）",
+      "arxiv_id": "",
+      "one_line_summary": "穿透 LangGraph 从 StateGraph 编译降维、Pregel BSP 超步循环（Plan/Execute/Update）、Channel 通信契约、Checkpointer 三表持久化与 pending_writes 子步级容错恢复，到 interrupt()/Command(resume=...) 无状态重放与 Time-Travel 分叉的全栈核心源码，含两段可运行最小等价验真、存储延迟定量账本与 P0 排障实战。",
+      "sources": [
+        {
+          "title": "langchain-ai/langgraph Official GitHub Repository",
+          "url": "https://github.com/langchain-ai/langgraph",
+          "type": "official_repo"
+        },
+        {
+          "title": "LangGraph StateGraph & CompiledStateGraph Source (libs/langgraph/langgraph/graph/state.py)",
+          "url": "https://github.com/langchain-ai/langgraph/blob/main/libs/langgraph/langgraph/graph/state.py",
+          "type": "official_repo"
+        },
+        {
+          "title": "LangGraph Pregel Core Runtime Entry Source (libs/langgraph/langgraph/pregel/main.py)",
+          "url": "https://github.com/langchain-ai/langgraph/blob/main/libs/langgraph/langgraph/pregel/main.py",
+          "type": "official_repo"
+        },
+        {
+          "title": "LangGraph PregelLoop Execution Loop Source (libs/langgraph/langgraph/pregel/_loop.py)",
+          "url": "https://github.com/langchain-ai/langgraph/blob/main/libs/langgraph/langgraph/pregel/_loop.py",
+          "type": "official_repo"
+        },
+        {
+          "title": "LangGraph Pregel Scheduling & Write Algorithm Source (libs/langgraph/langgraph/pregel/_algo.py)",
+          "url": "https://github.com/langchain-ai/langgraph/blob/main/libs/langgraph/langgraph/pregel/_algo.py",
+          "type": "official_repo"
+        },
+        {
+          "title": "LangGraph Channels Package Directory (libs/langgraph/langgraph/channels)",
+          "url": "https://github.com/langchain-ai/langgraph/tree/main/libs/langgraph/langgraph/channels",
+          "type": "official_repo"
+        },
+        {
+          "title": "LangGraph Interrupt & Command Primitives Source (libs/langgraph/langgraph/types.py)",
+          "url": "https://github.com/langchain-ai/langgraph/blob/main/libs/langgraph/langgraph/types.py",
+          "type": "official_repo"
+        },
+        {
+          "title": "LangGraph BaseCheckpointSaver & CheckpointTuple Source (libs/checkpoint/langgraph/checkpoint/base/__init__.py)",
+          "url": "https://github.com/langchain-ai/langgraph/blob/main/libs/checkpoint/langgraph/checkpoint/base/__init__.py",
+          "type": "official_repo"
+        },
+        {
+          "title": "LangGraph Postgres Checkpointer Schema & SQL Source (libs/checkpoint-postgres/langgraph/checkpoint/postgres/base.py)",
+          "url": "https://github.com/langchain-ai/langgraph/blob/main/libs/checkpoint-postgres/langgraph/checkpoint/postgres/base.py",
+          "type": "official_repo"
+        },
+        {
+          "title": "LangGraph Official Documentation: Pregel Runtime, Persistence & Interrupts",
+          "url": "https://langchain-ai.github.io/langgraph/concepts/pregel/",
+          "type": "official_docs"
+        },
+        {
+          "title": "LangChain Official Documentation: LangGraph v1.0 Persistence & Durability",
+          "url": "https://docs.langchain.com/oss/python/langgraph/persistence",
+          "type": "official_docs"
+        },
+        {
+          "title": "Pregel: A System for Large-Scale Graph Processing (SIGMOD 2010)",
+          "url": "https://dl.acm.org/doi/10.1145/1807167.1807184",
+          "type": "paper"
+        }
+      ]
+    },
+    {
+      "id": "SRC_07",
+      "kind": "source",
+      "track": "Track C AI Agent 全栈 / 后端平台",
+      "title": "FastMCP 与 MCP Python SDK 协议栈源码精读",
+      "rel_path": "01-顶级开源仓库源码精读/07-FastMCP与MCP_Python_SDK协议栈源码精读.md",
+      "repo_or_paper": "jlowin/fastmcp + modelcontextprotocol/python-sdk",
+      "version_or_venue": "modelcontextprotocol/python-sdk v1.x 主流生产架构（v1.9–v1.26+，含 src/mcp/shared/session.py、server/session.py、lowlevel/server.py、streamable_http.py、streamable_http_manager.py、transport_security.py、server/fastmcp/、server/auth/）与 PrefectHQ/fastmcp（原 jlowin/fastmcp）2.x 主干源码，并同步覆盖 MCP 规范 2025-03-26 → 2025-06-18/2025-11-25 → 2026 无状态 Streamable HTTP 及 Python SDK v2.x（MCPServer / JSONRPCDispatcher）演进边界",
+      "arxiv_id": "",
+      "one_line_summary": "穿透 MCP 官方 Python SDK 与 FastMCP 2.x 从 JSON-RPC 2.0 握手状态机、Streamable HTTP 单端点多路复用与 Last-Event-ID 断线重放、Python 签名到 JSON Schema 自动反射与 ContextVar 依赖注入，到 OAuth 2.1（RFC 9728/8707/OAuthProxy）与企业级工具沙箱的全栈源码，附两段可直接运行的最小等价验真、Token 税/显存/并发定量账本与 3 个线上 P0 排障实战。",
+      "sources": [
+        {
+          "title": "Model Context Protocol Official Python SDK Repository",
+          "url": "https://github.com/modelcontextprotocol/python-sdk",
+          "type": "official_repo"
+        },
+        {
+          "title": "MCP Python SDK Streamable HTTP Server Transport Source (src/mcp/server/streamable_http.py)",
+          "url": "https://github.com/modelcontextprotocol/python-sdk/blob/main/src/mcp/server/streamable_http.py",
+          "type": "official_repo"
+        },
+        {
+          "title": "MCP Python SDK Streamable HTTP Session Manager Source (src/mcp/server/streamable_http_manager.py)",
+          "url": "https://github.com/modelcontextprotocol/python-sdk/blob/main/src/mcp/server/streamable_http_manager.py",
+          "type": "official_repo"
+        },
+        {
+          "title": "MCP Python SDK Server Session & InitializationState Source (src/mcp/server/session.py)",
+          "url": "https://github.com/modelcontextprotocol/python-sdk/blob/main/src/mcp/server/session.py",
+          "type": "official_repo"
+        },
+        {
+          "title": "MCP Python SDK Low-Level Server Source (src/mcp/server/lowlevel/server.py)",
+          "url": "https://github.com/modelcontextprotocol/python-sdk/blob/main/src/mcp/server/lowlevel/server.py",
+          "type": "official_repo"
+        },
+        {
+          "title": "MCP Python SDK Transport Security & DNS Rebinding Protection (src/mcp/server/transport_security.py)",
+          "url": "https://github.com/modelcontextprotocol/python-sdk/blob/main/src/mcp/server/transport_security.py",
+          "type": "official_repo"
+        },
+        {
+          "title": "FastMCP Official GitHub Repository (PrefectHQ/fastmcp, formerly jlowin/fastmcp)",
+          "url": "https://github.com/PrefectHQ/fastmcp",
+          "type": "official_repo"
+        },
+        {
+          "title": "FastMCP Official Documentation (Middleware, OAuthProxy, Auth & Composition)",
+          "url": "https://gofastmcp.com/",
+          "type": "official_docs"
+        },
+        {
+          "title": "Model Context Protocol Official Specification: Transports (Streamable HTTP)",
+          "url": "https://modelcontextprotocol.io/specification/2025-03-26/basic/transports",
+          "type": "official_docs"
+        },
+        {
+          "title": "Model Context Protocol Official Specification: Authorization (OAuth 2.1 & RFC 9728)",
+          "url": "https://modelcontextprotocol.io/specification/2025-06-18/basic/authorization",
+          "type": "official_docs"
+        }
+      ]
+    },
+    {
+      "id": "PAP_01",
+      "kind": "paper",
+      "track": "Track A 算法 / 架构与训练",
+      "title": "DeepSeek-V3：MLA、无辅助损失 MoE 与细粒度 FP8 训练",
+      "rel_path": "02-2024-2026顶会与核心论文精读/01-DeepSeek-V3_MLA与无辅助损失MoE与FP8训练.md",
+      "repo_or_paper": "DeepSeek-V3 Technical Report (arXiv:2412.19437)",
+      "version_or_venue": "arXiv Preprint 2024 (Dec 2024 / Rev. Feb 2025)",
+      "arxiv_id": "2412.19437",
+      "one_line_summary": "以 671B-A37B 超稀疏 MoE 为载体，通过 MLA 低秩吸收、无辅助损失动态偏置路由、顺序因果 MTP、1x128/128x128 细粒度 FP8+FP32 累加及 DualPipe 双向通信计算重叠，将 14.8T tokens 训成本压至 2.788M H800 GPU 小时，重塑 2025-2026 大模型软硬协同范式。",
+      "sources": [
+        {
+          "title": "DeepSeek-V3 Technical Report (arXiv:2412.19437)",
+          "url": "https://arxiv.org/abs/2412.19437",
+          "type": "paper"
+        },
+        {
+          "title": "DeepSeek-V3 Official GitHub Repository",
+          "url": "https://github.com/deepseek-ai/DeepSeek-V3",
+          "type": "official_repo"
+        },
+        {
+          "title": "Auxiliary-Loss-Free Load Balancing Strategy for Mixture-of-Experts (arXiv:2408.15664)",
+          "url": "https://arxiv.org/abs/2408.15664",
+          "type": "paper"
+        },
+        {
+          "title": "Insights into DeepSeek-V3: Scaling Challenges and Reflections on Hardware for AI Architectures (ISCA 2025, arXiv:2505.09343)",
+          "url": "https://arxiv.org/abs/2505.09343",
+          "type": "paper"
+        },
+        {
+          "title": "DualPipe Official GitHub Repository",
+          "url": "https://github.com/deepseek-ai/DualPipe",
+          "type": "official_repo"
+        },
+        {
+          "title": "DeepGEMM Official GitHub Repository",
+          "url": "https://github.com/deepseek-ai/DeepGEMM",
+          "type": "official_repo"
+        }
+      ]
+    },
+    {
+      "id": "PAP_02",
+      "kind": "paper",
+      "track": "Track A 算法 / 后训练 RLVR",
+      "title": "DeepSeek-R1 与 GRPO：可验证奖励强化学习推理涌现机理",
+      "rel_path": "02-2024-2026顶会与核心论文精读/02-DeepSeek-R1与GRPO_RLVR推理涌现机理.md",
+      "repo_or_paper": "DeepSeek-R1: Incentivizing Reasoning Capability in LLMs via Reinforcement Learning (arXiv:2501.12948) & DeepSeekMath GRPO (arXiv:2402.03300)",
+      "version_or_venue": "arXiv 2025 (Nature 2025) & arXiv 2024",
+      "arxiv_id": "2501.12948",
+      "one_line_summary": "打穿无 Critic 的 GRPO 组相对优势与 Schulman k3 梯度对偶性、纯规则 RLVR 触发 Aha Moment 与 Test-Time 长度涌现机理、四阶段冷启动对齐配方及大模型 RL 蒸馏小模型核心消融结论。",
+      "sources": [
+        {
+          "title": "DeepSeek-R1: Incentivizing Reasoning Capability in LLMs via Reinforcement Learning (arXiv:2501.12948)",
+          "url": "https://arxiv.org/abs/2501.12948",
+          "type": "paper"
+        },
+        {
+          "title": "DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models (arXiv:2402.03300)",
+          "url": "https://arxiv.org/abs/2402.03300",
+          "type": "paper"
+        },
+        {
+          "title": "DeepSeek-R1 Official Repository (deepseek-ai/DeepSeek-R1)",
+          "url": "https://github.com/deepseek-ai/DeepSeek-R1",
+          "type": "official_repo"
+        },
+        {
+          "title": "verl: Volcano Engine Reinforcement Learning for LLMs (volcengine/verl)",
+          "url": "https://github.com/volcengine/verl",
+          "type": "official_repo"
+        },
+        {
+          "title": "DAPO: An Open-Source LLM Reinforcement Learning System at Scale (arXiv:2503.14476)",
+          "url": "https://arxiv.org/abs/2503.14476",
+          "type": "paper"
+        },
+        {
+          "title": "Understanding R1-Zero-Like Training: A Critical Perspective (Dr. GRPO, arXiv:2503.20783)",
+          "url": "https://arxiv.org/abs/2503.20783",
+          "type": "paper"
+        },
+        {
+          "title": "Group Sequence Policy Optimization (GSPO, arXiv:2507.18071)",
+          "url": "https://arxiv.org/abs/2507.18071",
+          "type": "paper"
+        }
+      ]
+    },
+    {
+      "id": "PAP_03",
+      "kind": "paper",
+      "track": "Track A 算法 / 后训练 RLVR",
+      "title": "DAPO 与 Dr.GRPO：大规模 RLVR 训练稳定化与去偏机理",
+      "rel_path": "02-2024-2026顶会与核心论文精读/03-DAPO与DrGRPO_大规模RLVR训练稳定化与去偏.md",
+      "repo_or_paper": "DAPO: An Open-Source LLM Reinforcement Learning System at Scale (ByteDance Seed, arXiv:2503.14476) & Understanding R1-Zero-Like Training / Dr. GRPO (arXiv:2503.20783)",
+      "version_or_venue": "NeurIPS 2025 / COLM 2025",
+      "arxiv_id": "2503.14476 / 2503.20783",
+      "one_line_summary": "打穿大规模 RLVR 训练稳定化与理论去偏的双核基石：DAPO 以 Clip-Higher/Dynamic Sampling/Token-Level Loss/Overlong Shaping 在 Qwen2.5-32B 上以 50% 步数斩获 AIME24 50 分，Dr. GRPO 严格证明并消除了原始 GRPO 的响应长度与问题难度两大系统性偏置，是大厂后训练算法二三面必考核心。",
+      "sources": [
+        {
+          "title": "DAPO: An Open-Source LLM Reinforcement Learning System at Scale (arXiv:2503.14476, NeurIPS 2025)",
+          "url": "https://arxiv.org/abs/2503.14476",
+          "type": "paper"
+        },
+        {
+          "title": "Understanding R1-Zero-Like Training: A Critical Perspective (arXiv:2503.20783, COLM 2025)",
+          "url": "https://arxiv.org/abs/2503.20783",
+          "type": "paper"
+        },
+        {
+          "title": "BytedTsinghua-SIA/DAPO Official Repository (verl DAPO Recipe)",
+          "url": "https://github.com/BytedTsinghua-SIA/DAPO",
+          "type": "official_repo"
+        },
+        {
+          "title": "sail-sg/understand-r1-zero Official Dr. GRPO & Oat-Zero Repository",
+          "url": "https://github.com/sail-sg/understand-r1-zero",
+          "type": "official_repo"
+        },
+        {
+          "title": "volcengine/verl Official HybridFlow RLHF/RLVR Framework",
+          "url": "https://github.com/volcengine/verl",
+          "type": "official_repo"
+        }
+      ]
+    },
+    {
+      "id": "PAP_04",
+      "kind": "paper",
+      "track": "Track A 算法 / 长上下文注意力",
+      "title": "Native Sparse Attention (NSA)：硬件对齐原生稀疏注意力",
+      "rel_path": "02-2024-2026顶会与核心论文精读/04-Native_Sparse_Attention(NSA)_硬件对齐原生稀疏注意力.md",
+      "repo_or_paper": "Native Sparse Attention: Hardware-Aligned and Natively Trainable Sparse Attention (DeepSeek, arXiv:2502.11089)",
+      "version_or_venue": "ACL 2025 (Best Paper Award, arXiv:2502.11089)",
+      "arxiv_id": "2502.11089",
+      "one_line_summary": "DeepSeek ACL 2025 Best Paper：以粗粒度块压缩、GQA组共享细粒度块选择与局部滑窗三分支门控并行融合，配合Group-Centric硬件对齐Triton Kernel，在64k序列实现Decoding 11.6x/Forward 9.0x/Backward 6.0x实测加速，且LongBench与AIME推理全面反超Full Attention。",
+      "sources": [
+        {
+          "title": "Native Sparse Attention: Hardware-Aligned and Natively Trainable Sparse Attention (arXiv:2502.11089)",
+          "url": "https://arxiv.org/abs/2502.11089",
+          "type": "paper"
+        },
+        {
+          "title": "Native Sparse Attention: Hardware-Aligned and Natively Trainable Sparse Attention (ACL 2025 Best Paper, Volume 1: Long Papers)",
+          "url": "https://aclanthology.org/2025.acl-long.1126/",
+          "type": "paper"
+        },
+        {
+          "title": "fla-org/native-sparse-attention: Triton implementation of Native Sparse Attention",
+          "url": "https://github.com/fla-org/native-sparse-attention",
+          "type": "official_repo"
+        },
+        {
+          "title": "deepseek-ai/FlashMLA: Hardware-optimized MLA and Sparse Attention Kernels",
+          "url": "https://github.com/deepseek-ai/FlashMLA",
+          "type": "official_repo"
+        }
+      ]
+    },
+    {
+      "id": "PAP_05",
+      "kind": "paper",
+      "track": "Track B Infra / CUDA 算子",
+      "title": "FlashAttention-3：Hopper 异步流水线与 FP8 块量化 IO 感知注意力",
+      "rel_path": "02-2024-2026顶会与核心论文精读/05-FlashAttention-3_Hopper异步流水与FP8块量化.md",
+      "repo_or_paper": "FlashAttention-3: Fast and Accurate Attention with Asynchrony and Low-precision (NeurIPS 2024, arXiv:2407.08608)",
+      "version_or_venue": "NeurIPS 2024 (Spotlight)",
+      "arxiv_id": "2407.08608",
+      "one_line_summary": "面向 NVIDIA Hopper (H100) 深度软硬协同设计，以 Producer-Consumer Warp Specialization 异步流水、Inter/Intra-Warpgroup Ping-Pong 与 2-Stage GEMM-Softmax 交错调度、Block Quantization + 随机 Hadamard 非相干处理三大突破，将 H100 利用率从 FA-2 的约 35% 提升至 FP16 740 TFLOPs/s (75% 利用率) 与 FP8 约 1.2 PFLOPs/s，同时使 FP8 离群值 RMSE 降低 2.6 倍。",
+      "sources": [
+        {
+          "title": "FlashAttention-3: Fast and Accurate Attention with Asynchrony and Low-precision (arXiv:2407.08608)",
+          "url": "https://arxiv.org/abs/2407.08608",
+          "type": "paper"
+        },
+        {
+          "title": "Dao-AILab/flash-attention Official Repository (Hopper SM90 Implementation)",
+          "url": "https://github.com/Dao-AILab/flash-attention",
+          "type": "official_repo"
+        },
+        {
+          "title": "FlashAttention-3: Fast and Accurate Attention with Asynchrony and Low-precision — Tri Dao Official Blog",
+          "url": "https://tridao.me/blog/2024/flash3/",
+          "type": "official_blog"
+        },
+        {
+          "title": "FlashAttention-3 Official Paper PDF (tridao.me)",
+          "url": "https://tridao.me/publications/flash3/flash3.pdf",
+          "type": "paper"
+        }
+      ]
+    },
+    {
+      "id": "PAP_06",
+      "kind": "paper",
+      "track": "Track B Infra / 推理系统",
+      "title": "DistServe：Prefill-Decode 分离架构与 Goodput 最优化建模",
+      "rel_path": "02-2024-2026顶会与核心论文精读/06-DistServe_Prefill-Decode分离架构与Goodput最优化.md",
+      "repo_or_paper": "DistServe: Disaggregating Prefill and Decoding for Goodput-optimized Large Language Model Serving (OSDI 2024, arXiv:2401.09670)",
+      "version_or_venue": "OSDI 2024",
+      "arxiv_id": "2401.09670",
+      "one_line_summary": "首创 Prefill-Decode 物理分离、双 SLO（TTFT+TPOT）Goodput 形式化优化、异构并行解耦与带宽感知自动放置算法（Algorithm 1/2），最高较 vLLM 提升 7.4x Goodput 或 12.6x 更严苛 SLO，奠定 Mooncake 与 DeepSeek-V3/R1 工业级 PD 分离架构基石。",
+      "sources": [
+        {
+          "title": "DistServe: Disaggregating Prefill and Decoding for Goodput-optimized Large Language Model Serving (arXiv:2401.09670)",
+          "url": "https://arxiv.org/abs/2401.09670",
+          "type": "paper"
+        },
+        {
+          "title": "USENIX OSDI '24 Presentation: DistServe",
+          "url": "https://www.usenix.org/conference/osdi24/presentation/zhong-yinmin",
+          "type": "paper"
+        },
+        {
+          "title": "LLMServe/DistServe Official Repository",
+          "url": "https://github.com/LLMServe/DistServe",
+          "type": "official_repo"
+        },
+        {
+          "title": "LLMServe/SwiftTransformer Official C++ Backend Repository",
+          "url": "https://github.com/LLMServe/SwiftTransformer",
+          "type": "official_repo"
+        },
+        {
+          "title": "Mooncake: A KVCache-centric Disaggregated Architecture for LLM Serving (FAST '25 Best Paper, arXiv:2407.00079)",
+          "url": "https://arxiv.org/abs/2407.00079",
+          "type": "paper"
+        },
+        {
+          "title": "Taming Throughput-Latency Tradeoff in LLM Inference with Sarathi-Serve (OSDI '24, arXiv:2403.02310)",
+          "url": "https://arxiv.org/abs/2403.02310",
+          "type": "paper"
+        }
+      ]
+    },
+    {
+      "id": "PAP_07",
+      "kind": "paper",
+      "track": "Track B Infra / 推理加速",
+      "title": "EAGLE-3：多层特征融合与训练期模拟的投机解码",
+      "rel_path": "02-2024-2026顶会与核心论文精读/07-EAGLE-3_特征融合与训练期模拟投机解码.md",
+      "repo_or_paper": "EAGLE-3: Scaling up Inference Acceleration of Large Language Models via Training-Time Test (arXiv:2503.01840)",
+      "version_or_venue": "NeurIPS 2025",
+      "arxiv_id": "2503.01840",
+      "one_line_summary": "废除特征回归约束并融合 Target LLM 低/中/高三层特征，结合训练期模拟（TTT）对角稀疏注意力与压缩词表映射，打破投机解码 Data Scaling 天花板，实现 3.0x-6.5x 无损延迟加速与 SGLang BS=64 下 1.38x 吞吐提升。",
+      "sources": [
+        {
+          "title": "EAGLE-3: Scaling up Inference Acceleration of Large Language Models via Training-Time Test (arXiv:2503.01840)",
+          "url": "https://arxiv.org/abs/2503.01840",
+          "type": "paper"
+        },
+        {
+          "title": "SafeAILab/EAGLE Official Implementation (EAGLE / EAGLE-2 / EAGLE-3)",
+          "url": "https://github.com/SafeAILab/EAGLE",
+          "type": "official_repo"
+        },
+        {
+          "title": "SGLang Official EAGLE-3 Model Implementation (llama_eagle3.py)",
+          "url": "https://github.com/sgl-project/sglang/blob/main/python/sglang/srt/models/llama_eagle3.py",
+          "type": "official_repo"
+        },
+        {
+          "title": "vLLM Official EAGLE-3 Model Implementation (llama_eagle3.py)",
+          "url": "https://github.com/vllm-project/vllm/blob/main/vllm/model_executor/models/llama_eagle3.py",
+          "type": "official_repo"
+        }
+      ]
+    },
+    {
+      "id": "PAP_08",
+      "kind": "paper",
+      "track": "Track B Infra + Track A 算法 / 序列架构",
+      "title": "Mamba-2 与结构化状态空间对偶 (SSD)：线性序列与 Hybrid 架构",
+      "rel_path": "02-2024-2026顶会与核心论文精读/08-Mamba-2与结构化状态空间对偶(SSD)_线性序列与Hybrid架构.md",
+      "repo_or_paper": "Transformers are SSMs: Generalized Models and Efficient Algorithms Through Structured State Space Duality (ICML 2024, arXiv:2405.21060)",
+      "version_or_venue": "ICML 2024",
+      "arxiv_id": "2405.21060",
+      "one_line_summary": "通过 N-半可分矩阵证明标量结构化 SSM 与 Masked Linear Attention 的严格对偶 (SSD)，将序列递推映射为分块 Tensor Core GEMM（较 Mamba-1 加速 2–8x 且状态维度 N 扩至 64–256），并与并行投影、单 AllReduce 张量并行及 7%–25% 注意力 Hybrid 混合定律共同奠定 2025–2026 超长上下文大模型底座。",
+      "sources": [
+        {
+          "title": "Transformers are SSMs: Generalized Models and Efficient Algorithms Through Structured State Space Duality",
+          "url": "https://arxiv.org/abs/2405.21060",
+          "type": "paper"
+        },
+        {
+          "title": "state-spaces/mamba Official Repository (Mamba-2 & SSD Minimal/Triton Kernels)",
+          "url": "https://github.com/state-spaces/mamba",
+          "type": "official_repo"
+        },
+        {
+          "title": "An Empirical Study of Mamba-based Language Models (NVIDIA, Mamba-2-Hybrid 8B)",
+          "url": "https://arxiv.org/abs/2406.07887",
+          "type": "paper"
+        },
+        {
+          "title": "Repeat After Me: Transformers are Better than State Space Models at Copying",
+          "url": "https://arxiv.org/abs/2402.01032",
+          "type": "paper"
+        },
+        {
+          "title": "Nemotron-H: A Family of Accurate and Efficient Hybrid Mamba-Transformer Models",
+          "url": "https://arxiv.org/abs/2504.03624",
+          "type": "paper"
+        },
+        {
+          "title": "MiniMax-01: Scaling Foundation Models with Lightning Attention",
+          "url": "https://arxiv.org/abs/2501.08313",
+          "type": "paper"
+        }
+      ]
+    },
+    {
+      "id": "PAP_09",
+      "kind": "paper",
+      "track": "Track C Agent & RAG",
+      "title": "HippoRAG 2：个性化 PageRank 与非参数联想记忆图谱 RAG",
+      "rel_path": "02-2024-2026顶会与核心论文精读/09-HippoRAG2_个性化PageRank与非参数联想记忆图谱RAG.md",
+      "repo_or_paper": "From RAG to Memory: Non-Parametric Continual Learning for Large Language Models / HippoRAG 2 (ICML 2025, arXiv:2502.14802)",
+      "version_or_venue": "ICML 2025",
+      "arxiv_id": "2502.14802",
+      "one_line_summary": "通过将原始段落节点与 OpenIE 实体三元组联合建构异构图、引入 Query-to-Triple + LLM Recognition Memory 过滤门控（含无损稠密回退）以及阻尼耦合个性化 PageRank（d=0.5, 段落耦合系数 0.05），在多跳联想检索 Recall@5 较 NV-Embed-v2 绝对提升约 7%（87.1% vs 80.2%）的同时全面反超单跳事实回忆与长篇理解，破除早期图谱 RAG 在单跳任务上倒退的困局。",
+      "sources": [
+        {
+          "title": "From RAG to Memory: Non-Parametric Continual Learning for Large Language Models (arXiv:2502.14802)",
+          "url": "https://arxiv.org/abs/2502.14802",
+          "type": "paper"
+        },
+        {
+          "title": "From RAG to Memory: Non-Parametric Continual Learning for Large Language Models (ICML 2025, PMLR 267:21497-21515)",
+          "url": "https://proceedings.mlr.press/v267/gutierrez25a.html",
+          "type": "paper"
+        },
+        {
+          "title": "OSU-NLP-Group/HippoRAG Official Repository (HippoRAG & HippoRAG 2)",
+          "url": "https://github.com/OSU-NLP-Group/HippoRAG",
+          "type": "official_repo"
+        }
+      ]
+    },
+    {
+      "id": "PAP_10",
+      "kind": "paper",
+      "track": "Track C Agent / Harness 工程",
+      "title": "SWE-agent：ACI 智能体计算机接口与长程 Harness 设计律",
+      "rel_path": "02-2024-2026顶会与核心论文精读/10-SWE-agent_ACI智能体计算机接口与长程Harness设计律.md",
+      "repo_or_paper": "SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering (NeurIPS 2024, arXiv:2405.15793)",
+      "version_or_venue": "NeurIPS 2024",
+      "arxiv_id": "2405.15793",
+      "one_line_summary": "首次提出面向大模型的 Agent-Computer Interface (ACI) 工程范式，通过 100 行有界视窗、Linter 原子回滚编辑、50 条有界搜索摘要、历史观测折叠与 Docker 预算沙箱，在 SWE-bench Lite 上同基座实现较裸 Shell +7.0pp（无示例 +10.7pp）绝对涨幅，奠定 2024–2026 Coding Agent Harness 核心设计律。",
+      "sources": [
+        {
+          "title": "SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering (arXiv:2405.15793)",
+          "url": "https://arxiv.org/abs/2405.15793",
+          "type": "paper"
+        },
+        {
+          "title": "SWE-agent Official GitHub Repository (SWE-agent/SWE-agent)",
+          "url": "https://github.com/SWE-agent/SWE-agent",
+          "type": "official_repo"
+        },
+        {
+          "title": "SWE-agent Official Documentation (swe-agent.com)",
+          "url": "https://swe-agent.com/",
+          "type": "official_blog"
+        },
+        {
+          "title": "Building Effective Agents (Anthropic Engineering)",
+          "url": "https://www.anthropic.com/engineering/building-effective-agents",
+          "type": "official_blog"
+        },
+        {
+          "title": "OpenHands: An Open Platform for AI Software Developers as Generalist Agents (arXiv:2407.16741)",
+          "url": "https://arxiv.org/abs/2407.16741",
+          "type": "paper"
+        }
+      ]
+    },
+    {
+      "id": "PAP_11",
+      "kind": "paper",
+      "track": "Track C Agent + Track A RLVR",
+      "title": "Search-R1：强化学习驱动的多步检索与工具推理 Agent",
+      "rel_path": "02-2024-2026顶会与核心论文精读/11-Search-R1_强化学习驱动的多步检索与工具推理Agent.md",
+      "repo_or_paper": "Search-R1: Training LLMs to Reason and Leverage Search Engines with Reinforcement Learning (arXiv:2503.09516)",
+      "version_or_venue": "COLM 2025",
+      "arxiv_id": "2503.09516",
+      "one_line_summary": "将 DeepSeek-R1 式可验证结果强化学习（RLVR）拓展至多轮交错搜索引擎交互，通过核心工程机制 Retrieved Token Masking（仅对模型自生成 Token 计算策略梯度与 KL、屏蔽外部检索文本）彻底解决工具增强 RL 的优化崩溃问题，在 7 大单跳/多跳 QA 基准上较标准 RAG 实现最高 +41% 相对提升（Qwen2.5-7B），并沉淀出 veRL 多轮 Agent RL 训练范式。",
+      "sources": [
+        {
+          "title": "Search-R1: Training LLMs to Reason and Leverage Search Engines with Reinforcement Learning (arXiv:2503.09516)",
+          "url": "https://arxiv.org/abs/2503.09516",
+          "type": "paper"
+        },
+        {
+          "title": "Search-R1: Training LLMs to Reason and Leverage Search Engines with Reinforcement Learning (COLM 2025 OpenReview)",
+          "url": "https://openreview.net/forum?id=z1Y969i8w1",
+          "type": "paper"
+        },
+        {
+          "title": "PeterGriffinJin/Search-R1 Official GitHub Repository",
+          "url": "https://github.com/PeterGriffinJin/Search-R1",
+          "type": "official_repo"
+        },
+        {
+          "title": "volcengine/verl Official GitHub Repository (HybridFlow RL Engine)",
+          "url": "https://github.com/volcengine/verl",
+          "type": "official_repo"
+        }
+      ]
+    },
+    {
+      "id": "PAP_12",
+      "kind": "paper",
+      "track": "Track C Agent / 长程记忆系统",
+      "title": "Mem0：生产级可伸缩图与向量长程 Agent 记忆架构",
+      "rel_path": "02-2024-2026顶会与核心论文精读/12-Mem0_生产级可伸缩图与向量长程Agent记忆架构.md",
+      "repo_or_paper": "Mem0: Building Production-Ready AI Agents with Scalable Long-Term Memory (arXiv:2504.19413)",
+      "version_or_venue": "ECAI 2025 / arXiv 2025-04",
+      "arxiv_id": "2504.19413",
+      "one_line_summary": "Mem0 通过“异步摘要 + 近期窗口事实抽取”与“Top-s 向量召回 + LLM 原子状态机（ADD/UPDATE/DELETE/NOOP）”双阶段记忆管线，辅以图增强版 Mem0^g 的实体-关系三元组与冲突边软失效机制，在 LOCOMO 上较 OpenAI Memory 取得 26.43% 相对 J 分增益，较 Full-Context 削减 91.59% P95 延迟与 93.22% 单次检索 Token 开销。",
+      "sources": [
+        {
+          "title": "Mem0: Building Production-Ready AI Agents with Scalable Long-Term Memory (arXiv:2504.19413)",
+          "url": "https://arxiv.org/abs/2504.19413",
+          "type": "paper"
+        },
+        {
+          "title": "mem0ai/mem0 Official GitHub Repository (v1.x Graph Memory & v2.x Hybrid Entity Store)",
+          "url": "https://github.com/mem0ai/mem0",
+          "type": "official_repo"
+        },
+        {
+          "title": "Mem0 Official Research Portal & Benchmark Documentation",
+          "url": "https://mem0.ai/research",
+          "type": "official_blog"
+        },
+        {
+          "title": "Zep: A Temporal Knowledge Graph Architecture for Agent Memory (arXiv:2501.13956)",
+          "url": "https://arxiv.org/abs/2501.13956",
+          "type": "paper"
+        }
+      ]
+    },
+    {
+      "id": "PAP_13",
+      "kind": "paper",
+      "track": "Track B Infra + Track A 模型存储协同",
+      "title": "MiniMax MFlashKV 与 MSA2：NVMe SSD 模型-存储协同 KV 缓存架构",
+      "rel_path": "02-2024-2026顶会与核心论文精读/13-MiniMax_MFlashKV与MSA2_NVMe_SSD模型存储协同KV缓存架构.md",
+      "repo_or_paper": "MiniMax MFlashKV & MiniMax Sparse Attention 2 (MSA2) / MiniMax-M4 Model-Storage Co-Design (2026.12)",
+      "version_or_venue": "arXiv 2026.12 (MiniMax-M4 Production Architecture & Open-Source Engine)",
+      "arxiv_id": "2612.09588 / 2612.07395 / 2612.11484 (Repo: MiniMax-AI/MFlashKV, 2026.12)",
+      "one_line_summary": "MiniMax 2026.12 模型-存储原生协同突破：以 MSA2 128头共享256维(192无旋转V+64 RoPE K)将单Token KV压至1/4并精准对齐4 KiB NVMe物理页，借训练期确定性2-Layer Lookahead与零CPU内核旁路直连(RoCEv2 GPUDirect/昇腾UDMA/mflashkv_target.ko)，在768并发长程回放实现14.2 ms TPOT(相对全HBM损失<1%)、对比Janus提速1.5-1.8x且介质降本约99.4%。",
+      "sources": [
+        {
+          "title": "MFlashKV: LLM Model and Storage Infrastructure Co-Design for High-Performance Sparse Attention Serving (arXiv:2612.09588)",
+          "url": "https://arxiv.org/abs/2612.09588",
+          "type": "paper"
+        },
+        {
+          "title": "MiniMax Sparse Attention 2: Hardware-Efficient Long-Context Modeling at Frontier Scale (arXiv:2612.07395)",
+          "url": "https://arxiv.org/abs/2612.07395",
+          "type": "paper"
+        },
+        {
+          "title": "MiniMax-M4: Scaling Model Intelligence Under Compute Constraints (arXiv:2612.11484)",
+          "url": "https://arxiv.org/abs/2612.11484",
+          "type": "paper"
+        },
+        {
+          "title": "MiniMax-AI/MFlashKV: Open-Source GPU/NPU-Driven NVMe KV Cache Storage Engine (MIT License)",
+          "url": "https://github.com/MiniMax-AI/MFlashKV",
+          "type": "official_repo"
+        }
+      ]
+    },
+    {
+      "id": "PAP_14",
+      "kind": "paper",
+      "track": "Track A 算法 / 后训练 RLVR",
+      "title": "Nemotron-Cascade：分领域级联强化学习与通用推理模型",
+      "rel_path": "02-2024-2026顶会与核心论文精读/14-Nemotron-Cascade_分领域级联强化学习与通用推理模型.md",
+      "repo_or_paper": "Nemotron-Cascade: Scaling Cascaded Reinforcement Learning for General-Purpose Reasoning Models (NeurIPS 2026 Best Paper, arXiv:2512.13607; Nemotron-Cascade 2, arXiv:2603.19220)",
+      "version_or_venue": "NeurIPS 2026 Best Paper / 2025.12 & 2026.03",
+      "arxiv_id": "2512.13607 / 2603.19220",
+      "one_line_summary": "NeurIPS 2026 Best Paper 提出分领域级联强化学习（Cascade RL：SFT→RLHF→IF-RL→Math→Code→SWE）及 Cascade 2 的多域同策略蒸馏（MOPD），系统破解传统多域混合 RL 的梯度冲突、长尾气泡与验证器耦合难题，14B 稠密模型反超 671B 教师、30B-A3B 混合 MoE 斩获 IMO/IOI/ICPC 三金，是 2026 大厂后训练 RLVR 必考范式。",
+      "sources": [
+        {
+          "title": "Nemotron-Cascade: Scaling Cascaded Reinforcement Learning for General-Purpose Reasoning Models (arXiv:2512.13607)",
+          "url": "https://arxiv.org/abs/2512.13607",
+          "type": "paper"
+        },
+        {
+          "title": "Nemotron-Cascade 2: Post-Training LLMs with Cascade RL and Multi-Domain On-Policy Distillation (arXiv:2603.19220)",
+          "url": "https://arxiv.org/abs/2603.19220",
+          "type": "paper"
+        },
+        {
+          "title": "NVIDIA NeMo RL: Scalable Post-Training & Reinforcement Learning Library (GRPO / MOPD)",
+          "url": "https://github.com/NVIDIA-NeMo/RL",
+          "type": "official_repo"
+        },
+        {
+          "title": "Nemotron-Cascade-14B-Thinking Official Model Card & Weights",
+          "url": "https://huggingface.co/nvidia/Nemotron-Cascade-14B-Thinking",
+          "type": "official_repo"
+        },
+        {
+          "title": "Nemotron-Cascade-8B Stage-by-Stage Intermediate Checkpoints & Ablation Results",
+          "url": "https://huggingface.co/nvidia/Nemotron-Cascade-8B-Intermediate-ckpts",
+          "type": "official_repo"
+        },
+        {
+          "title": "Nemotron-Cascade-2-30B-A3B Official Model Card & Weights",
+          "url": "https://huggingface.co/nvidia/Nemotron-Cascade-2-30B-A3B",
+          "type": "official_repo"
+        }
+      ]
+    },
+    {
+      "id": "PAP_15",
+      "kind": "paper",
+      "track": "Track B Infra / CUDA 算子",
+      "title": "FlashAttention-4：Blackwell 非对称硬件缩放与算子流水协同设计",
+      "rel_path": "02-2024-2026顶会与核心论文精读/15-FlashAttention-4_Blackwell非对称硬件缩放与算子流水协同设计.md",
+      "repo_or_paper": "FlashAttention-4: Algorithm and Kernel Pipelining Co-Design for Asymmetric Hardware Scaling (arXiv:2603.05451, Dao-AILab)",
+      "version_or_venue": "arXiv:2603.05451 (2026.03) / MLSys 2026",
+      "arxiv_id": "2603.05451",
+      "one_line_summary": "直击 Blackwell 非对称硬件缩放（Tensor Core 翻倍但 SFU 与 SMEM 带宽停滞），以 tcgen05.mma+TMEM 流水线、3 阶多项式软件模拟 exp2、条件重缩放跳过、反向 2-CTA MMA 及 Python 嵌入式 CuTe-DSL 实现 B200 BF16 高达 1613 TFLOPs/s（71% 利用率），是 2026 Infra/CUDA 算子二三面核心必考。",
+      "sources": [
+        {
+          "title": "FlashAttention-4: Algorithm and Kernel Pipelining Co-Design for Asymmetric Hardware Scaling (arXiv:2603.05451)",
+          "url": "https://arxiv.org/abs/2603.05451",
+          "type": "paper"
+        },
+        {
+          "title": "Dao-AILab/flash-attention Official Repository (FlashAttention-4 CuTe-DSL)",
+          "url": "https://github.com/Dao-AILab/flash-attention",
+          "type": "official_repo"
+        },
+        {
+          "title": "FlashAttention-4 CuTe-DSL Source Tree (flash_attn/cute)",
+          "url": "https://github.com/Dao-AILab/flash-attention/tree/main/flash_attn/cute",
+          "type": "official_repo"
+        },
+        {
+          "title": "FlashAttention-4 CuTe-DSL Softmax Kernel Implementation (softmax.py)",
+          "url": "https://github.com/Dao-AILab/flash-attention/blob/main/flash_attn/cute/softmax.py",
+          "type": "official_repo"
+        },
+        {
+          "title": "Tri Dao Official Research Page — FlashAttention-4 Overview",
+          "url": "https://tridao.me",
+          "type": "official_blog"
+        }
+      ]
+    },
+    {
+      "id": "PAP_16",
+      "kind": "paper",
+      "track": "Track A 算法 / 模型架构",
+      "title": "DeepSeek mHC：流形约束超连接与大规模稳定残差架构",
+      "rel_path": "02-2024-2026顶会与核心论文精读/16-DeepSeek_mHC_流形约束超连接与大规模稳定残差架构.md",
+      "repo_or_paper": "mHC: Manifold-Constrained Hyper-Connections (arXiv:2512.24880, DeepSeek-AI)",
+      "version_or_venue": "arXiv Preprint Dec 2025 (2025.12)",
+      "arxiv_id": "2512.24880",
+      "one_line_summary": "通过 Sinkhorn-Knopp 将多分支超连接的残差混合矩阵投影至 Birkhoff 双随机流形，在严格恢复均值守恒、谱范数 <= 1 与乘法封闭性的同时，结合 TileLang 融合算子、最优分块重计算与扩展 DualPipe 通信重叠，将 27B 模型信号增益从 3,000 压至 1.6 且端到端开销仅 6.7%，重构大模型残差骨架。",
+      "sources": [
+        {
+          "title": "mHC: Manifold-Constrained Hyper-Connections (DeepSeek-AI, arXiv:2512.24880)",
+          "url": "https://arxiv.org/abs/2512.24880",
+          "type": "paper"
+        },
+        {
+          "title": "Hyper-Connections (ByteDance Seed, ICLR 2025, arXiv:2409.19606)",
+          "url": "https://arxiv.org/abs/2409.19606",
+          "type": "paper"
+        },
+        {
+          "title": "Identity Mappings in Deep Residual Networks (He et al., ECCV 2016, arXiv:1603.05027)",
+          "url": "https://arxiv.org/abs/1603.05027",
+          "type": "paper"
+        },
+        {
+          "title": "TileLang: A Composable Tiled Programming Model for AI Systems (arXiv:2504.17577)",
+          "url": "https://arxiv.org/abs/2504.17577",
+          "type": "paper"
+        },
+        {
+          "title": "DualPipe Official GitHub Repository (DeepSeek-AI)",
+          "url": "https://github.com/deepseek-ai/DualPipe",
+          "type": "official_repo"
+        },
+        {
+          "title": "mHC-lite: You Don't Need 20 Sinkhorn-Knopp Iterations (arXiv:2601.05732)",
+          "url": "https://arxiv.org/abs/2601.05732",
+          "type": "paper"
+        },
+        {
+          "title": "KromHC: Manifold-Constrained Hyper-Connections with Kronecker-Product Residual Matrices (arXiv:2601.21579)",
+          "url": "https://arxiv.org/abs/2601.21579",
+          "type": "paper"
+        },
+        {
+          "title": "NVIDIA Megatron-LM Issue #2890: Manifold-Constrained Hyper-Connections Integration",
+          "url": "https://github.com/NVIDIA/Megatron-LM/issues/2890",
+          "type": "official_repo"
+        }
+      ]
+    },
+    {
+      "id": "PAP_17",
+      "kind": "paper",
+      "track": "Track A 算法 / 生成范式",
+      "title": "The Flexibility Trap：扩散语言模型任意顺序生成的推理陷阱",
+      "rel_path": "02-2024-2026顶会与核心论文精读/17-The_Flexibility_Trap_扩散语言模型任意顺序生成的推理陷阱.md",
+      "repo_or_paper": "The Flexibility Trap: Rethinking the Value of Arbitrary Order in Diffusion Language Models (ICML 2026 Outstanding Paper, arXiv:2601.15165)",
+      "version_or_venue": "ICML 2026 Outstanding Paper",
+      "arxiv_id": "2601.15165",
+      "one_line_summary": "ICML 2026 杰出论文直击离散扩散语言模型（dLLM）的“灵活性陷阱”：揭示任意顺序信心优先解码因绕过高熵逻辑分叉词导致熵退化与 Pass@k 覆盖坍塌，提出极简 JustGRPO 以训练期自回归顺序解除 RL 灵活性税，在 LLaDA-8B-Instruct 上斩获 GSM8K 89.1% / MATH-500 45.1% / HumanEval 49.4% / MBPP 52.4%（LoRA 更达 GSM8K 89.6% / HumanEval 50.6%）并无损保留推理期并行解码能力。",
+      "sources": [
+        {
+          "title": "The Flexibility Trap: Why Arbitrary Order Limits Reasoning Potential in Diffusion Language Models (ICML 2026 Outstanding Paper, arXiv:2601.15165)",
+          "url": "https://arxiv.org/abs/2601.15165",
+          "type": "paper"
+        },
+        {
+          "title": "LeapLabTHU/JustGRPO Official Repository (Tsinghua University LEAP Lab)",
+          "url": "https://github.com/LeapLabTHU/JustGRPO",
+          "type": "official_repo"
+        },
+        {
+          "title": "Large Language Diffusion Models (LLaDA, arXiv:2502.09992)",
+          "url": "https://arxiv.org/abs/2502.09992",
+          "type": "paper"
+        },
+        {
+          "title": "d1: Scaling Reasoning in Diffusion Large Language Models via Reinforcement Learning (diffu-GRPO, arXiv:2504.12216)",
+          "url": "https://arxiv.org/abs/2504.12216",
+          "type": "paper"
+        },
+        {
+          "title": "Block Diffusion: Interpolating Between Autoregressive and Diffusion Language Models (BD3-LMs, arXiv:2503.09573)",
+          "url": "https://arxiv.org/abs/2503.09573",
+          "type": "paper"
+        },
+        {
+          "title": "Sandwiched Policy Gradient for Masked Diffusion Language Models (SPG, arXiv:2510.09541)",
+          "url": "https://arxiv.org/abs/2510.09541",
+          "type": "paper"
+        },
+        {
+          "title": "Principled RL for Diffusion LLMs Emerges from a Sequence-Level Perspective (ESPO, arXiv:2512.03759)",
+          "url": "https://arxiv.org/abs/2512.03759",
+          "type": "paper"
+        },
+        {
+          "title": "Dream 7B: Diffusion Large Language Models (arXiv:2508.15487)",
+          "url": "https://arxiv.org/abs/2508.15487",
+          "type": "paper"
+        },
+        {
+          "title": "Fast-dLLM: Training-free Acceleration of Diffusion LLM by Enabling KV Cache and Parallel Decoding (arXiv:2505.22618)",
+          "url": "https://arxiv.org/abs/2505.22618",
+          "type": "paper"
+        }
+      ]
+    },
+    {
+      "id": "PAP_18",
+      "kind": "paper",
+      "track": "Track C Agent / 多轮对话评测",
+      "title": "LLMs Get Lost In Multi-Turn Conversation：多轮对话退化机理与评测",
+      "rel_path": "02-2024-2026顶会与核心论文精读/18-LLMs_Get_Lost_In_Multi-Turn_Conversation_多轮对话退化机理与评测.md",
+      "repo_or_paper": "LLMs Get Lost In Multi-Turn Conversation (ICLR 2026 Outstanding Paper, arXiv:2505.06120)",
+      "version_or_venue": "ICLR 2026 Outstanding Paper (arXiv May 2025 / ICLR 2026)",
+      "arxiv_id": "2505.06120",
+      "one_line_summary": "ICLR 2026 Outstanding Paper：通过 Sharded Instructions 多轮分片仿真评测 15 款前沿模型（20 万+对话），揭示单轮切多轮平均暴跌 39% 的本质是能力微降（-16%）而不可靠度激增（+112%），系统拆解过早作答、回答膨胀与中间轮遗忘机理，为 2026 Agent 上下文工程、Time-Travel Fork 状态回滚与后训练多轮对齐奠定评测与架构基石。",
+      "sources": [
+        {
+          "title": "LLMs Get Lost In Multi-Turn Conversation (arXiv:2505.06120)",
+          "url": "https://arxiv.org/abs/2505.06120",
+          "type": "paper"
+        },
+        {
+          "title": "LLMs Get Lost In Multi-Turn Conversation — ICLR 2026 OpenReview Official Forum",
+          "url": "https://openreview.net/forum?id=VKGTGGcwl6",
+          "type": "paper"
+        },
+        {
+          "title": "Microsoft Research Official Code Repository: microsoft/lost_in_conversation",
+          "url": "https://github.com/microsoft/lost_in_conversation",
+          "type": "official_repo"
+        },
+        {
+          "title": "Official Sharded Instructions Dataset on Hugging Face: microsoft/lost_in_conversation",
+          "url": "https://huggingface.co/datasets/microsoft/lost_in_conversation",
+          "type": "official_repo"
+        },
+        {
+          "title": "Found in Conversation: LLMs Teach Themselves to Close the Multi-Turn Gap (arXiv:2605.24432)",
+          "url": "https://arxiv.org/abs/2605.24432",
+          "type": "paper"
+        }
+      ]
+    },
+    {
+      "id": "PAP_19",
+      "kind": "paper",
+      "track": "Track A 算法 / 表达能力理论",
+      "title": "Transformers are Inherently Succinct：Transformer 表达简洁性理论突破",
+      "rel_path": "02-2024-2026顶会与核心论文精读/19-Transformers_are_Inherently_Succinct_表达简洁性理论突破.md",
+      "repo_or_paper": "Transformers are Inherently Succinct (ICLR 2026 Outstanding Paper, arXiv:2510.19315)",
+      "version_or_venue": "ICLR 2026 Oral & Outstanding Paper (Oct 2025 / Apr 2026)",
+      "arxiv_id": "2510.19315",
+      "one_line_summary": "ICLR 2026 Outstanding Paper 从表征简洁性切入破解“固定精度 Transformer 仅能识别无星语言却在实践中碾压 RNN/SSM”的理论悖论：严格证明其相对 LTL 与 RNN/SSM 具指数级简洁优势、相对 DFA/NFA 具双指数级简洁优势并给出匹配单指数 LTL 编译上界，同时证明其非空性与等价性验证为 EXPSPACE-complete，划定大模型形式验证与机械可解释性的数学硬边界。",
+      "sources": [
+        {
+          "title": "Transformers are Inherently Succinct (arXiv:2510.19315)",
+          "url": "https://arxiv.org/abs/2510.19315",
+          "type": "paper"
+        },
+        {
+          "title": "Transformers are Inherently Succinct — ICLR 2026 Oral & Outstanding Paper OpenReview Forum",
+          "url": "https://openreview.net/forum?id=Yxz92UuPLQ",
+          "type": "paper"
+        },
+        {
+          "title": "Masked Hard-Attention Transformers Recognize Exactly the Star-Free Languages (NeurIPS 2024, arXiv:2310.13897)",
+          "url": "https://arxiv.org/abs/2310.13897",
+          "type": "paper"
+        },
+        {
+          "title": "Characterizing the Expressivity of Fixed-Precision Transformer Language Models (arXiv:2505.23623)",
+          "url": "https://arxiv.org/abs/2505.23623",
+          "type": "paper"
+        },
+        {
+          "title": "What Formal Languages Can Transformers Express? A Survey (TACL 2024, arXiv:2311.00208)",
+          "url": "https://arxiv.org/abs/2311.00208",
+          "type": "paper"
+        },
+        {
+          "title": "The Parallelism Tradeoff: Limitations of Log-Precision Transformers (TACL 2023, arXiv:2207.00729)",
+          "url": "https://arxiv.org/abs/2207.00729",
+          "type": "paper"
+        },
+        {
+          "title": "A Logic for Expressing Log-Precision Transformers (NeurIPS 2023, arXiv:2210.02671)",
+          "url": "https://arxiv.org/abs/2210.02671",
+          "type": "paper"
+        }
+      ]
+    },
+    {
+      "id": "PAP_20",
+      "kind": "paper",
+      "track": "Track A 算法 / 深度学习基础理论",
+      "title": "NeurIPS 2026 理论双最佳：流形表征几何度量与尺度敏感可学性",
+      "rel_path": "02-2024-2026顶会与核心论文精读/20-NeurIPS2026理论双最佳_流形表征度量与尺度敏感可学性.md",
+      "repo_or_paper": "Geometry-Aware Similarity Metrics for Neural Representations on Riemannian and Statistical Manifolds (arXiv:2603.28764) & Scale-Sensitive Shattering: Learnability and Evaluability at Optimal Scale (arXiv:2605.13684)",
+      "version_or_venue": "NeurIPS 2026 Best Paper (Main Track) / 2026.12",
+      "arxiv_id": "arXiv:2603.28764 & arXiv:2605.13684",
+      "one_line_summary": "NeurIPS 2026 双理论 Best Paper 精读：以黎曼拉回与 Fisher-Rao 谱比伪距离（MSA）突破 CKA/RSA 外蕴失明，并以直接经验 l_inf 覆盖界终结近 30 年实值可学性因子 2 悬案与有界 IPM 的 1-vs-3 可评估二分法。",
+      "sources": [
+        {
+          "title": "Geometry-Aware Similarity Metrics for Neural Representations on Riemannian and Statistical Manifolds (Cayco-Gajic & Pellegrino, NeurIPS 2026 Best Paper / Oral)",
+          "url": "https://arxiv.org/abs/2603.28764",
+          "type": "paper"
+        },
+        {
+          "title": "Scale-Sensitive Shattering: Learnability and Evaluability at Optimal Scale (Aiyer, Mansour, Moran, Shao & Waknine, NeurIPS 2026 Best Paper)",
+          "url": "https://arxiv.org/abs/2605.13684",
+          "type": "paper"
+        },
+        {
+          "title": "A Theoretical Framework for Statistical Evaluability of Generative Models (Aiyer, Mansour, Moran & Shao, ICML 2026, PMLR 306:1475-1498)",
+          "url": "https://arxiv.org/abs/2604.05324",
+          "type": "paper"
+        },
+        {
+          "title": "Similarity of Neural Network Representations Revisited (Kornblith et al., ICML 2019, CKA Baseline)",
+          "url": "https://arxiv.org/abs/1905.00414",
+          "type": "paper"
+        },
+        {
+          "title": "Generalized Shape Metrics on Neural Representations (Williams et al., NeurIPS 2021)",
+          "url": "https://arxiv.org/abs/2110.14739",
+          "type": "paper"
+        }
+      ]
+    },
+    {
+      "id": "PAP_21",
+      "kind": "paper",
+      "track": "Track B Infra + Track C Agent 推理系统",
+      "title": "Evolving Infra：面向 Agent 工作负载的自适应大模型推理服务",
+      "rel_path": "02-2024-2026顶会与核心论文精读/21-Evolving_Infra_面向Agent工作负载的自适应推理服务.md",
+      "repo_or_paper": "Evolving Infra: Agent-Adaptive LLM Serving at Scale (arXiv:2611.12304, MIT HAN Lab / UC Berkeley 等)",
+      "version_or_venue": "arXiv:2611.12304 (2026.11)",
+      "arxiv_id": "2611.12304",
+      "one_line_summary": "2026 Q4 MIT HAN Lab / UC Berkeley / Georgia Tech 重磅 Agent 推理基础设施：解耦计算角色与 KV 缓存管理，以对称 P/D 无重启切换（约 6.2–6.7s）、在线步时模型规划器（3s 周期，稳态开销约 0.3%）、Rust TieredSptf 路由与分支引用计数 R_{b,n} 驱动的共享主机内存 KV 池，在 256 卡 GB300 集群上较 NVIDIA Dynamo 实现最高 4.1× 端到端均值延迟降低、14× P95 TTFT 降低与 2.73× 稳态吞吐提升。",
+      "sources": [
+        {
+          "title": "Evolving Infra: Agent-Adaptive LLM Serving at Scale (arXiv:2611.12304)",
+          "url": "https://arxiv.org/abs/2611.12304",
+          "type": "paper"
+        },
+        {
+          "title": "MIT HAN Lab Official Repository: mit-han-lab/EvolvingInfra",
+          "url": "https://github.com/mit-han-lab/EvolvingInfra",
+          "type": "official_repo"
+        },
+        {
+          "title": "Hugging Face Daily Papers: Evolving Infra (2611.12304)",
+          "url": "https://huggingface.co/papers/2611.12304",
+          "type": "official_blog"
+        },
+        {
+          "title": "SGLang Official Repository (Upstream Runtime Base for decoupled_engine)",
+          "url": "https://github.com/sgl-project/sglang",
+          "type": "official_repo"
+        },
+        {
+          "title": "DistServe: Disaggregating Prefill and Decoding for Goodput-optimized LLM Serving (arXiv:2401.09670)",
+          "url": "https://arxiv.org/abs/2401.09670",
+          "type": "paper"
+        }
+      ]
+    },
+    {
+      "id": "PAP_22",
+      "kind": "paper",
+      "track": "Track C Agent / Test-Time Compute",
+      "title": "Scaling Proactive Compute：当 AI Agent 学会主动预计算任务",
+      "rel_path": "02-2024-2026顶会与核心论文精读/22-Scaling_Proactive_Compute_Agent主动预计算与测试时算力经济学.md",
+      "repo_or_paper": "Scaling Proactive Compute: When Agents Anticipate the Task (arXiv:2612.00191, 2026.12)",
+      "version_or_venue": "arXiv:2612.00191 (2026.12)",
+      "arxiv_id": "2612.00191",
+      "one_line_summary": "2026 年 12 月 Stanford Scaling Intelligence Lab 与 Meta 提出的 Agent 算力新缩放轴：打破传统被动推理（MLE-Bench 中 88%–97% 时间空等），以离线预算强迫预研（128k 预研换取 7×–221× 等效测试时预算、工具调用削减 4×–10×）、多 Agent 分层 Scout 突破 112M–134M 词元单窗瓶颈（抗 P>=64k Context Rot）及在线工具等待期并发重叠（MLE-Bench 提速 1.6×–2.0×），配齐投机浪费 vs 延迟收益经济学模型与只读/CoW 安全边界。",
+      "sources": [
+        {
+          "title": "Scaling Proactive Compute: When Agents Anticipate the Task (arXiv:2612.00191, Stanford University & Meta)",
+          "url": "https://arxiv.org/abs/2612.00191",
+          "type": "paper"
+        },
+        {
+          "title": "Official Repository: ScalingIntelligence/proactive-compute (MIT License)",
+          "url": "https://github.com/ScalingIntelligence/proactive-compute",
+          "type": "official_repo"
+        },
+        {
+          "title": "Stanford Scaling Intelligence Lab Project Page: Scaling Proactive Compute",
+          "url": "https://proactive-compute.stanford.edu",
+          "type": "official_blog"
+        },
+        {
+          "title": "Act While Thinking: Accelerating LLM Agents via Pattern-Aware Speculative Tool Execution / PASTE (arXiv:2603.18897)",
+          "url": "https://arxiv.org/abs/2603.18897",
+          "type": "paper"
+        },
+        {
+          "title": "Anticipate and Learn: Unleashing Idle-Time Compute in Proactive Agents / ProAct (arXiv:2605.25971)",
+          "url": "https://arxiv.org/abs/2605.25971",
+          "type": "paper"
+        },
+        {
+          "title": "Speculate Wide, Answer Narrow: Lossless Speculative Tool Execution for Reasoning Agents / SWAN (arXiv:2612.00940)",
+          "url": "https://arxiv.org/abs/2612.00940",
+          "type": "paper"
+        }
+      ]
+    },
+    {
+      "id": "PAP_23",
+      "kind": "paper",
+      "track": "Track C Agent / 长程记忆系统",
+      "title": "Evidence-Linked Memory (WikiTrace)：证据绑定记忆抑制 Agent 记忆退化",
+      "rel_path": "02-2024-2026顶会与核心论文精读/23-Evidence-Linked_Memory_WikiTrace_证据绑定防Agent记忆退化.md",
+      "repo_or_paper": "Don't Just Trust Your Memory: Evidence-Linked Memory Reduces Memory-Induced Degradation in LLM Agents (arXiv:2611.14320, KAIST AI & DeepAuto.ai)",
+      "version_or_venue": "arXiv Preprint 2026.11 (Submitted to ACL Rolling Review, Oct 2026 Cycle)",
+      "arxiv_id": "2611.14320",
+      "one_line_summary": "直击外挂摘要型 Agent 记忆的致命暗病“记忆诱发退化（Memory-Induced Degradation）”，通过三层证据绑定架构（Insights -> Compilations -> Raw Trajectories）与测试时按需终端下钻，在 5 基准 8 套件上将平均成功率从 79.5%（No Memory）/ 87.0%（Insights Only）推升至 90.2%，同时以仅 1.17x 测试算力将记忆退化率从 6.5% 压降至 4.5%。",
+      "sources": [
+        {
+          "title": "Don't Just Trust Your Memory: Evidence-Linked Memory Reduces Memory-Induced Degradation in LLM Agents (arXiv:2611.14320)",
+          "url": "https://arxiv.org/abs/2611.14320",
+          "type": "paper"
+        },
+        {
+          "title": "Don't Just Trust Your Memory: Evidence-Linked Memory Reduces Memory-Induced Degradation in LLM Agents (PDF)",
+          "url": "https://arxiv.org/pdf/2611.14320",
+          "type": "paper"
+        },
+        {
+          "title": "WikiTrace Official GitHub Repository (yukyeongleee/wikitrace)",
+          "url": "https://github.com/yukyeongleee/wikitrace",
+          "type": "official_repo"
+        },
+        {
+          "title": "Hugging Face Papers: Don't Just Trust Your Memory (2611.14320)",
+          "url": "https://huggingface.co/papers/2611.14320",
+          "type": "paper"
+        },
+        {
+          "title": "ReasoningBank: Scaling Agent Self-Evolving with Reasoning Memory (arXiv:2509.25140)",
+          "url": "https://arxiv.org/abs/2509.25140",
+          "type": "paper"
+        },
+        {
+          "title": "Mem0: Building Production-Ready AI Agents with Scalable Long-Term Memory (arXiv:2504.19413)",
+          "url": "https://arxiv.org/abs/2504.19413",
+          "type": "paper"
+        }
+      ]
+    },
+    {
+      "id": "PAP_24",
+      "kind": "paper",
+      "track": "Track C Agent / 上下文工程",
+      "title": "Read Less, Solve More (SparseRead)：长程 Agent 外部内容稀疏阅读控制层",
+      "rel_path": "02-2024-2026顶会与核心论文精读/24-Read_Less_Solve_More_SparseRead_Agent外部内容稀疏阅读控制.md",
+      "repo_or_paper": "Read Less, Solve More: Token-Efficient Sparse Reading of External Content for AI Agents (arXiv:2608.22237)",
+      "version_or_venue": "arXiv 2026.08 (v3 2026.11)",
+      "arxiv_id": "2608.22237",
+      "one_line_summary": "提出无需重训、跨框架可复用的外部内容准入控制层 SparseRead，通过 Read Intent Protocol（双层意图与 SHA-256 证据覆盖）、Adaptive Reader Backends（95% Wilson 下界约束最小成本选型）与 Budgeted Read Gate（预检 2L 滑雪租赁紧界及忠实全量回退），在 6 大前沿模型与 5 大场景 30 组评测中最高削减 92.9% Token 与 89.0% 端到端耗时并在 29/30 组保持或反超任务质量。",
+      "sources": [
+        {
+          "title": "Read Less, Solve More: Token-Efficient Sparse Reading of External Content for AI Agents (arXiv:2608.22237)",
+          "url": "https://arxiv.org/abs/2608.22237",
+          "type": "paper"
+        },
+        {
+          "title": "SparseRead Official GitHub Repository (Liuzedooong/SparseReading)",
+          "url": "https://github.com/Liuzedooong/SparseReading",
+          "type": "official_repo"
+        },
+        {
+          "title": "Read Less, Solve More on Hugging Face Daily Papers (2608.22237)",
+          "url": "https://huggingface.co/papers/2608.22237",
+          "type": "paper"
+        },
+        {
+          "title": "SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering (arXiv:2405.15793)",
+          "url": "https://arxiv.org/abs/2405.15793",
+          "type": "paper"
+        },
+        {
+          "title": "SWE-Pruner: Self-Adaptive Context Pruning for Coding Agents (arXiv:2601.16746)",
+          "url": "https://arxiv.org/abs/2601.16746",
+          "type": "paper"
+        },
+        {
+          "title": "The Complexity Trap: Simple Observation Masking Is as Efficient as LLM Summarization for Agent Context Management (arXiv:2508.21433)",
+          "url": "https://arxiv.org/abs/2508.21433",
+          "type": "paper"
+        }
+      ]
+    },
+    {
+      "id": "PAP_25",
+      "kind": "paper",
+      "track": "Track A 算法 + Track B 推理优化",
+      "title": "注意力洞察推理模型：ASAG 自适应早停与 Preplan-and-Anchor 细粒度策略优化",
+      "rel_path": "02-2024-2026顶会与核心论文精读/25-注意力洞察推理模型_ASAG早停与Preplan-and-Anchor策略优化.md",
+      "repo_or_paper": "Stop When Further Reasoning Won't Help: Attention-State Adaptive Generation (ASAG, ICML 2026 Spotlight, arXiv:2606.15070) & Attention Illuminates LLM Reasoning: Preplan-and-Anchor Rhythm (ICML 2026, arXiv:2510.13554)",
+      "version_or_venue": "ICML 2026 Spotlight & ICML 2026",
+      "arxiv_id": "arXiv:2606.15070 & arXiv:2510.13554",
+      "one_line_summary": "ICML 2026 注意力机理双星：推理侧 ASAG 以动作转折点注意力熵+置信度四象限状态机在零重训下削减约 40% CoT 冗余并反增精度，训练侧 Preplan-and-Anchor 凭 WAAD/FAI 捕获局部前瞻与全局回锚节律重构细粒度 RLVR 信用分配。",
+      "sources": [
+        {
+          "title": "Stop When Further Reasoning Won't Help: Attention-State Adaptive Generation in Reasoning Models (ICML 2026 Spotlight)",
+          "url": "https://arxiv.org/abs/2606.15070",
+          "type": "paper"
+        },
+        {
+          "title": "Attention Illuminates LLM Reasoning: The Preplan-and-Anchor Rhythm Enables Fine-Grained Policy Optimization (ICML 2026)",
+          "url": "https://arxiv.org/abs/2510.13554",
+          "type": "paper"
+        },
+        {
+          "title": "Hugging Face Papers: Attention Illuminates LLM Reasoning (arXiv:2510.13554)",
+          "url": "https://huggingface.co/papers/2510.13554",
+          "type": "official_blog"
+        },
+        {
+          "title": "Beyond the 80/20 Rule: High-Entropy Minority Tokens Drive Effective Reinforcement Learning for LLM Reasoning",
+          "url": "https://arxiv.org/abs/2506.01939",
+          "type": "paper"
+        },
+        {
+          "title": "Dynamic Early Exit in Reasoning Models (DEER)",
+          "url": "https://arxiv.org/abs/2504.15895",
+          "type": "paper"
+        }
+      ]
+    }
+  ]
+}

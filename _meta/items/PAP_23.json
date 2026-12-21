@@ -1,0 +1,43 @@
+{
+  "id": "PAP_23",
+  "kind": "paper",
+  "title": "Evidence-Linked Memory (WikiTrace)：证据绑定记忆抑制 Agent 记忆退化",
+  "track": "Track C Agent / 长程记忆系统",
+  "paper": "Don't Just Trust Your Memory: Evidence-Linked Memory Reduces Memory-Induced Degradation in LLM Agents (arXiv:2611.14320, KAIST AI & DeepAuto.ai)",
+  "rel_path": "02-2024-2026顶会与核心论文精读/23-Evidence-Linked_Memory_WikiTrace_证据绑定防Agent记忆退化.md",
+  "arxiv_id": "2611.14320",
+  "venue_year": "arXiv Preprint 2026.11 (Submitted to ACL Rolling Review, Oct 2026 Cycle)",
+  "sources": [
+    {
+      "title": "Don't Just Trust Your Memory: Evidence-Linked Memory Reduces Memory-Induced Degradation in LLM Agents (arXiv:2611.14320)",
+      "url": "https://arxiv.org/abs/2611.14320",
+      "type": "paper"
+    },
+    {
+      "title": "Don't Just Trust Your Memory: Evidence-Linked Memory Reduces Memory-Induced Degradation in LLM Agents (PDF)",
+      "url": "https://arxiv.org/pdf/2611.14320",
+      "type": "paper"
+    },
+    {
+      "title": "WikiTrace Official GitHub Repository (yukyeongleee/wikitrace)",
+      "url": "https://github.com/yukyeongleee/wikitrace",
+      "type": "official_repo"
+    },
+    {
+      "title": "Hugging Face Papers: Don't Just Trust Your Memory (2611.14320)",
+      "url": "https://huggingface.co/papers/2611.14320",
+      "type": "paper"
+    },
+    {
+      "title": "ReasoningBank: Scaling Agent Self-Evolving with Reasoning Memory (arXiv:2509.25140)",
+      "url": "https://arxiv.org/abs/2509.25140",
+      "type": "paper"
+    },
+    {
+      "title": "Mem0: Building Production-Ready AI Agents with Scalable Long-Term Memory (arXiv:2504.19413)",
+      "url": "https://arxiv.org/abs/2504.19413",
+      "type": "paper"
+    }
+  ],
+  "one_line_summary": "直击外挂摘要型 Agent 记忆的致命暗病“记忆诱发退化（Memory-Induced Degradation）”，通过三层证据绑定架构（Insights -> Compilations -> Raw Trajectories）与测试时按需终端下钻，在 5 基准 8 套件上将平均成功率从 79.5%（No Memory）/ 87.0%（Insights Only）推升至 90.2%，同时以仅 1.17x 测试算力将记忆退化率从 6.5% 压降至 4.5%。"
+}

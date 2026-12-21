@@ -1,0 +1,78 @@
+{
+  "id": "SRC_04",
+  "kind": "source",
+  "title": "PyTorch FSDP2 与 TorchTitan 分布式源码精读",
+  "track": "Track B 训练 Infra / Track A 算法工程",
+  "repo": "pytorch/pytorch (distributed.fsdp) + pytorch/torchtitan",
+  "rel_path": "01-顶级开源仓库源码精读/04-PyTorch_FSDP2与TorchTitan分布式源码精读.md",
+  "version_scope": "pytorch/pytorch main (PyTorch 2.6–2.12，本地源码核验基线 PyTorch 2.12.1 torch/distributed/fsdp/_fully_shard/ 与 torch/distributed/checkpoint/) + pytorch/torchtitan main (arXiv:2410.06511 论文基线及 2025–2026 5D/6D 并行编排与 Async DCP 主干演进)",
+  "sources": [
+    {
+      "title": "PyTorch Official Repository: torch/distributed/fsdp/_fully_shard",
+      "url": "https://github.com/pytorch/pytorch/tree/main/torch/distributed/fsdp/_fully_shard",
+      "type": "official_repo"
+    },
+    {
+      "title": "PyTorch FSDP2 Source: _fsdp_param.py (FSDPParam & Per-Parameter DTensor Sharding)",
+      "url": "https://github.com/pytorch/pytorch/blob/main/torch/distributed/fsdp/_fully_shard/_fsdp_param.py",
+      "type": "official_repo"
+    },
+    {
+      "title": "PyTorch FSDP2 Source: _fsdp_param_group.py (FSDPParamGroup, FSDPCommContext & Prefetch)",
+      "url": "https://github.com/pytorch/pytorch/blob/main/torch/distributed/fsdp/_fully_shard/_fsdp_param_group.py",
+      "type": "official_repo"
+    },
+    {
+      "title": "PyTorch FSDP2 Source: _fsdp_collectives.py (foreach_all_gather, foreach_reduce & SymmMem)",
+      "url": "https://github.com/pytorch/pytorch/blob/main/torch/distributed/fsdp/_fully_shard/_fsdp_collectives.py",
+      "type": "official_repo"
+    },
+    {
+      "title": "PyTorch Official Documentation: FSDP2 fully_shard API",
+      "url": "https://docs.pytorch.org/docs/stable/distributed.fsdp.fully_shard.html",
+      "type": "official_docs"
+    },
+    {
+      "title": "PyTorch Official Documentation: Distributed Checkpoint (DCP) & Async Save",
+      "url": "https://docs.pytorch.org/docs/stable/distributed.checkpoint.html",
+      "type": "official_docs"
+    },
+    {
+      "title": "TorchTitan Official Repository (pytorch/torchtitan)",
+      "url": "https://github.com/pytorch/torchtitan",
+      "type": "official_repo"
+    },
+    {
+      "title": "TorchTitan Source: torchtitan/distributed/parallel_dims.py (ParallelDims & 5D DeviceMesh)",
+      "url": "https://github.com/pytorch/torchtitan/blob/main/torchtitan/distributed/parallel_dims.py",
+      "type": "official_repo"
+    },
+    {
+      "title": "TorchTitan Source: torchtitan/components/checkpoint.py (CheckpointManager & AsyncMode)",
+      "url": "https://github.com/pytorch/torchtitan/blob/main/torchtitan/components/checkpoint.py",
+      "type": "official_repo"
+    },
+    {
+      "title": "TorchTitan: One-stop PyTorch native solution for production ready LLM pre-training (arXiv:2410.06511)",
+      "url": "https://arxiv.org/abs/2410.06511",
+      "type": "paper"
+    }
+  ],
+  "key_files_verified": [
+    "torch/distributed/fsdp/_fully_shard/_fully_shard.py",
+    "torch/distributed/fsdp/_fully_shard/_fsdp_api.py",
+    "torch/distributed/fsdp/_fully_shard/_fsdp_common.py",
+    "torch/distributed/fsdp/_fully_shard/_fsdp_init.py",
+    "torch/distributed/fsdp/_fully_shard/_fsdp_state.py",
+    "torch/distributed/fsdp/_fully_shard/_fsdp_param.py",
+    "torch/distributed/fsdp/_fully_shard/_fsdp_param_group.py",
+    "torch/distributed/fsdp/_fully_shard/_fsdp_collectives.py",
+    "torch/distributed/checkpoint/staging.py",
+    "torch/distributed/checkpoint/state_dict_saver.py",
+    "torchtitan/distributed/parallel_dims.py",
+    "torchtitan/distributed/parallelism_context.py",
+    "torchtitan/models/llama3/infra/parallelize.py",
+    "torchtitan/components/checkpoint.py"
+  ],
+  "one_line_summary": "源码级穿透 PyTorch FSDP2（DTensor 逐参数分片、FSDPParamGroup 四流通信重叠与 Storage Resize 零拷贝显存管理）及 TorchTitan（5D DeviceMesh 正交编排、TP+FSDP2+CP+PP 叠加序与 Async DCP 异步快照落盘），配套双份可运行等价验真代码、定量账本与 P0 排障闭环。"
+}

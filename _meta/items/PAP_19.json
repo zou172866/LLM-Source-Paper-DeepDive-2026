@@ -1,0 +1,48 @@
+{
+  "id": "PAP_19",
+  "kind": "paper",
+  "title": "Transformers are Inherently Succinct：Transformer 表达简洁性理论突破",
+  "track": "Track A 算法 / 表达能力理论",
+  "paper": "Transformers are Inherently Succinct (ICLR 2026 Outstanding Paper, arXiv:2510.19315)",
+  "rel_path": "02-2024-2026顶会与核心论文精读/19-Transformers_are_Inherently_Succinct_表达简洁性理论突破.md",
+  "arxiv_id": "2510.19315",
+  "venue_year": "ICLR 2026 Oral & Outstanding Paper (Oct 2025 / Apr 2026)",
+  "sources": [
+    {
+      "title": "Transformers are Inherently Succinct (arXiv:2510.19315)",
+      "url": "https://arxiv.org/abs/2510.19315",
+      "type": "paper"
+    },
+    {
+      "title": "Transformers are Inherently Succinct — ICLR 2026 Oral & Outstanding Paper OpenReview Forum",
+      "url": "https://openreview.net/forum?id=Yxz92UuPLQ",
+      "type": "paper"
+    },
+    {
+      "title": "Masked Hard-Attention Transformers Recognize Exactly the Star-Free Languages (NeurIPS 2024, arXiv:2310.13897)",
+      "url": "https://arxiv.org/abs/2310.13897",
+      "type": "paper"
+    },
+    {
+      "title": "Characterizing the Expressivity of Fixed-Precision Transformer Language Models (arXiv:2505.23623)",
+      "url": "https://arxiv.org/abs/2505.23623",
+      "type": "paper"
+    },
+    {
+      "title": "What Formal Languages Can Transformers Express? A Survey (TACL 2024, arXiv:2311.00208)",
+      "url": "https://arxiv.org/abs/2311.00208",
+      "type": "paper"
+    },
+    {
+      "title": "The Parallelism Tradeoff: Limitations of Log-Precision Transformers (TACL 2023, arXiv:2207.00729)",
+      "url": "https://arxiv.org/abs/2207.00729",
+      "type": "paper"
+    },
+    {
+      "title": "A Logic for Expressing Log-Precision Transformers (NeurIPS 2023, arXiv:2210.02671)",
+      "url": "https://arxiv.org/abs/2210.02671",
+      "type": "paper"
+    }
+  ],
+  "one_line_summary": "ICLR 2026 Outstanding Paper 从表征简洁性切入破解“固定精度 Transformer 仅能识别无星语言却在实践中碾压 RNN/SSM”的理论悖论：严格证明其相对 LTL 与 RNN/SSM 具指数级简洁优势、相对 DFA/NFA 具双指数级简洁优势并给出匹配单指数 LTL 编译上界，同时证明其非空性与等价性验证为 EXPSPACE-complete，划定大模型形式验证与机械可解释性的数学硬边界。"
+}

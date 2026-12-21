@@ -1,0 +1,43 @@
+{
+  "id": "PAP_01",
+  "kind": "paper",
+  "title": "DeepSeek-V3：MLA、无辅助损失 MoE 与细粒度 FP8 训练",
+  "track": "Track A 算法 / 架构与训练",
+  "paper": "DeepSeek-V3 Technical Report (arXiv:2412.19437)",
+  "rel_path": "02-2024-2026顶会与核心论文精读/01-DeepSeek-V3_MLA与无辅助损失MoE与FP8训练.md",
+  "arxiv_id": "2412.19437",
+  "venue_year": "arXiv Preprint 2024 (Dec 2024 / Rev. Feb 2025)",
+  "sources": [
+    {
+      "title": "DeepSeek-V3 Technical Report (arXiv:2412.19437)",
+      "url": "https://arxiv.org/abs/2412.19437",
+      "type": "paper"
+    },
+    {
+      "title": "DeepSeek-V3 Official GitHub Repository",
+      "url": "https://github.com/deepseek-ai/DeepSeek-V3",
+      "type": "official_repo"
+    },
+    {
+      "title": "Auxiliary-Loss-Free Load Balancing Strategy for Mixture-of-Experts (arXiv:2408.15664)",
+      "url": "https://arxiv.org/abs/2408.15664",
+      "type": "paper"
+    },
+    {
+      "title": "Insights into DeepSeek-V3: Scaling Challenges and Reflections on Hardware for AI Architectures (ISCA 2025, arXiv:2505.09343)",
+      "url": "https://arxiv.org/abs/2505.09343",
+      "type": "paper"
+    },
+    {
+      "title": "DualPipe Official GitHub Repository",
+      "url": "https://github.com/deepseek-ai/DualPipe",
+      "type": "official_repo"
+    },
+    {
+      "title": "DeepGEMM Official GitHub Repository",
+      "url": "https://github.com/deepseek-ai/DeepGEMM",
+      "type": "official_repo"
+    }
+  ],
+  "one_line_summary": "以 671B-A37B 超稀疏 MoE 为载体，通过 MLA 低秩吸收、无辅助损失动态偏置路由、顺序因果 MTP、1x128/128x128 细粒度 FP8+FP32 累加及 DualPipe 双向通信计算重叠，将 14.8T tokens 训成本压至 2.788M H800 GPU 小时，重塑 2025-2026 大模型软硬协同范式。"
+}

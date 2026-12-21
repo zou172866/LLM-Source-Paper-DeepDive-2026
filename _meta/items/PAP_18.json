@@ -1,0 +1,38 @@
+{
+  "id": "PAP_18",
+  "kind": "paper",
+  "title": "LLMs Get Lost In Multi-Turn Conversation：多轮对话退化机理与评测",
+  "track": "Track C Agent / 多轮对话评测",
+  "paper": "LLMs Get Lost In Multi-Turn Conversation (ICLR 2026 Outstanding Paper, arXiv:2505.06120)",
+  "rel_path": "02-2024-2026顶会与核心论文精读/18-LLMs_Get_Lost_In_Multi-Turn_Conversation_多轮对话退化机理与评测.md",
+  "arxiv_id": "2505.06120",
+  "venue_year": "ICLR 2026 Outstanding Paper (arXiv May 2025 / ICLR 2026)",
+  "sources": [
+    {
+      "title": "LLMs Get Lost In Multi-Turn Conversation (arXiv:2505.06120)",
+      "url": "https://arxiv.org/abs/2505.06120",
+      "type": "paper"
+    },
+    {
+      "title": "LLMs Get Lost In Multi-Turn Conversation — ICLR 2026 OpenReview Official Forum",
+      "url": "https://openreview.net/forum?id=VKGTGGcwl6",
+      "type": "paper"
+    },
+    {
+      "title": "Microsoft Research Official Code Repository: microsoft/lost_in_conversation",
+      "url": "https://github.com/microsoft/lost_in_conversation",
+      "type": "official_repo"
+    },
+    {
+      "title": "Official Sharded Instructions Dataset on Hugging Face: microsoft/lost_in_conversation",
+      "url": "https://huggingface.co/datasets/microsoft/lost_in_conversation",
+      "type": "official_repo"
+    },
+    {
+      "title": "Found in Conversation: LLMs Teach Themselves to Close the Multi-Turn Gap (arXiv:2605.24432)",
+      "url": "https://arxiv.org/abs/2605.24432",
+      "type": "paper"
+    }
+  ],
+  "one_line_summary": "ICLR 2026 Outstanding Paper：通过 Sharded Instructions 多轮分片仿真评测 15 款前沿模型（20 万+对话），揭示单轮切多轮平均暴跌 39% 的本质是能力微降（-16%）而不可靠度激增（+112%），系统拆解过早作答、回答膨胀与中间轮遗忘机理，为 2026 Agent 上下文工程、Time-Travel Fork 状态回滚与后训练多轮对齐奠定评测与架构基石。"
+}

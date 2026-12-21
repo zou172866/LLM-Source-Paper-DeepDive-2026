@@ -1,0 +1,33 @@
+{
+  "id": "PAP_05",
+  "kind": "paper",
+  "title": "FlashAttention-3：Hopper 异步流水线与 FP8 块量化 IO 感知注意力",
+  "track": "Track B Infra / CUDA 算子",
+  "paper": "FlashAttention-3: Fast and Accurate Attention with Asynchrony and Low-precision (NeurIPS 2024, arXiv:2407.08608)",
+  "rel_path": "02-2024-2026顶会与核心论文精读/05-FlashAttention-3_Hopper异步流水与FP8块量化.md",
+  "arxiv_id": "2407.08608",
+  "venue_year": "NeurIPS 2024 (Spotlight)",
+  "sources": [
+    {
+      "title": "FlashAttention-3: Fast and Accurate Attention with Asynchrony and Low-precision (arXiv:2407.08608)",
+      "url": "https://arxiv.org/abs/2407.08608",
+      "type": "paper"
+    },
+    {
+      "title": "Dao-AILab/flash-attention Official Repository (Hopper SM90 Implementation)",
+      "url": "https://github.com/Dao-AILab/flash-attention",
+      "type": "official_repo"
+    },
+    {
+      "title": "FlashAttention-3: Fast and Accurate Attention with Asynchrony and Low-precision — Tri Dao Official Blog",
+      "url": "https://tridao.me/blog/2024/flash3/",
+      "type": "official_blog"
+    },
+    {
+      "title": "FlashAttention-3 Official Paper PDF (tridao.me)",
+      "url": "https://tridao.me/publications/flash3/flash3.pdf",
+      "type": "paper"
+    }
+  ],
+  "one_line_summary": "面向 NVIDIA Hopper (H100) 深度软硬协同设计，以 Producer-Consumer Warp Specialization 异步流水、Inter/Intra-Warpgroup Ping-Pong 与 2-Stage GEMM-Softmax 交错调度、Block Quantization + 随机 Hadamard 非相干处理三大突破，将 H100 利用率从 FA-2 的约 35% 提升至 FP16 740 TFLOPs/s (75% 利用率) 与 FP8 约 1.2 PFLOPs/s，同时使 FP8 离群值 RMSE 降低 2.6 倍。"
+}

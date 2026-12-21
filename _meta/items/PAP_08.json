@@ -1,0 +1,43 @@
+{
+  "id": "PAP_08",
+  "kind": "paper",
+  "title": "Mamba-2 与结构化状态空间对偶 (SSD)：线性序列与 Hybrid 架构",
+  "track": "Track B Infra + Track A 算法 / 序列架构",
+  "paper": "Transformers are SSMs: Generalized Models and Efficient Algorithms Through Structured State Space Duality (ICML 2024, arXiv:2405.21060)",
+  "rel_path": "02-2024-2026顶会与核心论文精读/08-Mamba-2与结构化状态空间对偶(SSD)_线性序列与Hybrid架构.md",
+  "arxiv_id": "2405.21060",
+  "venue_year": "ICML 2024",
+  "sources": [
+    {
+      "title": "Transformers are SSMs: Generalized Models and Efficient Algorithms Through Structured State Space Duality",
+      "url": "https://arxiv.org/abs/2405.21060",
+      "type": "paper"
+    },
+    {
+      "title": "state-spaces/mamba Official Repository (Mamba-2 & SSD Minimal/Triton Kernels)",
+      "url": "https://github.com/state-spaces/mamba",
+      "type": "official_repo"
+    },
+    {
+      "title": "An Empirical Study of Mamba-based Language Models (NVIDIA, Mamba-2-Hybrid 8B)",
+      "url": "https://arxiv.org/abs/2406.07887",
+      "type": "paper"
+    },
+    {
+      "title": "Repeat After Me: Transformers are Better than State Space Models at Copying",
+      "url": "https://arxiv.org/abs/2402.01032",
+      "type": "paper"
+    },
+    {
+      "title": "Nemotron-H: A Family of Accurate and Efficient Hybrid Mamba-Transformer Models",
+      "url": "https://arxiv.org/abs/2504.03624",
+      "type": "paper"
+    },
+    {
+      "title": "MiniMax-01: Scaling Foundation Models with Lightning Attention",
+      "url": "https://arxiv.org/abs/2501.08313",
+      "type": "paper"
+    }
+  ],
+  "one_line_summary": "通过 N-半可分矩阵证明标量结构化 SSM 与 Masked Linear Attention 的严格对偶 (SSD)，将序列递推映射为分块 Tensor Core GEMM（较 Mamba-1 加速 2–8x 且状态维度 N 扩至 64–256），并与并行投影、单 AllReduce 张量并行及 7%–25% 注意力 Hybrid 混合定律共同奠定 2025–2026 超长上下文大模型底座。"
+}

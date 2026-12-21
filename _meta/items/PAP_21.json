@@ -1,0 +1,38 @@
+{
+  "id": "PAP_21",
+  "kind": "paper",
+  "title": "Evolving Infra：面向 Agent 工作负载的自适应大模型推理服务",
+  "track": "Track B Infra + Track C Agent 推理系统",
+  "paper": "Evolving Infra: Agent-Adaptive LLM Serving at Scale (arXiv:2611.12304, MIT HAN Lab / UC Berkeley 等)",
+  "rel_path": "02-2024-2026顶会与核心论文精读/21-Evolving_Infra_面向Agent工作负载的自适应推理服务.md",
+  "arxiv_id": "2611.12304",
+  "venue_year": "arXiv:2611.12304 (2026.11)",
+  "sources": [
+    {
+      "title": "Evolving Infra: Agent-Adaptive LLM Serving at Scale (arXiv:2611.12304)",
+      "url": "https://arxiv.org/abs/2611.12304",
+      "type": "paper"
+    },
+    {
+      "title": "MIT HAN Lab Official Repository: mit-han-lab/EvolvingInfra",
+      "url": "https://github.com/mit-han-lab/EvolvingInfra",
+      "type": "official_repo"
+    },
+    {
+      "title": "Hugging Face Daily Papers: Evolving Infra (2611.12304)",
+      "url": "https://huggingface.co/papers/2611.12304",
+      "type": "official_blog"
+    },
+    {
+      "title": "SGLang Official Repository (Upstream Runtime Base for decoupled_engine)",
+      "url": "https://github.com/sgl-project/sglang",
+      "type": "official_repo"
+    },
+    {
+      "title": "DistServe: Disaggregating Prefill and Decoding for Goodput-optimized LLM Serving (arXiv:2401.09670)",
+      "url": "https://arxiv.org/abs/2401.09670",
+      "type": "paper"
+    }
+  ],
+  "one_line_summary": "2026 Q4 MIT HAN Lab / UC Berkeley / Georgia Tech 重磅 Agent 推理基础设施：解耦计算角色与 KV 缓存管理，以对称 P/D 无重启切换（约 6.2–6.7s）、在线步时模型规划器（3s 周期，稳态开销约 0.3%）、Rust TieredSptf 路由与分支引用计数 R_{b,n} 驱动的共享主机内存 KV 池，在 256 卡 GB300 集群上较 NVIDIA Dynamo 实现最高 4.1× 端到端均值延迟降低、14× P95 TTFT 降低与 2.73× 稳态吞吐提升。"
+}

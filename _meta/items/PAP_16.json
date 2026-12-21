@@ -1,0 +1,53 @@
+{
+  "id": "PAP_16",
+  "kind": "paper",
+  "title": "DeepSeek mHC：流形约束超连接与大规模稳定残差架构",
+  "track": "Track A 算法 / 模型架构",
+  "paper": "mHC: Manifold-Constrained Hyper-Connections (arXiv:2512.24880, DeepSeek-AI)",
+  "rel_path": "02-2024-2026顶会与核心论文精读/16-DeepSeek_mHC_流形约束超连接与大规模稳定残差架构.md",
+  "arxiv_id": "2512.24880",
+  "venue_year": "arXiv Preprint Dec 2025 (2025.12)",
+  "sources": [
+    {
+      "title": "mHC: Manifold-Constrained Hyper-Connections (DeepSeek-AI, arXiv:2512.24880)",
+      "url": "https://arxiv.org/abs/2512.24880",
+      "type": "paper"
+    },
+    {
+      "title": "Hyper-Connections (ByteDance Seed, ICLR 2025, arXiv:2409.19606)",
+      "url": "https://arxiv.org/abs/2409.19606",
+      "type": "paper"
+    },
+    {
+      "title": "Identity Mappings in Deep Residual Networks (He et al., ECCV 2016, arXiv:1603.05027)",
+      "url": "https://arxiv.org/abs/1603.05027",
+      "type": "paper"
+    },
+    {
+      "title": "TileLang: A Composable Tiled Programming Model for AI Systems (arXiv:2504.17577)",
+      "url": "https://arxiv.org/abs/2504.17577",
+      "type": "paper"
+    },
+    {
+      "title": "DualPipe Official GitHub Repository (DeepSeek-AI)",
+      "url": "https://github.com/deepseek-ai/DualPipe",
+      "type": "official_repo"
+    },
+    {
+      "title": "mHC-lite: You Don't Need 20 Sinkhorn-Knopp Iterations (arXiv:2601.05732)",
+      "url": "https://arxiv.org/abs/2601.05732",
+      "type": "paper"
+    },
+    {
+      "title": "KromHC: Manifold-Constrained Hyper-Connections with Kronecker-Product Residual Matrices (arXiv:2601.21579)",
+      "url": "https://arxiv.org/abs/2601.21579",
+      "type": "paper"
+    },
+    {
+      "title": "NVIDIA Megatron-LM Issue #2890: Manifold-Constrained Hyper-Connections Integration",
+      "url": "https://github.com/NVIDIA/Megatron-LM/issues/2890",
+      "type": "official_repo"
+    }
+  ],
+  "one_line_summary": "通过 Sinkhorn-Knopp 将多分支超连接的残差混合矩阵投影至 Birkhoff 双随机流形，在严格恢复均值守恒、谱范数 <= 1 与乘法封闭性的同时，结合 TileLang 融合算子、最优分块重计算与扩展 DualPipe 通信重叠，将 27B 模型信号增益从 3,000 压至 1.6 且端到端开销仅 6.7%，重构大模型残差骨架。"
+}

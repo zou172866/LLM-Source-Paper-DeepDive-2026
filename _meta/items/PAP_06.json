@@ -1,0 +1,43 @@
+{
+  "id": "PAP_06",
+  "kind": "paper",
+  "title": "DistServe：Prefill-Decode 分离架构与 Goodput 最优化建模",
+  "track": "Track B Infra / 推理系统",
+  "paper": "DistServe: Disaggregating Prefill and Decoding for Goodput-optimized Large Language Model Serving (OSDI 2024, arXiv:2401.09670)",
+  "rel_path": "02-2024-2026顶会与核心论文精读/06-DistServe_Prefill-Decode分离架构与Goodput最优化.md",
+  "arxiv_id": "2401.09670",
+  "venue_year": "OSDI 2024",
+  "sources": [
+    {
+      "title": "DistServe: Disaggregating Prefill and Decoding for Goodput-optimized Large Language Model Serving (arXiv:2401.09670)",
+      "url": "https://arxiv.org/abs/2401.09670",
+      "type": "paper"
+    },
+    {
+      "title": "USENIX OSDI '24 Presentation: DistServe",
+      "url": "https://www.usenix.org/conference/osdi24/presentation/zhong-yinmin",
+      "type": "paper"
+    },
+    {
+      "title": "LLMServe/DistServe Official Repository",
+      "url": "https://github.com/LLMServe/DistServe",
+      "type": "official_repo"
+    },
+    {
+      "title": "LLMServe/SwiftTransformer Official C++ Backend Repository",
+      "url": "https://github.com/LLMServe/SwiftTransformer",
+      "type": "official_repo"
+    },
+    {
+      "title": "Mooncake: A KVCache-centric Disaggregated Architecture for LLM Serving (FAST '25 Best Paper, arXiv:2407.00079)",
+      "url": "https://arxiv.org/abs/2407.00079",
+      "type": "paper"
+    },
+    {
+      "title": "Taming Throughput-Latency Tradeoff in LLM Inference with Sarathi-Serve (OSDI '24, arXiv:2403.02310)",
+      "url": "https://arxiv.org/abs/2403.02310",
+      "type": "paper"
+    }
+  ],
+  "one_line_summary": "首创 Prefill-Decode 物理分离、双 SLO（TTFT+TPOT）Goodput 形式化优化、异构并行解耦与带宽感知自动放置算法（Algorithm 1/2），最高较 vLLM 提升 7.4x Goodput 或 12.6x 更严苛 SLO，奠定 Mooncake 与 DeepSeek-V3/R1 工业级 PD 分离架构基石。"
+}
